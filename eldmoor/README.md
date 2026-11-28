@@ -172,7 +172,8 @@ Most of the big picture lives in `src/world/worldData.js`:
 
 ## Roadmap
 
-The current build focuses on the world and moving through it. The architecture is set up for these next steps:
+For the long-term plan (moving to a full game engine, the freedom systems, the story and the timeline), see
+[ROADMAP.md](ROADMAP.md). Within this browser build, the architecture is set up for these next steps:
 
 1. **Trade and inventory:** buying and selling with shopkeepers and vendors, loot from chests and enemies, equipment.
 2. **Quests from conversations:** people asking for help (the bandits troubling the roads, a lost heirloom in a cave),
