@@ -495,7 +495,7 @@ class Game {
       this.sky.update(this.state === 'title' ? dt * 0.3 : dt, p.pos, this.camera);
     }
     if (this.sky.inside) {
-      this.sky.sun.intensity = 0; this.sky.hemi.intensity = 0.06;
+      this.sky.sun.intensity = 0; this.sky.hemi.intensity = 0.22;
       this.sky.hemi.color.setRGB(0.5, 0.55, 0.7); this.sky.hemi.groundColor.setRGB(0.1, 0.08, 0.06);
       this.scene.fog.color.setRGB(0, 0, 0); this.scene.fog.near = 4; this.scene.fog.far = 70;
     } else { this.scene.fog.near = 260; this.scene.fog.far = this.sky.fogFar; }

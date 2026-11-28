@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { clamp, lerp } from '../core/math.js';
 import { HALF } from '../world/worldData.js';
+import { makeGlowTexture } from '../world/Textures.js';
 
 const RADIUS = 0.35;
 const EYE = 1.65, EYE_CROUCH = 1.05;
@@ -34,9 +35,9 @@ export class Player {
   }
 
   place(x, z, yaw = 0, y) {
-    const g = this.groundAt(x, z, y ?? 1e5);
+    const base = this.game.cave ? this.game.cave.floorAt(x, z) : this.game.world.height(x, z);
+    const g = this.groundAt(x, z, y ?? base + 0.5);
     this.pos.set(x, y ?? g.h, z);
-    if (y === undefined) this.pos.y = g.h;
     this.vel.set(0, 0, 0);
     this.yaw = yaw; this.pitch = 0;
     this.fallStartY = this.pos.y;
@@ -143,7 +144,7 @@ export class Player {
     if (g.cave) g.cave.resolve(this.pos, RADIUS);
     else g.collision.resolve(this.pos, RADIUS, this.pos.y, head, this.pos.y + STEP);
     const B = HALF - 40;
-    this.pos.x = clamp(this.pos.x, -B, B); this.pos.z = clamp(this.pos.z, -B, B);
+    if (!g.cave) { this.pos.x = clamp(this.pos.x, -B, B); this.pos.z = clamp(this.pos.z, -B, B); }
     this.pos.y += this.vel.y * dt;
 
     const gr = this.groundAt(this.pos.x, this.pos.z, prevY);
@@ -251,7 +252,8 @@ export class Player {
     hand.position.set(0, 0, 0.01);
     const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.45, 8), new THREE.MeshStandardMaterial({ color: 0x6a5a48, roughness: 0.95 }));
     arm.position.set(0.0, -0.12, 0.2); arm.rotation.x = 1.25;
-    sword.add(blade, tip, fuller, guard, grip, pommel, hand, arm);
+    sword.add(blade, tip, fuller, guard, grip, pommel, hand);
+    void arm;
     this.sword = sword;
     vs.add(sword);
     // torch
@@ -259,13 +261,19 @@ export class Player {
     const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.5, 8), new THREE.MeshStandardMaterial({ color: 0x5a3a20, roughness: 0.9 }));
     const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.03, 0.1, 8), new THREE.MeshStandardMaterial({ color: 0x3a2a1a, roughness: 1 }));
     wrap.position.y = 0.27;
-    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 8), new THREE.MeshBasicMaterial({ color: 0xffb050, transparent: true, opacity: 0.9 }));
-    flame.position.y = 0.4;
-    const flame2 = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.1, 8), new THREE.MeshBasicMaterial({ color: 0xfff0b0 }));
-    flame2.position.y = 0.37;
+    const add = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };
+    const flame = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff7a20, opacity: 0.7, ...add }));
+    flame.scale.set(1, 1.9, 1);
+    flame.position.y = 0.35;
+    const flame2 = new THREE.Mesh(new THREE.SphereGeometry(0.017, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe9a0, opacity: 0.9, ...add }));
+    flame2.scale.set(1, 1.7, 1);
+    flame2.position.y = 0.33;
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeGlowTexture(), color: 0xffa050, opacity: 0.55, ...add }));
+    halo.scale.set(0.22, 0.22, 1);
+    halo.position.y = 0.4;
     const lhand = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.1, 0.09), glove);
     lhand.position.y = -0.05;
-    torch.add(stick, wrap, flame, flame2, lhand);
+    torch.add(stick, wrap, flame, flame2, halo, lhand);
     this.flame = flame; this.flame2 = flame2;
     this.torch = torch;
     vs.add(torch);
@@ -288,17 +296,17 @@ export class Player {
     const sw = s > 0 ? Math.sin((1 - s) * Math.PI) : 0;
     const swingPhase = 1 - s;
     void swingPhase;
-    this.sword.position.set(0.3 + bx - sw * 0.32, -0.36 + by + idle + sw * 0.12, -0.58 - sw * 0.05);
-    this.sword.rotation.set(-0.95 - sw * 0.5, 0.25 + sw * 0.7, -0.38 + sw * 1.7, 'YXZ');
+    this.sword.position.set(0.27 + bx - sw * 0.32, -0.3 + by + idle + sw * 0.12, -0.55 - sw * 0.05);
+    this.sword.rotation.set(-0.62 - sw * 0.6, 0.2 + sw * 0.7, -0.32 + sw * 1.7, 'YXZ');
     if (sprinting) { this.sword.rotation.x += 0.5; this.sword.position.y -= 0.05; }
     // torch raise/lower
     this.torchY = lerp(this.torchY, this.torchOn ? 0 : -0.7, 1 - Math.exp(-8 * dt));
     this.torch.visible = this.torchY > -0.6;
-    this.torch.position.set(-0.26 - bx, -0.3 + this.torchY + by + idle, -0.45);
+    this.torch.position.set(-0.3 - bx, -0.42 + this.torchY + by + idle, -0.68);
     this.torch.rotation.set(0.15, 0, 0.12);
     const fl = 0.85 + 0.15 * Math.sin(t * 17) * Math.sin(t * 11.3);
-    this.flame.scale.set(1, fl * 1.1, 1); this.flame2.scale.set(1, fl, 1);
-    this.vmTorchLight.position.set(-0.26, 0.12 + this.torchY, -0.45);
+    this.flame.scale.set(1, 1.9 * fl, 1); this.flame2.scale.set(1, 1.7 * fl, 1);
+    this.vmTorchLight.position.set(-0.3, 0.0 + this.torchY, -0.6);
     const on = this.torchOn ? 1 : 0;
     this.vmTorchLight.intensity = on * 0.4 * fl;
     this.torchLight.intensity = on * 22 * fl;

@@ -10,6 +10,7 @@
   --bg: #0c0906;
   --serif: 'EB Garamond', Georgia, 'Times New Roman', serif;
   --display: 'Cinzel', 'Trajan Pro', Georgia, serif;
+  color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) { --bg: #0c0906; }

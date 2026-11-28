@@ -19,6 +19,7 @@ export function makeStructureMaterials(tx) {
     iron: new THREE.MeshStandardMaterial({ color: 0x2a2a2e, roughness: 0.5, metalness: 0.7, vertexColors: true }),
     gold: new THREE.MeshStandardMaterial({ color: 0xc8a040, roughness: 0.35, metalness: 0.9, vertexColors: true }),
     fire: new THREE.MeshBasicMaterial({ color: 0xffa040, vertexColors: true }),
+    daylight: new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, fog: false }),
     leaf: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.9 }),
     window,
   };
@@ -442,6 +443,7 @@ export class Structures {
         break;
       }
     }
+    if (w.riverDist(s.x, s.z) < s.r * 0.6) this.townBridge(s);
     if (s.walls) this.townWalls(b, s);
     else if (s.type === 'village' || s.type === 'port') this.palisade(b, s.x, s.z, s.r * 1.02, 3.6, s);
     if (s.type === 'port') this.docks(b, s);
@@ -454,6 +456,26 @@ export class Structures {
       if (r.chance(0.5)) this.cart(b, x, z, r.float(0, 6)); else this.hay(b, x, z);
     }
     this.finish(b, s.name, s.x, s.z, true);
+  }
+
+  // a bridge across the river where it runs through a settlement
+  townBridge(s) {
+    const w = this.world;
+    const pts = w.river.points;
+    let bi = 0, bd = Infinity;
+    pts.forEach((p, i) => { const d = Math.hypot(p.x - s.x, p.z - s.z); if (d < bd) { bd = d; bi = i; } });
+    const p = pts[bi], a = pts[Math.max(0, bi - 2)], c = pts[Math.min(pts.length - 1, bi + 2)];
+    const dx = c.x - a.x, dz = c.z - a.z, l = Math.hypot(dx, dz) || 1;
+    const nx = -dz / l, nz = dx / l;
+    const deck = p.level + 2.6;
+    const reach = (sign) => {
+      for (let t = p.w; t < p.w + 30; t += 1) if (w.height(p.x + nx * t * sign, p.z + nz * t * sign) >= deck - 0.3) return t;
+      return p.w + 30;
+    };
+    const t1 = reach(1), t2 = reach(-1);
+    const br = { ax: p.x - nx * t2, az: p.z - nz * t2, bx: p.x + nx * t1, bz: p.z + nz * t1, y: deck, water: p.level };
+    br.cx = (br.ax + br.bx) / 2; br.cz = (br.az + br.bz) / 2;
+    this.bridge(br);
   }
 
   townWalls(b, s) {
@@ -726,29 +748,36 @@ export class Structures {
       b.box('planks', mx, y + P + 0.45, mz, len, 0.1, 0.1, rr, wood);
       b.solid(mx, mz, len, 0.2, rr, y + P, y + P + 1.1, 'rail');
     };
-    rail(-3, -3, 3, -3); rail(3, -3, 3, 3); rail(3, 3, -3, 3); rail(-3, -3, -3, 1.4);
+    rail(-3, -3, 3, -3); rail(3, -3, 3, 3); rail(3, 3, -3, 3); rail(-3, -3, -3, 1.2);
+    site.rot = rot;
     // roof
     b.pyramid('shingles', px, y + P + 3.3, pz, 6.2, 6.2, 2.4, rot, 0.4, 0xd0b0a0);
-    // stairs: three flights around the outside
+    // stairs: three flights of ten steps around the outside, with corner landings
     const step = (lx, lz, top, alongX) => {
       const [x, z] = f.p(lx, lz);
       b.box('planks', x, y + top - 0.12, z, alongX ? 0.62 : 1.2, 0.12, alongX ? 1.2 : 0.62, rot, 0xa08060);
-      b.solid(x, z, alongX ? 0.62 : 1.2, alongX ? 1.2 : 0.62, rot, y + top - 0.4, y + top, 'step');
+      b.solid(x, z, alongX ? 0.62 : 1.2, alongX ? 1.2 : 0.62, rot, y + top - 0.35, y + top, 'step');
     };
-    const rise = P / 24;
+    const land = (lx, lz, top) => {
+      const [x, z] = f.p(lx, lz);
+      b.box('planks', x, y + top - 0.15, z, 1.4, 0.15, 1.4, rot, 0xa08060);
+      b.solid(x, z, 1.4, 1.4, rot, y + top - 0.35, y + top, 'landing');
+      b.box('bark', x, y - 0.5, z, 0.3, top + 0.4, 0.3, rot, 0xb09a88);
+    };
+    const S = 3.9, N = 10, rise = P / (N * 3);
     let hgt = 0;
-    for (let i = 0; i < 8; i++) { hgt += rise; step(3.6, 2.4 - i * 0.6, hgt, false); }
-    // landing 1
-    const land = (lx, lz, top) => { const [x, z] = f.p(lx, lz); b.box('planks', x, y + top - 0.15, z, 1.4, 0.15, 1.4, rot, 0xa08060); b.solid(x, z, 1.4, 1.4, rot, y + top - 0.4, y + top, 'landing'); };
-    land(3.6, -3.6, hgt);
-    for (let i = 0; i < 8; i++) { hgt += rise; step(2.4 - i * 0.6, -3.6, hgt, true); }
-    land(-3.6, -3.6, hgt);
-    for (let i = 0; i < 8; i++) { hgt += rise; step(-3.6, -2.4 + i * 0.6, hgt, false); }
-    land(-3.6, 2.2, P);
-    // stair supports
-    for (const [lx, lz, top] of [[3.6, -3.6, P / 3], [-3.6, -3.6, (2 * P) / 3], [-3.6, 2.2, P]]) {
-      const [x, z] = f.p(lx, lz); b.box('bark', x, y - 0.5, z, 0.3, top + 0.4, 0.3, rot, 0xb09a88);
-    }
+    for (let i = 0; i < N; i++) { hgt += rise; step(S, 2.7 - i * 0.6, hgt, false); }
+    land(S, -S, hgt);
+    for (let i = 0; i < N; i++) { hgt += rise; step(2.7 - i * 0.6, -S, hgt, true); }
+    land(-S, -S, hgt);
+    for (let i = 0; i < N; i++) { hgt += rise; step(-S, -2.7 + i * 0.6, hgt, false); }
+    // stringers
+    const [s1x, s1z] = f.p(S + 0.62, 2.9), [s1bx, s1bz] = f.p(S + 0.62, -2.9);
+    b.beam('planks', s1x, y, s1z, s1bx, y + P / 3, s1bz, 0.12, 0x6a5040);
+    const [s2x, s2z] = f.p(2.9, -S - 0.62), [s2bx, s2bz] = f.p(-2.9, -S - 0.62);
+    b.beam('planks', s2x, y + P / 3, s2z, s2bx, y + (2 * P) / 3, s2bz, 0.12, 0x6a5040);
+    const [s3x, s3z] = f.p(-S - 0.62, -2.9), [s3bx, s3bz] = f.p(-S - 0.62, 2.9);
+    b.beam('planks', s3x, y + (2 * P) / 3, s3z, s3bx, y + P, s3bz, 0.12, 0x6a5040);
     // brazier on top
     const [fx, fz] = f.p(1.6, -1.6);
     b.cyl('iron', fx, y + P, fz, 0.45, 0.25, 0.7, 8);

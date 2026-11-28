@@ -11,7 +11,7 @@ export class Cave {
   constructor(site, index, materials, rockTex) {
     this.site = site;
     this.name = site.name;
-    this.origin = new THREE.Vector3(index * 400 - 1600, -1500, 4000);
+    this.origin = new THREE.Vector3(index * 400 - 1600, -1500, 1200);
     this.rng = new RNG(1000 + index * 77);
     this.noise = new Simplex(500 + index);
     this.mats = materials;
@@ -190,7 +190,8 @@ export class Cave {
     // exit light from outside
     const [ex, ey, ez] = L(this.entry.i, this.entry.j + 1);
     this.lights.push({ x: ex, y: ey + 2, z: ez, color: 0x9ab8ff, intensity: 1.2, range: 14, flicker: false });
-    b.box('fire', ex, ey - 1, ez + 1.2, 4, 6, 0.1, 0, 0xc8d8ff);
+    b.box('daylight', ex, ey - 0.6, ez + 2.6, 3.0, 3.4, 0.1, 0, 0xdde8ff);
+    this.glows.push({ x: ex, y: ey + 1.2, z: ez + 2.0, s: 4, color: 0xc8d8ff });
     this.interact.push({ x: ex, y: ey + 1, z: ez, r: 2.8, kind: 'exitcave', prompt: 'Leave the cave' });
     // walk the open cells and scatter decor
     for (let j = 2; j < GN - 2; j++) for (let i = 2; i < GN - 2; i++) {

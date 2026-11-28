@@ -21,6 +21,7 @@ npm run dev      # http://localhost:5180
 | `npm run dev` | Development server with hot reload (also reachable on your LAN) |
 | `npm run build` | Production build into `eldmoor/dist/` |
 | `npm run preview` | Serve the production build on port 4180 |
+| `npm run build:single` | Production build plus `dist/eldmoor.html`, the whole game in one self-contained HTML file |
 
 Building the world takes a few seconds on first load (the whole 6 × 6 km kingdom is generated on your machine).
 A desktop GPU is recommended. Lower **Graphics quality** in Settings if it runs slowly.

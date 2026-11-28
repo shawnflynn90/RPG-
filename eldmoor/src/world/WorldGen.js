@@ -165,6 +165,7 @@ export class World {
     this.routeRoads();
     progress(0.62, 'Paving the roads');
     await sleep0();
+    this.rampBridges();
     this.carveRoads();
     this.buildRoadFar();
     progress(0.68, 'Charting the wilds');
@@ -503,6 +504,19 @@ export class World {
             this.bridges.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, cx: (a.x + b.x) / 2, cz: (a.z + b.z) / 2, y: Math.max(a.y, b.y, L + 3.4), water: L });
           }
           runStart = -1;
+        }
+      }
+    }
+  }
+
+  // raise road profiles into ramps that meet each bridge deck
+  rampBridges() {
+    for (const road of this.roads) {
+      for (const br of this.bridges) {
+        for (const p of road.points) {
+          const [d] = distToSegment(p.x, p.z, br.ax, br.az, br.bx, br.bz);
+          if (d > 45) continue;
+          p.y = Math.max(p.y, br.y - 0.05 - Math.max(0, d - 2) * 0.11);
         }
       }
     }

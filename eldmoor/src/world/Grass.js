@@ -107,6 +107,7 @@ float snowLine = mix(440.0, 265.0, smoothstep(-1300.0, -2500.0, wp.y)) - 40.0;
 float dens = 1.0;
 dens *= 1.0 - smoothstep(0.25, 0.5, sp.r);
 dens *= 1.0 - smoothstep(0.35, 0.7, sp.g) * 0.85;
+dens *= 1.0 - smoothstep(0.88, 0.95, sp.g);
 dens *= 1.0 - sp.b * 0.55;
 dens *= 1.0 - smoothstep(0.32, 0.5, sl);
 dens *= smoothstep(2.4, 4.0, H);
