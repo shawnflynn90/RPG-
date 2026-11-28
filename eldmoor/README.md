@@ -51,13 +51,28 @@ The game saves automatically every 30 seconds, when you pause, and when you disc
 The kingdom of Eldmoor is about **6 × 6 km** (≈ 38 km², roughly the size of Skyrim's map), bounded by
 mountains to the north and west and the sea to the south and east.
 
-- **Mountains:** The Frostfangs (snow-capped northern wall), the Westwall, Greyspire Massif, Wolfback Ridge, Eastfell, and the rolling Bracken Downs and Cairn Hills. Named summits can be climbed and discovered.
-- **Water:** the Aldwater river runs from the Frostfangs through Aldenford to the Southern Sea. Mirrormere is a large lake in the west. You can wade and swim.
-- **Settlements:** Aldenford (walled river town with a market, chapel, tavern and smithy), Ravenhold Castle (the Jarl's seat on a hill), Gullhaven (fishing port with docks and boats), the villages Brackenridge, Thornwick and Frostholm, and the hamlets Millbrook, Ashby, Oakhollow, Highcairn and Saltcliff. Villages have palisades; hamlets have windmills, farms and fields.
-- **Roads:** a road network routed across the terrain (it winds around hills and climbs passes), with stone bridges where it crosses the river and signposts outside every settlement.
-- **Wilderness sites** (placed automatically on suitable ground): 9 climbable wooden watchtowers, 7 bandit outposts with palisades, tents and campfires, 8 caves you can enter, 6 ruins, 4 stone circles, 5 roadside shrines, 8 farmsteads, and the mountain peaks.
+- **Mountains:** the snow-capped Frostfangs and Westwall close off the north and west, and three ranges run through
+  the middle of the realm: the Greyspine across the north, the Dragonback down the east and the Brackenfells in the
+  southwest. Each has low passes the roads climb over, and the Aldwater cuts a gorge through the Greyspine.
+- **Trails:** footpaths branch off the roads and climb to every summit, cave, bandit outpost, ruin and stone circle.
+  They switch back up the slopes and cut into steep ground so they can always be walked. They show as dotted lines on the map.
+- **Water:** the Aldwater river runs from the Frostfangs past Aldenford to the Southern Sea. Mirrormere is a large lake in the west. You can wade and swim.
+- **Towns:** every town and village is laid out like a medieval borough. A ring of stone walls with towers is entered
+  through gatehouses where the roads arrive. Cobbled streets run from the gates to a market plaza with a fountain and stalls,
+  ring streets and lanes link the quarters, and houses and shops line every street behind grass verges.
+  The lord's seat stands at the rear of the town.
+  - **Aldenford** (the capital, about 280 buildings) with **Ravenhold Castle** at its back
+  - **Gullhaven**, a port with a castle keep, a sea gate and docks
+  - **Brackenridge**, **Thornwick** and **Frostholm**, walled villages each with a longhall
+  - **Millbrook**, **Ashby**, **Oakhollow**, **Highcairn** and **Saltcliff**, open hamlets with windmills, farms and fields
+  - Landmarks in town: chapel, tavern, smithy with a working forge, shops with awnings and signs, stables, lamp-lit streets
+- **Roads:** a road network routed across the terrain, with stone arch bridges where it crosses the river and signposts outside every gate.
+- **Wilderness sites** (placed automatically on suitable ground, many of them up in the mountains): 10 climbable wooden
+  watchtowers, 10 bandit outposts, 12 caves you can enter, 8 ruins, 4 stone circles, 6 roadside shrines, 8 farmsteads and 7 named peaks.
 - **Caves:** walk up to a cave mouth and press E. Each cave is a separate generated cavern with tunnels and chambers, glowing fungi, crystals, torches, stalagmites and something waiting in the deepest chamber.
-- **Living world:** a full day-night cycle (48 real minutes by default) with sunrise, sunset, stars, moon and drifting clouds; wind in the trees and grass; lit windows and lanterns at night; birdsong by day, crickets at night, wind on the peaks, rushing water by the river, dripping caves, and a quiet generative lute score.
+- **Look and feel:** trees made of hundreds of leaf and needle cards that sway in the wind, wind-blown grass and ripening
+  crops, normal-mapped terrain, stone, timber and roofs, sky-lit ambient light, a full day-night cycle (48 real minutes by
+  default) with stars, moon and drifting clouds, lit windows and lanterns at night, and fully synthesised sound and music.
 
 ## Project layout
 
@@ -73,7 +88,8 @@ eldmoor/
       Input.js          Keyboard, mouse (pointer lock or drag), touch
     world/
       worldData.js      ★ The authored layout: settlements, roads, river, lake, mountain ranges, names
-      WorldGen.js       Heightmap generation, river and lake carving, road routing (A*), site placement
+      WorldGen.js       Heightmap generation, river and lake carving, road routing (A*), site placement, trails
+      TownPlan.js       Town layouts: gates, plaza, streets, building plots, the lord's seat
       Terrain.js        Chunked level-of-detail terrain and its splat-mapped shader
       Textures.js       Procedurally painted textures
       Sky.js            Sky dome, sun, moon, stars, clouds, fog, day-night lighting
@@ -96,9 +112,10 @@ eldmoor/
 
 Most of the big picture lives in `src/world/worldData.js`:
 
-- Move or add a settlement in `SETTLEMENTS` (give it an `id`, `type`, position, radius and house count), then
-  connect it in `ROAD_LINKS`. The road router finds a path across the terrain by itself.
-- Reshape the mountains in `RANGES`, the river in `RIVER.ctrl`, or the lake in `LAKE`.
+- Move or add a settlement in `SETTLEMENTS` (give it an `id`, `type`, position and radius; `walls: true` for a walled
+  town and `lord` for a castle or hall), then connect it in `ROAD_LINKS`. The road router finds a path across the
+  terrain, and the town planner lays out its gates, streets and buildings.
+- Reshape the mountains in `RANGES` (each `chain` is a ridge line; give a point a low `h` to make a pass), the river in `RIVER.ctrl`, or the lake in `LAKE`.
 - Change how many watchtowers, caves, camps, ruins and so on are scattered in `AUTO_COUNTS`, and their names in `NAME_POOLS`.
 - Change `SEED` for a different arrangement of the details.
 

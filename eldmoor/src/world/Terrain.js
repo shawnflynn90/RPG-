@@ -118,7 +118,7 @@ float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.y
     float dirSel = step(0.5, fract(floor(P.x / 70.0) * 0.37 + floor(P.z / 70.0) * 0.61));
     float coord = mix(P.x, P.z, dirSel);
     float furrow = smoothstep(0.2, 0.8, abs(fract(coord / 1.4) - 0.5) * 2.0);
-    vec3 soil = sampleAT(tDirt, P.xz, 0.3) * vec3(0.55, 0.47, 0.4);
+    vec3 soil = sampleAT(tDirt, P.xz, 0.3) * vec3(0.42, 0.35, 0.28);
     float cropType = fract(sin(dot(floor(P.xz / 60.0), vec2(12.9898, 78.233))) * 43758.5453);
     vec3 crop = cropType < 0.4 ? vec3(0.62, 0.52, 0.24) : (cropType < 0.75 ? vec3(0.3, 0.42, 0.14) : vec3(0.48, 0.46, 0.22));
     crop *= 0.8 + 0.4 * texture2D(tGrass, P.xz * 0.5).g;

@@ -111,7 +111,7 @@ float dens = 1.0;
 dens *= 1.0 - smoothstep(0.25, 0.5, sp.r);
 dens *= 1.0 - smoothstep(0.35, 0.7, sp.g) * 0.85;
 dens *= 1.0 - smoothstep(0.88, 0.95, sp.g);
-dens *= 1.0 - sp.b * 0.55;
+dens *= 1.0 - sp.b * 0.15;
 dens *= 1.0 - smoothstep(0.32, 0.5, sl);
 dens *= smoothstep(2.4, 4.0, H);
 dens *= 1.0 - smoothstep(snowLine - 60.0, snowLine - 10.0, H);
@@ -120,7 +120,7 @@ dens *= 0.55 + 0.45 * (1.0 - sp.a);
 float dist = length(wp - cameraPosition.xz);
 float fade = 1.0 - smoothstep(uRadius * 0.6, uRadius, dist);
 float scl = step(r3, dens) * fade * (0.6 + r1 * 0.8);
-scl *= mix(1.0, 1.35, sp.b);
+scl *= mix(1.0, 1.6, sp.b);
 float ang = r2 * 6.2831;
 float ca = cos(ang), sa = sin(ang);
 vec3 transformed = vec3(position.x * ca - position.z * sa, position.y, position.x * sa + position.z * ca) * scl;
@@ -135,6 +135,12 @@ vec3 root = vec3(0.09, 0.15, 0.04);
 vec3 tipC = mix(vec3(0.25, 0.39, 0.09), vec3(0.46, 0.43, 0.17), dry * 0.6);
 tipC = mix(tipC, vec3(0.2, 0.28, 0.1), sp.a * 0.6);
 vGrassCol = mix(root, tipC, smoothstep(0.0, 1.0, aTip));
+// crops in ploughed fields: ripe wheat, green barley or straw stubble (same cells as the terrain shader)
+if (sp.b > 0.3) {
+  float cropType = fract(sin(dot(floor(wp / 60.0), vec2(12.9898, 78.233))) * 43758.5453);
+  vec3 crop = cropType < 0.4 ? vec3(0.72, 0.58, 0.24) : (cropType < 0.75 ? vec3(0.32, 0.46, 0.14) : vec3(0.58, 0.52, 0.28));
+  vGrassCol = mix(vGrassCol, mix(crop * 0.45, crop, aTip), smoothstep(0.3, 0.7, sp.b));
+}
 float flower = gh(hk * 1.7 + 3.1);
 if (flower > 0.975 && aTip > 0.9 && sp.a < 0.4 && sp.b < 0.1) vGrassCol = flower > 0.99 ? vec3(0.9, 0.85, 0.95) : (flower > 0.983 ? vec3(0.95, 0.8, 0.15) : vec3(0.55, 0.3, 0.75));
 `);

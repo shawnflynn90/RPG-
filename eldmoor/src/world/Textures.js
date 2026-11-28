@@ -144,7 +144,7 @@ export function makeTerrainTextures() {
   const snow = canvasTex(S, (u, v, c) => {
     const n = tfbm(u, v, 8, 5, 60);
     const t = n;
-    c[0] = mix(205, 248, t); c[1] = mix(214, 250, t); c[2] = mix(228, 255, t);
+    c[0] = mix(172, 232, t); c[1] = mix(182, 236, t); c[2] = mix(198, 246, t);
   });
   const forest = canvasTex(S, (u, v, c) => {
     // needles, leaf litter and moss
