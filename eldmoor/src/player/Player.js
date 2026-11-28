@@ -1,0 +1,318 @@
+// First-person character: walking, running, sprinting, crouching, jumping, swimming, sliding on
+// steep slopes, climbing stairs, fall damage, head-bob, footsteps, and a sword + torch view model.
+import * as THREE from 'three';
+import { clamp, lerp } from '../core/math.js';
+import { HALF } from '../world/worldData.js';
+
+const RADIUS = 0.35;
+const EYE = 1.65, EYE_CROUCH = 1.05;
+const GRAVITY = 21;
+const STEP = 0.55;
+
+export class Player {
+  constructor(game) {
+    this.game = game;
+    this.pos = new THREE.Vector3();
+    this.vel = new THREE.Vector3();
+    this.yaw = 0; this.pitch = 0;
+    this.onGround = false;
+    this.crouch = false; this.eye = EYE;
+    this.health = 100; this.stamina = 100; this.maxHealth = 100; this.maxStamina = 100;
+    this.swimming = false;
+    this.bobPhase = 0; this.bobAmt = 0; this.lastStepPhase = 0;
+    this.roll = 0;
+    this.sens = 0.0022;
+    this.invertY = false;
+    this.torchOn = false;
+    this.walkToggle = false;
+    this.exhausted = false;
+    this.fallStartY = 0;
+    this.surface = 'grass';
+    this.swing = 0;
+    this.camera = game.camera;
+    this.buildViewModel();
+  }
+
+  place(x, z, yaw = 0, y) {
+    const g = this.groundAt(x, z, y ?? 1e5);
+    this.pos.set(x, y ?? g.h, z);
+    if (y === undefined) this.pos.y = g.h;
+    this.vel.set(0, 0, 0);
+    this.yaw = yaw; this.pitch = 0;
+    this.fallStartY = this.pos.y;
+  }
+
+  // ground under a point: terrain or the top of a structure (stairs, bridges, platforms)
+  groundAt(x, z, feetY) {
+    const g = this.game;
+    if (g.cave) return { h: g.cave.floorAt(x, z), structure: false, cave: true };
+    const t = g.world.height(x, z);
+    const s = g.collision.groundAt(x, z, RADIUS, feetY + STEP);
+    return s > t ? { h: s, structure: true } : { h: t, structure: false };
+  }
+
+  update(dt, input, locked) {
+    const g = this.game;
+    // ---- look ----
+    const [mx, my] = input.consumeLook();
+    this.yaw -= mx * this.sens;
+    this.pitch -= my * this.sens * (this.invertY ? -1 : 1);
+    this.pitch = clamp(this.pitch, -1.5, 1.5);
+
+    // ---- intent ----
+    const ax = input.axis();
+    const wantCrouch = input.down('KeyC') || input.down('ControlLeft');
+    if (input.hit('CapsLock') || input.hit('AltLeft')) this.walkToggle = !this.walkToggle;
+    if (input.hit('KeyT')) { this.torchOn = !this.torchOn; g.audio.tone(this.torchOn ? 300 : 200, 0.15, 0.06, 'triangle'); }
+    // stand up only if there is headroom
+    if (!wantCrouch && this.crouch) {
+      const ceil = g.cave ? g.cave.ceilAt(this.pos.x, this.pos.z) : g.collision.ceilingAt(this.pos.x, this.pos.z, RADIUS, this.pos.y);
+      if (ceil - this.pos.y > EYE + 0.2) this.crouch = false;
+    } else if (wantCrouch) this.crouch = true;
+
+    let sprinting = (input.down('ShiftLeft') || input.down('ShiftRight') || input.down('Sprint')) && ax.y > 0.2 && !this.crouch && !this.exhausted;
+    let speed = this.crouch ? 1.9 : this.walkToggle ? 2.3 : 4.6;
+    if (sprinting) speed = 8.2;
+
+    // ---- water ----
+    const waterY = g.cave ? -1e9 : g.world.waterLevel(this.pos.x, this.pos.z);
+    const depth = waterY - this.pos.y;
+    const wasSwimming = this.swimming;
+    this.swimming = depth > 1.25;
+    if (this.swimming && !wasSwimming && this.vel.y < -3) g.audio.splash();
+    if (this.swimming) { speed = sprinting ? 3.6 : 2.4; }
+    if (sprinting && (ax.x || ax.y)) {
+      this.stamina -= dt * (this.swimming ? 12 : 16);
+      if (this.stamina <= 0) { this.stamina = 0; this.exhausted = true; }
+    } else {
+      this.stamina = Math.min(this.maxStamina, this.stamina + dt * (this.onGround ? 11 : 6));
+      if (this.stamina > 30) this.exhausted = false;
+    }
+    if (depth > 0.6 && !this.swimming) speed *= 0.65; // wading
+    this.health = Math.min(this.maxHealth, this.health + dt * 0.8);
+
+    // ---- horizontal velocity ----
+    const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
+    // forward = -z rotated by yaw
+    const fx = -sin, fz = -cos, rx = cos, rz = -sin;
+    let wx = fx * ax.y + rx * ax.x, wz = fz * ax.y + rz * ax.x;
+    const wl = Math.hypot(wx, wz);
+    if (wl > 1) { wx /= wl; wz /= wl; }
+    const accel = this.onGround || this.swimming ? 14 : 2.5;
+    const tx = wx * speed, tz = wz * speed;
+    const k = 1 - Math.exp(-accel * dt);
+    this.vel.x = lerp(this.vel.x, tx, k);
+    this.vel.z = lerp(this.vel.z, tz, k);
+
+    // ---- steep slopes: slide ----
+    let steep = false;
+    if (!g.cave && this.onGround && !this.groundIsStructure) {
+      const n = g.world.normal(this.pos.x, this.pos.z);
+      if (n.y < 0.66) {
+        steep = true;
+        const dn = Math.hypot(n.x, n.z) || 1;
+        const dx = n.x / dn, dz = n.z / dn; // downhill direction
+        const into = this.vel.x * -dx + this.vel.z * -dz; // uphill component
+        if (into > 0) { this.vel.x += dx * into; this.vel.z += dz * into; }
+        const slide = (0.66 - n.y) * 40;
+        this.vel.x += dx * slide * dt; this.vel.z += dz * slide * dt;
+      }
+    }
+
+    // ---- vertical ----
+    if (this.swimming) {
+      const target = waterY - 1.35;
+      this.vel.y = lerp(this.vel.y, (target - this.pos.y) * 3 + (input.down('Space') ? 2.2 : 0), 1 - Math.exp(-4 * dt));
+      this.onGround = false;
+    } else {
+      if ((input.hit('Space') || input.hit('Jump')) && this.onGround && !steep && this.stamina > 5) {
+        this.vel.y = this.crouch ? 4.5 : 6.4;
+        this.onGround = false;
+        this.stamina -= 6;
+        this.fallStartY = this.pos.y;
+      }
+      this.vel.y -= GRAVITY * dt;
+      if (this.vel.y < -55) this.vel.y = -55;
+    }
+
+    // ---- integrate & collide ----
+    const prevY = this.pos.y;
+    this.pos.x += this.vel.x * dt;
+    this.pos.z += this.vel.z * dt;
+    const head = this.pos.y + (this.crouch ? 1.2 : 1.8);
+    if (g.cave) g.cave.resolve(this.pos, RADIUS);
+    else g.collision.resolve(this.pos, RADIUS, this.pos.y, head, this.pos.y + STEP);
+    const B = HALF - 40;
+    this.pos.x = clamp(this.pos.x, -B, B); this.pos.z = clamp(this.pos.z, -B, B);
+    this.pos.y += this.vel.y * dt;
+
+    const gr = this.groundAt(this.pos.x, this.pos.z, prevY);
+    this.groundIsStructure = gr.structure;
+    const wasGround = this.onGround;
+    if (this.pos.y <= gr.h + 0.02 || (wasGround && this.vel.y <= 0 && this.pos.y - gr.h < 0.6 && !this.swimming)) {
+      // landing
+      if (!wasGround && this.vel.y < -14 && !this.swimming) {
+        const dmg = (-this.vel.y - 14) * 7;
+        this.hurt(dmg);
+        g.audio.footstep(this.surface, 2);
+      } else if (!wasGround && this.vel.y < -4) g.audio.footstep(this.surface, 1.4);
+      this.pos.y = gr.h;
+      if (this.vel.y < 0) this.vel.y = 0;
+      this.onGround = true;
+    } else this.onGround = false;
+    if (this.swimming) this.onGround = false;
+    // ceiling (caves, under structures)
+    if (g.cave) {
+      const c = g.cave.ceilAt(this.pos.x, this.pos.z);
+      const hh = this.crouch ? 1.2 : 1.8;
+      if (this.pos.y + hh > c) { this.pos.y = Math.max(gr.h, c - hh); if (this.vel.y > 0) this.vel.y = 0; }
+    }
+
+    // ---- camera & feel ----
+    const targetEye = this.crouch ? EYE_CROUCH : this.swimming ? 1.45 : EYE;
+    this.eye = lerp(this.eye, targetEye, 1 - Math.exp(-10 * dt));
+    const hs = Math.hypot(this.vel.x, this.vel.z);
+    const moving = this.onGround && hs > 0.5;
+    this.bobAmt = lerp(this.bobAmt, moving ? Math.min(1, hs / 5) : 0, 1 - Math.exp(-8 * dt));
+    if (moving || this.swimming) this.bobPhase += dt * (sprinting ? 2.6 : this.crouch ? 1.2 : hs > 3 ? 1.95 : 1.5) * Math.PI;
+    const bobY = Math.sin(this.bobPhase * 2) * 0.045 * this.bobAmt * (sprinting ? 1.6 : 1);
+    const bobX = Math.cos(this.bobPhase) * 0.03 * this.bobAmt;
+    // footsteps at the bottom of each bob
+    const stepPhase = Math.floor(this.bobPhase / Math.PI);
+    if (moving && stepPhase !== this.lastStepPhase) { this.surface = this.detectSurface(depth); g.audio.footstep(this.surface, this.crouch ? 0.5 : sprinting ? 1.3 : 1); }
+    if (this.swimming && stepPhase !== this.lastStepPhase && hs > 0.5) g.audio.footstep('water', 0.6);
+    this.lastStepPhase = stepPhase;
+    const strafe = (this.vel.x * rx + this.vel.z * rz) / 8;
+    this.roll = lerp(this.roll, -strafe * 0.035, 1 - Math.exp(-6 * dt));
+    const cam = this.camera;
+    cam.position.set(this.pos.x + rx * bobX, this.pos.y + this.eye + bobY, this.pos.z + rz * bobX);
+    cam.rotation.order = 'YXZ';
+    cam.rotation.set(this.pitch, this.yaw, this.roll);
+    // FOV kick when sprinting
+    const fov = this.baseFov + (sprinting && hs > 6 ? 6 : 0);
+    if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = lerp(cam.fov, fov, 1 - Math.exp(-6 * dt)); cam.updateProjectionMatrix(); }
+
+    // ---- attack swing (visual only for now) ----
+    if ((input.clicked || input.hit('Attack')) && this.swing <= 0 && locked) { this.swing = 1; g.audio.swoosh(); this.stamina = Math.max(0, this.stamina - 4); }
+    this.swing = Math.max(0, this.swing - dt * 2.6);
+    this.updateViewModel(dt, hs, sprinting);
+  }
+
+  detectSurface(depth) {
+    const g = this.game;
+    if (g.cave) return 'stone';
+    if (depth > 0.05) return 'water';
+    if (this.groundIsStructure) {
+      return g.collision.groundAt(this.pos.x, this.pos.z, RADIUS, this.pos.y + 0.1) > -Infinity ? 'wood' : 'stone';
+    }
+    const w = g.world;
+    const x = this.pos.x, z = this.pos.z, y = this.pos.y;
+    if (y > w.snowLine(x, z)) return 'snow';
+    if (w.splatAt(x, z, 0) > 0.5) return w.splatAt(x, z, 1) > 0.6 ? 'stone' : 'gravel';
+    if (y < 3 || w.splatAt(x, z, 1) > 0.5) return y < 3 ? 'sand' : 'dirt';
+    if (w.slope(x, z) > 0.5) return 'stone';
+    return 'grass';
+  }
+
+  hurt(dmg) {
+    this.health -= dmg;
+    this.game.ui.flashDamage(dmg);
+    if (this.health <= 0) { this.health = 0; this.game.onDeath(); }
+  }
+
+  // ---------------- view model ----------------
+  buildViewModel() {
+    const vs = this.vmScene = new THREE.Scene();
+    this.vmCamera = new THREE.PerspectiveCamera(62, 1, 0.01, 10);
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1.2);
+    vs.add(hemi);
+    this.vmSun = new THREE.DirectionalLight(0xffffff, 1.5);
+    this.vmSun.position.set(1, 2, 1);
+    vs.add(this.vmSun);
+    this.vmHemi = hemi;
+    const steel = new THREE.MeshStandardMaterial({ color: 0xc8ccd4, metalness: 0.9, roughness: 0.28 });
+    const leather = new THREE.MeshStandardMaterial({ color: 0x4a3020, roughness: 0.8 });
+    const brass = new THREE.MeshStandardMaterial({ color: 0xb08a40, metalness: 0.8, roughness: 0.35 });
+    const glove = new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 0.9 });
+    // sword
+    const sword = new THREE.Group();
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.78, 0.012), steel);
+    blade.position.y = 0.5;
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.1, 4), steel);
+    tip.position.y = 0.94; tip.rotation.y = Math.PI / 4; tip.scale.z = 0.3;
+    const fuller = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.6, 0.014), new THREE.MeshStandardMaterial({ color: 0x8a909a, metalness: 0.9, roughness: 0.4 }));
+    fuller.position.y = 0.45;
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.04), brass);
+    guard.position.y = 0.1;
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.17, 8), leather);
+    const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), brass);
+    pommel.position.y = -0.1;
+    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.11, 0.09), glove);
+    hand.position.set(0, 0, 0.01);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.45, 8), new THREE.MeshStandardMaterial({ color: 0x6a5a48, roughness: 0.95 }));
+    arm.position.set(0.0, -0.12, 0.2); arm.rotation.x = 1.25;
+    sword.add(blade, tip, fuller, guard, grip, pommel, hand, arm);
+    this.sword = sword;
+    vs.add(sword);
+    // torch
+    const torch = new THREE.Group();
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.5, 8), new THREE.MeshStandardMaterial({ color: 0x5a3a20, roughness: 0.9 }));
+    const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.03, 0.1, 8), new THREE.MeshStandardMaterial({ color: 0x3a2a1a, roughness: 1 }));
+    wrap.position.y = 0.27;
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 8), new THREE.MeshBasicMaterial({ color: 0xffb050, transparent: true, opacity: 0.9 }));
+    flame.position.y = 0.4;
+    const flame2 = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.1, 8), new THREE.MeshBasicMaterial({ color: 0xfff0b0 }));
+    flame2.position.y = 0.37;
+    const lhand = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.1, 0.09), glove);
+    lhand.position.y = -0.05;
+    torch.add(stick, wrap, flame, flame2, lhand);
+    this.flame = flame; this.flame2 = flame2;
+    this.torch = torch;
+    vs.add(torch);
+    this.vmTorchLight = new THREE.PointLight(0xff9a40, 0, 3, 2);
+    vs.add(this.vmTorchLight);
+    // world light carried by the player
+    this.torchLight = new THREE.PointLight(0xff9440, 0, 22, 1.6);
+    this.game.scene.add(this.torchLight);
+    this.torchY = -1;
+  }
+
+  updateViewModel(dt, speed, sprinting) {
+    const t = performance.now() / 1000;
+    const bob = this.bobAmt;
+    const bx = Math.cos(this.bobPhase) * 0.012 * bob * (sprinting ? 2 : 1);
+    const by = Math.abs(Math.sin(this.bobPhase)) * 0.014 * bob * (sprinting ? 2 : 1);
+    const idle = Math.sin(t * 1.3) * 0.004;
+    // sword: resting at the right, swing arcs across
+    const s = this.swing;
+    const sw = s > 0 ? Math.sin((1 - s) * Math.PI) : 0;
+    const swingPhase = 1 - s;
+    void swingPhase;
+    this.sword.position.set(0.3 + bx - sw * 0.32, -0.36 + by + idle + sw * 0.12, -0.58 - sw * 0.05);
+    this.sword.rotation.set(-0.95 - sw * 0.5, 0.25 + sw * 0.7, -0.38 + sw * 1.7, 'YXZ');
+    if (sprinting) { this.sword.rotation.x += 0.5; this.sword.position.y -= 0.05; }
+    // torch raise/lower
+    this.torchY = lerp(this.torchY, this.torchOn ? 0 : -0.7, 1 - Math.exp(-8 * dt));
+    this.torch.visible = this.torchY > -0.6;
+    this.torch.position.set(-0.26 - bx, -0.3 + this.torchY + by + idle, -0.45);
+    this.torch.rotation.set(0.15, 0, 0.12);
+    const fl = 0.85 + 0.15 * Math.sin(t * 17) * Math.sin(t * 11.3);
+    this.flame.scale.set(1, fl * 1.1, 1); this.flame2.scale.set(1, fl, 1);
+    this.vmTorchLight.position.set(-0.26, 0.12 + this.torchY, -0.45);
+    const on = this.torchOn ? 1 : 0;
+    this.vmTorchLight.intensity = on * 0.4 * fl;
+    this.torchLight.intensity = on * 22 * fl;
+    const cam = this.camera;
+    this.torchLight.position.set(cam.position.x, cam.position.y + 0.1, cam.position.z);
+    // view model lighting follows the world
+    const sky = this.game.sky;
+    this.vmSun.color.copy(sky.sun.color);
+    this.vmSun.intensity = this.game.cave ? 0.05 : sky.sun.intensity * 0.6;
+    this.vmHemi.color.copy(sky.hemi.color);
+    this.vmHemi.groundColor.copy(sky.hemi.groundColor);
+    this.vmHemi.intensity = this.game.cave ? 0.08 + (this.torchOn ? 0.5 : 0) : Math.max(0.7, sky.hemi.intensity * 1.3);
+    // sun direction in camera space
+    const d = sky.lightDir.clone().applyQuaternion(cam.quaternion.clone().invert());
+    this.vmSun.position.copy(d);
+  }
+}

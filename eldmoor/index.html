@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>Eldmoor</title>
+    <meta name="description" content="A first-person medieval open-world adventure in the browser." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=EB+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+
+    <div id="hud" class="hidden">
+      <div id="compass"><div id="compass-strip"></div><div id="compass-needle"></div></div>
+      <div id="clock"></div>
+      <div id="crosshair"></div>
+      <div id="prompt"></div>
+      <div id="banner"></div>
+      <div id="message"></div>
+      <div id="toast"></div>
+      <div id="place"></div>
+      <div id="bars">
+        <div id="health" class="bar hidden"><i></i></div>
+        <div id="stamina" class="bar hidden"><i></i></div>
+      </div>
+      <div id="lockhint" class="hidden">Click to look around</div>
+    </div>
+    <div id="damage"></div>
+
+    <div id="touch" class="hidden">
+      <div id="stick"><div id="stick-knob"></div></div>
+      <div class="tbtn" data-key="Space" style="right: 22px; bottom: 120px">Jump</div>
+      <div class="tbtn" data-key="Sprint" style="right: 110px; bottom: 40px">Sprint</div>
+      <div class="tbtn" data-key="KeyE" style="right: 22px; bottom: 40px">Use</div>
+      <div class="tbtn" data-key="Attack" style="right: 110px; bottom: 120px">⚔</div>
+      <div class="tbtn small" data-key="KeyC" style="right: 198px; bottom: 40px">Crouch</div>
+      <div class="tbtn small" data-key="KeyT" style="right: 22px; top: 70px">Torch</div>
+      <div class="tbtn small" data-key="KeyM" style="right: 96px; top: 70px">Map</div>
+      <div class="tbtn small" data-key="Escape" style="left: 16px; top: 70px">☰</div>
+    </div>
+
+    <div id="title" class="screen">
+      <div class="title-card">
+        <div class="crest">⚜</div>
+        <h1>Eldmoor</h1>
+        <div class="subtitle">A Medieval Open World</div>
+        <div id="loading">
+          <div id="load-text">Preparing the realm…</div>
+          <div id="load-bar"><i></i></div>
+        </div>
+        <div id="title-buttons" class="buttons hidden">
+          <button id="btn-continue" class="hidden">Continue Journey</button>
+          <button id="btn-new">Begin a New Journey</button>
+          <button id="btn-title-controls" class="ghost">Controls</button>
+        </div>
+        <p class="lore">The old king is dead. Banners fray on the castle walls, wolves prowl the high passes, and the roads are long.
+          Where you go, and who you become, is yours to decide.</p>
+      </div>
+    </div>
+
+    <div id="pause" class="screen hidden">
+      <div class="panel">
+        <h2>Paused</h2>
+        <div class="buttons">
+          <button data-act="resume">Resume</button>
+          <button data-act="map">World Map</button>
+          <button data-act="settings">Settings</button>
+          <button data-act="controls">Controls</button>
+          <button data-act="save">Save Game</button>
+          <button data-act="wait" class="ghost">Wait 1 Hour</button>
+        </div>
+        <div id="pause-stats"></div>
+      </div>
+    </div>
+
+    <div id="settings" class="screen hidden">
+      <div class="panel wide">
+        <h2>Settings</h2>
+        <div class="form">
+          <label>Graphics quality
+            <select id="set-quality"><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option></select>
+          </label>
+          <label>Field of view <span id="fov-val"></span><input id="set-fov" type="range" min="55" max="100" step="1" /></label>
+          <label>Mouse sensitivity <span id="sens-val"></span><input id="set-sens" type="range" min="0.4" max="3" step="0.05" /></label>
+          <label class="check"><input id="set-invert" type="checkbox" /> Invert mouse Y</label>
+          <label class="check"><input id="set-shadows" type="checkbox" /> Shadows</label>
+          <label>Master volume<input id="set-master" type="range" min="0" max="1" step="0.05" /></label>
+          <label>Music volume<input id="set-music" type="range" min="0" max="1" step="0.05" /></label>
+          <label>Day length (real minutes)<select id="set-day"><option>24</option><option>48</option><option>72</option><option>120</option></select></label>
+        </div>
+        <div class="buttons row"><button data-act="back">Back</button></div>
+      </div>
+    </div>
+
+    <div id="controls" class="screen hidden">
+      <div class="panel wide">
+        <h2>Controls</h2>
+        <table class="keys">
+          <tr><td>W A S D</td><td>Move</td></tr>
+          <tr><td>Mouse</td><td>Look around</td></tr>
+          <tr><td>Shift</td><td>Sprint (uses stamina)</td></tr>
+          <tr><td>Space</td><td>Jump / swim up</td></tr>
+          <tr><td>C / Ctrl</td><td>Crouch</td></tr>
+          <tr><td>Caps Lock / Alt</td><td>Toggle walk</td></tr>
+          <tr><td>E</td><td>Interact (read signs, enter caves, pray, rest)</td></tr>
+          <tr><td>T</td><td>Raise / lower torch</td></tr>
+          <tr><td>Left click</td><td>Swing sword</td></tr>
+          <tr><td>M</td><td>World map (click discovered places to fast travel)</td></tr>
+          <tr><td>Esc</td><td>Pause menu</td></tr>
+        </table>
+        <p class="hint">On a phone: drag the left side to move, the right side to look.</p>
+        <div class="buttons row"><button data-act="back">Back</button></div>
+      </div>
+    </div>
+
+    <div id="map" class="screen">
+      <canvas></canvas>
+      <div class="map-head">World of Eldmoor</div>
+      <div class="map-tools">
+        <button data-act="zoomin">+</button><button data-act="zoomout">−</button><button data-act="center">◎</button><button data-act="close">✕</button>
+      </div>
+      <div class="map-help">Drag to pan · Scroll to zoom · Click a discovered place to fast travel · M to close</div>
+    </div>
+
+    <div id="confirm" class="screen">
+      <div class="panel">
+        <p id="confirm-text"></p>
+        <div class="buttons row"><button id="confirm-yes">Yes</button><button id="confirm-no" class="ghost">No</button></div>
+      </div>
+    </div>
+
+    <div id="fade"></div>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
