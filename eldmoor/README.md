@@ -107,8 +107,17 @@ shops after closing time.
 - Swing with left click, block with right click or Q. Enemies wind up before they strike, so you can block or step away.
   Their health shows at the top of the screen when you look at them.
 - Defeated enemies drop gold. Clearing a whole camp or cave is announced. The fallen stay dead in your save.
-- **Crime:** strike a townsperson and they flee while the guards nearby come for you. Dying ends the pursuit (and costs
-  some gold).
+- **Crime:** strike a townsperson and they run home and bar the door (you'll find them cowering inside), while every
+  guard in that town turns out and hunts you down the streets. While you have a bounty, any guard who spots you
+  attacks. Walk up to a guard and press E to yield: pay the bounty, or spend a night in the cells if you can't. Dying
+  also ends the pursuit (and costs some gold).
+
+## Graphics and credits
+
+Terrain, stone, cobbles, roofs, plaster, timber and bark use photographic CC0 textures from
+[Poly Haven](https://polyhaven.com) (downscaled to 512 px and bundled in `src/assets/tex/`); everything else is
+generated in code. Settings → Graphics quality: **Low** renders plainly, **Medium** adds bloom, colour grading and a
+vignette, **High** also adds ambient occlusion, sharper shadows and denser grass and forests.
 
 ## Project layout
 
