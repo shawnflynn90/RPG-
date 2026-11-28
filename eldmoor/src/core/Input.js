@@ -26,8 +26,10 @@ export class Input {
       if (!this.enabled) return;
       if (!this.locked && !this.dragLook) this.requestLock();
       if (e.button === 0) { this.mouseDown = true; if (this.locked || this.dragLook) this.clicked = true; }
+      if (e.button === 2) this.rightDown = true;
     });
-    addEventListener('mouseup', (e) => { if (e.button === 0) this.mouseDown = false; });
+    addEventListener('mouseup', (e) => { if (e.button === 0) this.mouseDown = false; if (e.button === 2) this.rightDown = false; });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousemove', (e) => {
       if (!this.enabled) return;
       if (this.locked || (this.dragLook && this.mouseDown)) { this.mouseDX += e.movementX || 0; this.mouseDY += e.movementY || 0; }

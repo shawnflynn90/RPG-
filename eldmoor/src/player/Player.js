@@ -31,6 +31,9 @@ export class Player {
     this.fallStartY = 0;
     this.surface = 'grass';
     this.swing = 0;
+    this.gold = 0;
+    this.blocking = false;
+    this.shake = 0;
     this.camera = game.camera;
     this.buildViewModel();
   }
@@ -91,7 +94,7 @@ export class Player {
       if (this.stamina > 30) this.exhausted = false;
     }
     if (depth > 0.6 && !this.swimming) speed *= 0.65; // wading
-    this.health = Math.min(this.maxHealth, this.health + dt * 0.8);
+    this.health = Math.min(this.maxHealth, this.health + dt * (g.time.value - (g.lastHitTime || -99) > 8 ? 2.5 : 0.3));
 
     // ---- horizontal velocity ----
     const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
@@ -194,9 +197,17 @@ export class Player {
     const fov = this.baseFov + (sprinting && hs > 6 ? 6 : 0);
     if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = lerp(cam.fov, fov, 1 - Math.exp(-6 * dt)); cam.updateProjectionMatrix(); }
 
-    // ---- attack swing (visual only for now) ----
-    if ((input.clicked || input.hit('Attack')) && this.swing <= 0 && locked) { this.swing = 1; g.audio.swoosh(); this.stamina = Math.max(0, this.stamina - 4); }
+    // ---- combat: swing (left click) and block (right click / Q) ----
+    this.blocking = (input.rightDown || input.down('KeyQ') || input.down('Block')) && this.stamina > 1 && this.swing <= 0;
+    if ((input.clicked || input.hit('Attack')) && this.swing <= 0 && !this.blocking && (locked || input.isTouch) && this.stamina > 3) {
+      this.swing = 1; this.swingPower = sprinting ? 1.5 : 1; g.audio.swoosh(); this.stamina = Math.max(0, this.stamina - (sprinting ? 12 : 6));
+    }
+    const prevSwing = this.swing;
     this.swing = Math.max(0, this.swing - dt * 2.6);
+    if (prevSwing > 0.5 && this.swing <= 0.5) g.combat?.playerStrike(this.swingPower || 1);
+    if (this.blocking) this.stamina = Math.max(0, this.stamina - dt * 2);
+    this.shake = Math.max(0, this.shake - dt * 3);
+    if (this.shake > 0) { this.camera.rotation.x += (Math.random() - 0.5) * this.shake * 0.04; this.camera.rotation.y += (Math.random() - 0.5) * this.shake * 0.04; }
     this.updateViewModel(dt, hs, sprinting);
   }
 
@@ -214,6 +225,24 @@ export class Player {
     if (y < 3 || w.splatAt(x, z, 1) > 0.5) return y < 3 ? 'sand' : 'dirt';
     if (w.slope(x, z) > 0.5) return 'stone';
     return 'grass';
+  }
+
+  // struck by an enemy: a raised guard facing the attacker soaks most of it
+  takeHit(dmg, from) {
+    const g = this.game;
+    if (g.dying) return;
+    const ax = from.x - this.pos.x, az = from.z - this.pos.z, l = Math.hypot(ax, az) || 1;
+    const facing = ((-Math.sin(this.yaw)) * ax + (-Math.cos(this.yaw)) * az) / l > 0.4;
+    if (this.blocking && facing) {
+      this.stamina -= dmg * 1.2;
+      g.audio.clang?.();
+      if (this.stamina > 0) { dmg *= 0.2; } else { this.stamina = 0; this.blocking = false; }
+    }
+    this.shake = Math.min(1, 0.4 + dmg / 30);
+    // knockback
+    this.vel.x -= (ax / l) * 3; this.vel.z -= (az / l) * 3;
+    this.hurt(dmg);
+    g.lastHitTime = g.time.value;
   }
 
   hurt(dmg) {
@@ -324,6 +353,8 @@ export class Player {
     this.sword.position.set(0.27 + bx - sw * 0.32, -0.3 + by + idle + sw * 0.12, -0.55 - sw * 0.05);
     this.sword.rotation.set(-0.62 - sw * 0.6, 0.2 + sw * 0.7, -0.32 + sw * 1.7, 'YXZ');
     if (sprinting) { this.sword.rotation.x += 0.5; this.sword.position.y -= 0.05; }
+    this.blockT = (this.blockT || 0) + ((this.blocking ? 1 : 0) - (this.blockT || 0)) * Math.min(1, dt * 12);
+    if (this.blockT > 0.01) { const k = this.blockT; this.sword.position.x -= 0.2 * k; this.sword.position.y += 0.12 * k; this.sword.rotation.z += 1.35 * k; this.sword.rotation.x += 0.4 * k; }
     // torch raise/lower
     this.torchY = lerp(this.torchY, this.torchOn ? 0 : -0.7, 1 - Math.exp(-8 * dt));
     this.torch.visible = this.torchY > -0.6;

@@ -25,6 +25,7 @@ export function makeStructureMaterials(tx) {
     gold: new THREE.MeshStandardMaterial({ color: 0xc8a040, roughness: 0.35, metalness: 0.9, vertexColors: true }),
     fire: new THREE.MeshBasicMaterial({ color: 0xffa040, vertexColors: true }),
     daylight: new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, fog: false }),
+    pane: new THREE.MeshBasicMaterial({ color: 0xd0e0ff, vertexColors: true, fog: false }),
     leaf: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.9 }),
     window,
   };
@@ -236,7 +237,7 @@ export class Structures {
         for (let k = 0; k < 3; k++) { const g = b.cyl('bark', 0, 0, 0, 0.16, 0.16, 1.8, 7, 0, 0xbbaa99); g.rotateZ(Math.PI / 2); g.rotateY(rot + Math.PI / 2); g.translate(wx, yy + 0.16 + k * 0.28, wz); }
       }
     }
-    return { w, d, top, y0, roofH, doorX };
+    return { w, d, top, y0, roofH, doorX, floors };
   }
 
   chapel(b, x, z, rot) {
@@ -271,6 +272,7 @@ export class Structures {
     }
     b.solid(x, z, w + 0.6, d + 0.6, rot, hmin - 2, y0 + 10, 'chapel');
     b.solid(tx, tz, 5.2, 5.2, rot, hmin - 2, y0 + 20, 'tower');
+    return { y0 };
   }
 
   well(b, x, z) {
@@ -410,16 +412,26 @@ export class Structures {
     const r = this.rng;
     const plan = s.plan;
     // buildings on their plots
+    plan.stalls = [];
+    const door = (p, hs, lz) => {
+      const f = frame(p.x, 0, p.z, p.rot);
+      const [dx, dz] = f.p(hs && hs.doorX !== undefined ? hs.doorX : 0, lz ?? p.d / 2 + 0.2);
+      const [ox, oz] = f.p(hs && hs.doorX !== undefined ? hs.doorX : 0, (lz ?? p.d / 2 + 0.2) + 1.3);
+      p.door = { x: dx, z: dz, out: { x: ox, z: oz }, y: hs ? hs.y0 : this.h(dx, dz) };
+      if (hs) { p.floorY = hs.y0; p.top = hs.top; p.floors = hs.floors; }
+    };
     for (const p of plan.plots) {
       switch (p.kind) {
         case 'chapel': {
           const f = frame(p.x, 0, p.z, p.rot);
           const [cx, cz] = f.p(0, -2.4);
-          this.chapel(b, cx, cz, p.rot);
+          const ch = this.chapel(b, cx, cz, p.rot);
+          door(p, { doorX: 0, y0: ch.y0, top: ch.y0 + 7, floors: 1 }, p.d / 2 + 1.0);
           break;
         }
         case 'tavern': {
           const hs = this.house(b, p.x, p.z, p.rot, { w: p.w, d: p.d, style: 'timber2', floors: 2, roof: 'shingles', lantern: true, doorX: 0 });
+          door(p, hs);
           const f = frame(p.x, 0, p.z, p.rot);
           const [ax, az] = f.p(p.w / 2 - 1.2, p.d / 2 + 0.25);
           b.box('iron', ax, hs.y0 + 3.3, az, 0.05, 0.05, 1.4, p.rot);
@@ -434,15 +446,19 @@ export class Structures {
         case 'smithy': {
           const f = frame(p.x, 0, p.z, p.rot);
           const [hx, hz] = f.p(-p.w / 2 + 3.2, 0);
-          this.house(b, hx, hz, p.rot, { w: 6.4, d: p.d, style: 'stone', floors: 1, roof: 'slate', clutter: false });
-          this.forge(b, ...f.p(p.w / 2 - 1.8, 0), p.rot);
+          const hs = this.house(b, hx, hz, p.rot, { w: 6.4, d: p.d, style: 'stone', floors: 1, roof: 'slate', clutter: false, doorX: 0 });
+          const fx = f.p(p.w / 2 - 1.8, 0);
+          this.forge(b, ...fx, p.rot);
+          const [ax, az] = f.p(p.w / 2 - 1.8, 2.2);
+          plan.forge = { x: ax, z: az, yaw: p.rot + Math.PI };
+          { const ff = frame(hx, 0, hz, p.rot); const [dx, dz] = ff.p(0, p.d / 2 + 0.2); const [ox, oz] = ff.p(0, p.d / 2 + 1.5); p.door = { x: dx, z: dz, out: { x: ox, z: oz }, y: hs.y0 }; p.floorY = hs.y0; p.top = hs.top; p.floors = 1; p.roomW = 6.4; }
           break;
         }
-        case 'stables': this.house(b, p.x, p.z, p.rot, { w: p.w, d: p.d, style: 'cottage', roof: 'thatch', floors: 1 }); break;
+        case 'stables': door(p, this.house(b, p.x, p.z, p.rot, { w: p.w, d: p.d, style: 'cottage', roof: 'thatch', floors: 1 })); break;
         case 'store': case 'bakery': case 'guild': case 'shop':
-          this.house(b, p.x, p.z, p.rot, { w: p.w, d: p.d, style: r.pick(['timber2', 'timber2', 'stone']), floors: 2, shop: true });
+          door(p, this.house(b, p.x, p.z, p.rot, { w: p.w, d: p.d, style: r.pick(['timber2', 'timber2', 'stone']), floors: 2, shop: true }));
           break;
-        default: this.house(b, p.x, p.z, p.rot, { w: p.w, d: p.d });
+        default: door(p, this.house(b, p.x, p.z, p.rot, { w: p.w, d: p.d }));
       }
     }
     // market plaza
@@ -456,6 +472,7 @@ export class Structures {
         const x = pz.x + Math.cos(a) * rr, z = pz.z + Math.sin(a) * rr;
         if (plan.streetEdge(x, z) < 1.5) continue;
         this.stall(b, x, z, Math.atan2(pz.x - x, pz.z - z));
+        plan.stalls.push({ x, z, rot: Math.atan2(pz.x - x, pz.z - z) });
       }
       const [wx, wz] = [pz.x + pz.r * 0.35, pz.z - pz.r * 0.3];
       if (plan.streetEdge(wx, wz) > 1.5) this.well(b, wx, wz);
@@ -708,7 +725,7 @@ export class Structures {
     const [sx2, sz2] = f.p(S - 6, S * 0.25);
     this.house(b, sx2, sz2, rot - Math.PI / 2, { w: Math.min(14, S * 0.8), d: 7, style: 'cottage', roof: 'thatch', clutter: false });
     for (const [lx, lz] of [[-5, S - 6], [5, S - 6]]) { const [x, z] = f.p(lx, lz); this.lanternPost(b, x, z); }
-    b.interact.push({ x: dx, y: y + 1, z: dz, r: 3.5, kind: 'read', prompt: `Enter ${keep.name}`, text: `The great doors of ${keep.name} are barred.\n(The Jarl's court and castle interiors arrive in a later update.)` });
+    { const [ox, oz] = kf.p(0, h2 + 1.4); keep.door = { x: dx, z: dz, out: { x: ox, z: oz }, y }; keep.hallW = KS - 2; keep.hallD = KS - 2; keep.floorY = y; }
   }
 
   hallCompound(b, s, keep) {
@@ -755,7 +772,7 @@ export class Structures {
     const [bx, bz] = f.p(5, R - 5);
     b.box('planks', bx, this.h(bx, bz), bz, 0.25, 7, 0.25, rot, 0x5a4030);
     b.box('cloth', bx, this.h(bx, bz) + 4.5, bz, 0.05, 2.0, 1.4, rot, 0x2a5a2a);
-    b.interact.push({ x: dx, y: hy + 1, z: dz, r: 3.5, kind: 'read', prompt: `Enter ${keep.name}`, text: `Smoke curls from the roof of ${keep.name}. The doors are shut for now.\n(Hall interiors arrive in a later update.)` });
+    { const [ox, oz] = hf.p(0, L / 2 + 1.4); keep.door = { x: dx, z: dz, out: { x: ox, z: oz }, y: hy }; keep.hallW = W; keep.hallD = L; keep.floorY = hy; keep.hallRot = rot; }
   }
 
   palisade(b, cx, cz, R, H, s) {

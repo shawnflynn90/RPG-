@@ -26,6 +26,9 @@
         <div id="stamina" class="bar hidden"><i></i></div>
       </div>
       <div id="lockhint" class="hidden">Click to look around</div>
+      <div id="subtitle"></div>
+      <div id="enemy"><div id="enemy-name"></div><div id="enemy-bar"><i></i></div></div>
+      <div id="gold"></div>
     </div>
     <div id="damage"></div>
 
@@ -35,10 +38,19 @@
       <div class="tbtn" data-key="Sprint" style="right: 110px; bottom: 40px">Sprint</div>
       <div class="tbtn" data-key="KeyE" style="right: 22px; bottom: 40px">Use</div>
       <div class="tbtn" data-key="Attack" style="right: 110px; bottom: 120px">⚔</div>
+      <div class="tbtn small" data-key="Block" style="right: 198px; bottom: 120px">Block</div>
       <div class="tbtn small" data-key="KeyC" style="right: 198px; bottom: 40px">Crouch</div>
       <div class="tbtn small" data-key="KeyT" style="right: 22px; top: 70px">Torch</div>
       <div class="tbtn small" data-key="KeyM" style="right: 96px; top: 70px">Map</div>
       <div class="tbtn small" data-key="Escape" style="left: 16px; top: 70px">☰</div>
+    </div>
+
+    <div id="dialogue">
+      <div class="dlg-head"><div><div id="dlg-name"></div><div id="dlg-sub"></div></div><button id="dlg-close" aria-label="Leave the conversation">✕</button></div>
+      <div id="dlg-log"></div>
+      <div id="dlg-options"></div>
+      <div class="dlg-input"><input id="dlg-input" type="text" maxlength="300" placeholder="Say something…" autocomplete="off" /><button id="dlg-send">Say</button></div>
+      <div id="dlg-status"></div>
     </div>
 
     <div id="title" class="screen">
@@ -106,7 +118,9 @@
           <tr><td>Caps Lock / Alt</td><td>Toggle walk</td></tr>
           <tr><td>E</td><td>Interact (read signs, enter caves, pray, rest)</td></tr>
           <tr><td>T</td><td>Raise / lower torch</td></tr>
-          <tr><td>Left click</td><td>Swing sword</td></tr>
+          <tr><td>Left click</td><td>Swing sword (sprint for a heavy blow)</td></tr>
+          <tr><td>Right click / Q</td><td>Block (uses stamina)</td></tr>
+          <tr><td>E</td><td>Talk to people, open doors, enter buildings</td></tr>
           <tr><td>M</td><td>World map (click discovered places to fast travel)</td></tr>
           <tr><td>Esc</td><td>Pause menu</td></tr>
         </table>

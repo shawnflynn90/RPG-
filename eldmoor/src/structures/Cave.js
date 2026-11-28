@@ -34,31 +34,31 @@ export class Cave {
       }
     };
     // walk from the entrance (south edge, centre) with momentum, opening chambers on the way
-    let x = GN / 2, z = GN - 4, ang = -Math.PI / 2;
-    this.entry = { i: x, j: z - 2 };
+    let x = GN / 2, z = GN - 12, ang = -Math.PI / 2;
+    this.entry = { i: x, j: GN - 10 };
     const chambers = [];
-    const walk = (steps, startX, startZ, startA) => {
-      let px = startX, pz = startZ, a = startA;
+    // a wandering tunnel that heads, with plenty of meander, towards a goal; chambers open along the way
+    const walk = (steps, startX, startZ, gx, gz) => {
+      let px = startX, pz = startZ, a = Math.atan2(gz - pz, gx - px);
       for (let s = 0; s < steps; s++) {
-        a += r.float(-0.35, 0.35);
-        // steer away from the edges
-        if (px < 14) a += 0.25 * Math.sign(Math.sin(a) || 1) * -1 + 0.2;
-        const nx = px + Math.cos(a), nz = pz + Math.sin(a);
-        if (nx < 8 || nx > GN - 8 || nz < 8 || nz > GN - 6) { a += Math.PI * 0.6; continue; }
-        px = nx; pz = nz;
-        carve(px, pz, 1.6 + r.float(0, 1.1));
-        if (s % 38 === 37 && r.chance(0.7)) { const cr = r.float(4.5, 8); carve(px, pz, cr); chambers.push({ i: px, j: pz, r: cr }); }
+        const want = Math.atan2(gz - pz, gx - px);
+        a += Math.atan2(Math.sin(want - a), Math.cos(want - a)) * 0.12 + r.float(-0.45, 0.45);
+        px = Math.max(8, Math.min(GN - 8, px + Math.cos(a)));
+        pz = Math.max(8, Math.min(GN - 14, pz + Math.sin(a)));
+        carve(px, pz, 1.7 + r.float(0, 1.2));
+        if (s % 34 === 33 && r.chance(0.75)) { const cr = r.float(4.5, 8); carve(px, pz, cr); chambers.push({ i: px, j: pz, r: cr }); }
+        if (Math.hypot(gx - px, gz - pz) < 2) break;
       }
-      return { px, pz, a };
+      return { px, pz };
     };
-    const main = walk(150, x, z, ang);
+    const main = walk(260, x, z, r.float(25, 85), r.float(12, 22));
     chambers.push({ i: main.px, j: main.pz, r: 8.5 });
     carve(main.px, main.pz, 8.5);
     this.deep = { i: main.px, j: main.pz };
     // side branches
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < 3; k++) {
       const c = chambers[Math.floor(r.float(0, chambers.length - 1))] || chambers[0];
-      walk(70, c.i, c.j, r.float(0, Math.PI * 2));
+      walk(90, c.i, c.j, r.float(12, GN - 12), r.float(12, GN - 20));
     }
     carve(this.entry.i, this.entry.j, 2.6);
     // signed distance field (in metres) via a two pass chamfer
@@ -178,6 +178,21 @@ export class Cave {
       pos.x += (gx / gl) * push; pos.z += (gz / gl) * push;
     }
   }
+
+  // open places for creatures to lurk, away from the entrance
+  enemySpots(n) {
+    const out = [];
+    const r = new RNG(this.origin.x | 0);
+    for (let t = 0; t < 20000 && out.length < n; t++) {
+      const i = Math.floor(r.float(3, GN - 3)), j = Math.floor(r.float(3, GN - 3));
+      if (this.sd[j * GN + i] < 0.8) continue;
+      if (Math.hypot(i - this.entry.i, j - this.entry.j) < 14) continue;
+      if (out.some((o) => Math.hypot(o.i - i, o.j - j) < 3)) continue;
+      out.push({ i, j, ...this.worldOf(i, j) });
+    }
+    return out;
+  }
+  deepSpot() { return this.worldOf(this.deep.i, this.deep.j + 3); }
 
   worldOf(i, j) { const lx = i * GS, lz = j * GS; return { x: this.origin.x + lx, z: this.origin.z + lz, y: this.origin.y + this.sample(this.floorH, lx, lz) }; }
   get spawn() { return this.worldOf(this.entry.i, this.entry.j - 1.5); }

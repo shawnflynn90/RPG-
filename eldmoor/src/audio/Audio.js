@@ -119,6 +119,27 @@ export class Audio {
     src.connect(f); f.connect(g); g.connect(this.sfx); src.start(t, 0, 0.7);
   }
 
+  hit() {
+    if (!this.ctx) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const src = ctx.createBufferSource(); src.buffer = this.whiteBuf;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+    src.connect(f); f.connect(g); g.connect(this.sfx); src.start(t, Math.random(), 0.2);
+    this.tone(90, 0.15, 0.2, 'sine');
+  }
+  clang() { [880, 1320, 2100].forEach((f, i) => this.tone(f * (0.95 + Math.random() * 0.1), 0.35 - i * 0.08, 0.08, 'triangle')); }
+  coins() { [1800, 2200, 2600].forEach((f, i) => setTimeout(() => this.tone(f, 0.12, 0.05, 'triangle'), i * 60)); }
+  growl(big) {
+    if (!this.ctx) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(big ? 60 : 110, t); o.frequency.linearRampToValueAtTime(big ? 45 : 80, t + 0.8);
+    f.type = 'lowpass'; f.frequency.value = big ? 300 : 600;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(big ? 0.25 : 0.12, t + 0.1); g.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+    o.connect(f); f.connect(g); g.connect(this.sfx); g.connect(this.verb); o.start(t); o.stop(t + 1);
+  }
+
   chime() { [0, 4, 7, 12].forEach((s, i) => setTimeout(() => this.pluck(62 + s, 0.25, true), i * 110)); }
 
   bird() {

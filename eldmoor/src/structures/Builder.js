@@ -7,7 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 export const TEX_SCALE = {
   timber: [4, 3], stone: [3, 3], planks: [2, 2], thatch: [3, 3], shingles: [3, 3], slate: [3, 3],
   cloth: [2, 2], plaster: [4, 3], dark: [1, 1], window: [1, 1], iron: [1, 1], rock: [6, 6], fire: [1, 1],
-  straw: [2, 2], gold: [1, 1], leaf: [1, 1], bark: [1.5, 3],
+  straw: [2, 2], gold: [1, 1], leaf: [1, 1], bark: [1.5, 3], pane: [1, 1], daylight: [1, 1],
 };
 
 const _m = new THREE.Matrix4();
@@ -180,7 +180,7 @@ export class Builder {
       if (!merged) { console.warn('merge failed', mat); continue; }
       merged.computeBoundingSphere();
       const mesh = new THREE.Mesh(merged, materials[mat]);
-      mesh.castShadow = mat !== 'window' && mat !== 'fire';
+      mesh.castShadow = mat !== 'window' && mat !== 'fire' && mat !== 'pane';
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
       group.add(mesh);

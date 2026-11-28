@@ -150,5 +150,26 @@ export class UI {
     this.clock.textContent = `${sky.clockString()} · ${sky.timeOfDayName()}`;
   }
 
+  subtitle(text, secs = 3) {
+    const el = document.querySelector('#subtitle');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(this.subT);
+    this.subT = setTimeout(() => el.classList.remove('show'), secs * 1000);
+  }
+
+  setEnemy(e) {
+    const el = document.querySelector('#enemy');
+    if (!e) { el.classList.remove('show'); return; }
+    el.classList.add('show');
+    document.querySelector('#enemy-name').textContent = e.name;
+    document.querySelector('#enemy-bar i').style.width = `${Math.max(0, e.health / e.maxHealth) * 100}%`;
+  }
+
+  setGold(gold, bounty) {
+    const t = `${gold} gold${bounty ? ` · Bounty ${bounty}` : ''}`;
+    if (this.goldText !== t) { this.goldText = t; document.querySelector('#gold').textContent = t; }
+  }
+
   setPlace(text) { if (this.placeEl.textContent !== text) this.placeEl.textContent = text; }
 }

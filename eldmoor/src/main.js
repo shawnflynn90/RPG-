@@ -18,6 +18,11 @@ import { Audio } from './audio/Audio.js';
 import { UI } from './ui/UI.js';
 import { MapScreen, paintMap } from './ui/MapScreen.js';
 import { sleep0, clamp, distToSegment } from './core/math.js';
+import { HumanoidRenderer } from './npc/Humanoid.js';
+import { Population } from './npc/Population.js';
+import { Combat } from './npc/Combat.js';
+import { Dialogue } from './npc/Dialogue.js';
+import { Interiors } from './structures/Interiors.js';
 
 const SAVE_KEY = 'eldmoor-save-v1';
 const SETTINGS_KEY = 'eldmoor-settings-v1';
@@ -101,7 +106,15 @@ class Game {
       this.lights = new LightPool(this.scene, 8);
       this.lights.addSources(this.structures.lights);
       this.outdoorGlows = this.lights.addGlows(this.structures.glows, 'glows');
-      this.caves = this.structures.caves.map((c, i) => new Cave(c.site, i, this.mats, this.tex.rock));
+      this.caves = this.structures.caves.map((c, i) => { const cv = new Cave(c.site, i, this.mats, this.tex.rock); cv.index = i; return cv; });
+      progress(0.88, 'Waking the townsfolk'); await sleep0();
+      const saved = store.get(SAVE_KEY);
+      this.population = new Population(world, saved);
+      this.interiors = new Interiors(world, this.mats);
+      this.savedDead = saved?.deadEnemies || [];
+      this.combat = new Combat(this);
+      this.humans = new HumanoidRenderer(this.scene, 450);
+      this.dialogue = new Dialogue(this);
       progress(0.92, 'Drawing the map'); await sleep0();
       this.mapImage = paintMap(world, 1024);
       this.map = new MapScreen(this, $('#map'));
@@ -185,6 +198,7 @@ class Game {
       b.addEventListener('mousedown', down); b.addEventListener('mouseup', up);
     });
     addEventListener('keydown', (e) => {
+      if (this.dialogue?.open) { if (e.code === 'Escape') this.dialogue.close(); return; }
       if (this.state === 'map' && (e.code === 'KeyM' || e.code === 'Escape')) { e.preventDefault(); this.closeMap(); return; }
       if (this.state === 'playing' && e.code === 'KeyM') { this.openMap(); return; }
       if (this.state === 'playing' && e.code === 'Escape' && !this.input.locked) { this.pause(); return; }
@@ -237,7 +251,8 @@ class Game {
       for (const l of this.world.locations) l.discovered = false;
       this.player.place(this.startPos.x, this.startPos.z, this.startPos.yaw);
       this.sky.hour = 8.5;
-      this.player.health = 100; this.player.stamina = 100;
+      this.player.health = 100; this.player.stamina = 100; this.player.gold = 0; this.bounty = 0;
+      for (const n of this.population.npcs) { n.memory = []; n.disposition = 0; }
     }
     $('#title').classList.add('fading');
     setTimeout(() => $('#title').classList.add('hidden'), 1000);
@@ -248,7 +263,7 @@ class Game {
     this.input.requestLock();
     this.updateLockHint();
     if (!save) {
-      setTimeout(() => this.ui.message('Welcome to Eldmoor, traveller.\nThe road ahead leads to Aldenford, the river town — but the realm is yours to wander. Climb a watchtower, find a cave, follow a road or leave it behind.\nWASD to move · Mouse to look · Shift to sprint · E to interact · M for the map', 12), 1200);
+      setTimeout(() => this.ui.message('Welcome to Eldmoor, traveller.\nThe road ahead leads to Aldenford, the river town — but the realm is yours to wander. Talk to the townsfolk, climb a watchtower, find a cave, or leave the road behind.\nWASD to move · Mouse to look · Shift to sprint · E to talk or interact · Right click to block · M for the map', 12), 1200);
     }
     this.terrain.update(this.player.pos.x, this.player.pos.z, 200);
     this.veg.update(this.player.pos.x, this.player.pos.z, true);
@@ -306,8 +321,10 @@ class Game {
     const p = this.cave ? this.caveReturn : this.player.pos;
     store.set(SAVE_KEY, {
       x: p.x, z: p.z, y: this.cave ? undefined : this.player.pos.y, yaw: this.player.yaw, hour: this.sky.hour,
-      health: this.player.health, torch: this.player.torchOn,
+      health: this.player.health, torch: this.player.torchOn, gold: this.player.gold, bounty: this.bounty || 0,
       discovered: this.world.locations.filter((l) => l.discovered).map((l) => l.id),
+      dead: [...this.population.dead], deadEnemies: [...this.combat.dead],
+      npcs: Object.fromEntries(this.population.npcs.filter((n) => n.memory.length || n.disposition).map((n) => [n.id, { m: n.memory.slice(-10), d: n.disposition }])),
     });
   }
   loadSave(s) {
@@ -317,6 +334,19 @@ class Game {
     this.sky.hour = s.hour ?? 9;
     this.player.health = s.health ?? 100;
     this.player.torchOn = !!s.torch;
+    this.player.gold = s.gold || 0;
+    this.bounty = s.bounty || 0;
+    for (const n of this.population.npcs) { const m = s.npcs?.[n.id]; if (m) { n.memory = m.m || []; n.disposition = m.d || 0; } }
+  }
+
+  spaceKey() {
+    if (!this.cave) return 'out';
+    return this.cave.isInterior ? 'in:' + this.cave.plot.id : 'cave:' + this.cave.index;
+  }
+
+  crime(victim) {
+    this.bounty = (this.bounty || 0) + (victim.alive === false ? 400 : 40);
+    if (!this.crimeShown || this.time.value - this.crimeShown > 20) { this.ui.toast('Crime witnessed! The guards are coming for you.', 4); this.crimeShown = this.time.value; }
   }
 
   // ---------------- travel, caves, death ----------------
@@ -370,6 +400,7 @@ class Game {
       this.lights.addSources(cave.lights);
       cave.glowSet = this.lights.addGlows(cave.glows, 'caveglow', true);
     }
+    this.combat.spawnCave(cave, cave.index);
     this.caveReturn = { x: this.player.pos.x, z: this.player.pos.z, yaw: this.player.yaw + Math.PI };
     this.cave = cave;
     cave.group.visible = true;
@@ -382,6 +413,38 @@ class Game {
     this.audio.env.cave = 1;
     await this.ui.fadeIn(600);
     this.ui.discover({ type: 'cave', name: cave.name });
+  }
+
+  doorLocked(plot, kind) {
+    const h = this.sky.hour;
+    if (kind === 'tavern' || kind === 'chapel' || kind === 'castle' || kind === 'hall') return kind === 'castle' && (h >= 23 || h < 6);
+    if (['shop', 'store', 'bakery', 'guild'].includes(kind)) return h >= 21 || h < 7;
+    return h >= 22 || h < 6;
+  }
+
+  async enterInterior(it) {
+    const plot = it.plot;
+    if (this.doorLocked(plot, it.roomKind)) { this.ui.toast('The door is locked for the night.', 2.5); this.audio.tone(140, 0.12, 0.08, 'square'); return; }
+    const room = this.interiors.room(plot, it.roomKind);
+    await this.ui.fadeOut(300);
+    if (!room.built) {
+      room.build();
+      this.scene.add(room.group);
+      this.lights.addSources(room.lights);
+      room.glowSet = this.lights.addGlows(room.glows, 'roomglow', true);
+    }
+    this.caveReturn = { x: plot.door.out.x, z: plot.door.out.z, yaw: (plot.rot ?? 0) + Math.PI };
+    this.cave = room;
+    room.group.visible = true;
+    if (room.glowSet) room.glowSet.pts.visible = true;
+    this.setOutdoorVisible(false);
+    this.sky.inside = true;
+    const sp = room.spawn;
+    this.player.place(sp.x, sp.z, 0, sp.y);
+    this.audio.env.cave = 0.4;
+    this.audio.tone(90, 0.25, 0.1, 'triangle');
+    await this.ui.fadeIn(400);
+    this.ui.enterRegion(room.name);
   }
 
   async exitCave() {
@@ -405,7 +468,10 @@ class Game {
     this.state = 'dead';
     this.ui.message('You have fallen…\nYou wake by the roadside, bruised but alive.', 5);
     await this.ui.fadeOut(1500);
-    if (this.cave) { this.cave.group.visible = false; this.cave = null; this.setOutdoorVisible(true); this.sky.inside = false; this.audio.env.cave = 0; }
+    if (this.cave) { this.cave.group.visible = false; if (this.cave.glowSet) this.cave.glowSet.pts.visible = false; this.cave = null; this.setOutdoorVisible(true); this.sky.inside = false; this.audio.env.cave = 0; }
+    this.combat.calmGuards();
+    this.bounty = 0;
+    this.player.gold = Math.floor(this.player.gold * 0.8);
     const known = this.world.locations.filter((l) => l.discovered && ['town', 'village', 'hamlet', 'port', 'castle'].includes(l.type));
     let target = null, bd = Infinity;
     for (const l of known) { const d = Math.hypot(l.x - this.player.pos.x, l.z - this.player.pos.z); if (d < bd) { bd = d; target = l; } }
@@ -421,7 +487,17 @@ class Game {
   // ---------------- interaction ----------------
   findInteract() {
     const p = this.player.pos;
-    const list = this.cave ? this.cave.interact : this.structures.interact;
+    const list = this.cave ? [...this.cave.interact] : [...this.structures.interact];
+    if (!this.cave) for (const d of this.interiors.doors) if (Math.abs(d.x - p.x) < 4 && Math.abs(d.z - p.z) < 4) list.push(d);
+    // people you can talk to
+    const space = this.spaceKey();
+    const people = space === 'out' ? this.population.nearbyOutdoor(p.x, p.z, 3) : space.startsWith('in:') ? this.population.inside(space.slice(3)) : [];
+    for (const n of people) {
+      if (!n.alive || n.hostile || n.fleeing > 0) continue;
+      const x = space === 'out' ? n.x : n.ix, z = space === 'out' ? n.z : n.iz;
+      if (x === undefined) continue;
+      list.push({ x, z, y: p.y + 1, r: 2.8, kind: 'talk', npc: n, prompt: `Talk to ${n.name}`, priority: 1 });
+    }
     let best = null, bd = Infinity;
     const cam = this.camera;
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
@@ -431,7 +507,8 @@ class Game {
       if (d > it.r || Math.abs(it.y - p.y) > 4) continue;
       const facing = d < 1.2 ? 1 : (dx * fwd.x + dz * fwd.z) / (d * Math.hypot(fwd.x, fwd.z) + 1e-6);
       if (facing < 0.2) continue;
-      if (d < bd) { bd = d; best = it; }
+      const score = d - (it.priority || 0) * 0.8;
+      if (score < bd) { bd = score; best = it; }
     }
     return best;
   }
@@ -444,6 +521,8 @@ class Game {
         this.ui.message(it.text, 5); this.audio.chime(); break;
       case 'cave': this.enterCave(it.cave); break;
       case 'exitcave': this.exitCave(); break;
+      case 'enter': this.enterInterior(it); break;
+      case 'talk': this.dialogue.start(it.npc); break;
     }
   }
 
@@ -460,6 +539,7 @@ class Game {
       let m = 0;
       if (r.kind === 'band') m = r.axis === 'z' ? clamp((r.from - z) / (r.from - r.to), 0, 1) : clamp((r.from - x) / (r.from - r.to), 0, 1);
       else if (r.kind === 'blob') m = 1 - clamp(Math.hypot(x - r.x, z - r.z) / r.r, 0, 1);
+      else if (r.kind === 'chain') { for (let i = 0; i < r.pts.length - 1; i++) { const a = r.pts[i], b2 = r.pts[i + 1]; m = Math.max(m, 1 - clamp(distToSegment(x, z, a.x, a.z, b2.x, b2.z)[0] / ((a.r + b2.r) / 2), 0, 1)); } }
       else m = 1 - clamp(distToSegment(x, z, r.ax, r.az, r.bx, r.bz)[0] / r.r, 0, 1);
       if (m > bv) { bv = m; best = r.name; }
     }
@@ -467,6 +547,44 @@ class Game {
     if (this.world.height(x, z) < 4) return 'The Southern Shore';
     if (this.world.splatAt(x, z, 3) > 0.6) return x > 1000 ? 'The Old Wood' : 'The Wildwood';
     return 'The Heartlands';
+  }
+
+  // gather everyone visible in the player's current space and hand them to the instanced renderer
+  drawPeople(dt) {
+    const h = this.humans, p = this.player.pos, space = this.spaceKey();
+    h.begin();
+    const R = [90, 130, 170][this.settings.quality];
+    const push = (n, x, y, z, yaw, anim) => h.push({
+      x, y, z, yaw, female: n.female, look: n.look, anim, phase: n.phase, prog: n.prog, flash: n.flash,
+      h: n.h, w: n.w, item: n.item, itemKind: n.itemKind, beard: n.beard, hunch: n.hunch, side: n.side,
+    });
+    if (space === 'out') {
+      for (const n of this.population.npcs) {
+        if (n.space !== 'out' || Math.abs(n.x - p.x) > R || Math.abs(n.z - p.z) > R) continue;
+        if (Math.hypot(n.x - p.x, n.z - p.z) > R) continue;
+        const anim = n.talking ? 8 : n.combat && n.alive ? n.anim : n.anim;
+        if (n.talking) { n.phase += dt; n.yaw += Math.atan2(Math.sin(Math.atan2(p.x - n.x, p.z - n.z) - n.yaw), Math.cos(Math.atan2(p.x - n.x, p.z - n.z) - n.yaw)) * Math.min(1, dt * 4); }
+        push(n, n.x, this.world.height(n.x, n.z), n.z, n.yaw, anim);
+      }
+    }
+    if (space.startsWith('in:')) {
+      const room = this.cave;
+      const inside = this.population.inside(room.plot.id);
+      this.occTimer = (this.occTimer || 0) - dt;
+      if (this.occTimer <= 0 || inside.length !== this.lastOcc) { room.placeOccupants(inside); this.occTimer = 1; this.lastOcc = inside.length; }
+      for (const n of inside) {
+        if (n.ix === undefined) continue;
+        n.phase += dt;
+        let yaw = n.iyaw, anim = n.ianim;
+        if (n.talking) { anim = 8; yaw = Math.atan2(p.x - n.ix, p.z - n.iz); }
+        push(n, n.ix, n.iy, n.iz, yaw, anim);
+      }
+    }
+    for (const e of this.combat.enemies) {
+      if (e.space !== space || Math.abs(e.x - p.x) > R || Math.abs(e.z - p.z) > R) continue;
+      push(e, e.x, this.combat.groundY(e), e.z, e.yaw, e.anim);
+    }
+    h.end();
   }
 
   loop() {
@@ -479,11 +597,13 @@ class Game {
     if (playing || this.state === 'dead') {
       if (this.state === 'dead') this.input.consumeLook();
       else {
-        if (this.ui.messageOpen && this.input.hit('KeyE')) this.ui.closeMessage();
+        if (this.dialogue.open) { /* conversation in progress */ }
+        else if (this.ui.messageOpen && this.input.hit('KeyE')) this.ui.closeMessage();
         else if (this.input.hit('KeyE')) { const it = this.findInteract(); if (it) this.interact(it); }
         if (this.input.hit('Escape') && this.input.isTouch) this.pause();
       }
-      p.update(dt, this.input, this.input.locked || this.input.dragLook || this.input.isTouch);
+      if (!this.dialogue.open) p.update(dt, this.input, this.input.locked || this.input.dragLook || this.input.isTouch);
+      else this.input.consumeLook();
     } else if (this.state === 'title') {
       // slow cinematic pan on the title screen
       p.yaw += dt * 0.03;
@@ -494,7 +614,14 @@ class Game {
     if (this.state !== 'paused' && this.state !== 'map') {
       this.sky.update(this.state === 'title' ? dt * 0.3 : dt, p.pos, this.camera);
     }
-    if (this.sky.inside) {
+    if (this.sky.inside && this.cave?.isInterior) {
+      const day = 1 - this.sky.uniforms.uNight.value;
+      this.sky.sun.intensity = 0; this.sky.hemi.intensity = 0.18 + day * 0.5;
+      this.sky.hemi.color.setRGB(1.0, 0.92, 0.8); this.sky.hemi.groundColor.setRGB(0.3, 0.22, 0.15);
+      this.scene.fog.color.setRGB(0.05, 0.04, 0.03); this.scene.fog.near = 30; this.scene.fog.far = 120;
+      this.mats.pane.color.copy(this.sky.uniforms.uHorizon.value).multiplyScalar(0.4 + day * 1.2);
+      this.scene.environmentIntensity = 0.1 + day * 0.25;
+    } else if (this.sky.inside) {
       this.sky.sun.intensity = 0; this.sky.hemi.intensity = 0.22;
       this.sky.hemi.color.setRGB(0.5, 0.55, 0.7); this.sky.hemi.groundColor.setRGB(0.1, 0.08, 0.06);
       this.scene.fog.color.setRGB(0, 0, 0); this.scene.fog.near = 4; this.scene.fog.far = 70;
@@ -508,6 +635,11 @@ class Game {
     }
     const night = this.sky.uniforms.uNight.value;
     this.structures.update(dt, this.time.value, cam.x, cam.z, night);
+    if (playing || this.state === 'dead') {
+      this.population.update(dt, this.sky.hour, p.pos, this.spaceKey());
+      if (!this.dialogue.open) this.combat.update(dt, this.spaceKey());
+    }
+    this.drawPeople(dt);
     this.lights.update(dt, cam, night, this.time.value, !!this.cave);
     if (playing) {
       // discoveries & HUD
@@ -538,8 +670,19 @@ class Game {
         this.audio.env.day = 1 - night;
       }
       if (this.cave) this.ui.setPlace(this.cave.name);
-      const it = this.ui.messageOpen ? null : this.findInteract();
-      this.ui.setPrompt(it ? it.prompt : null);
+      const foe = this.combat.target();
+      this.ui.setEnemy(foe);
+      this.ui.setGold(p.gold, this.bounty);
+      // passers-by say a word now and then
+      this.barkTimer = (this.barkTimer || 0) - dt;
+      if (this.barkTimer <= 0 && !this.dialogue.open) {
+        this.barkTimer = 1.5;
+        const near = this.spaceKey() === 'out' ? this.population.nearbyOutdoor(p.pos.x, p.pos.z, 4.5) : [];
+        const n = near.find((q) => q.alive && !q.hostile && q.fleeing <= 0 && this.time.value - (q.bark || -99) > 90);
+        if (n && Math.random() < 0.5) { n.bark = this.time.value; this.ui.subtitle(`${n.name}: ${this.dialogue.bark(n)}`, 3); }
+      }
+      const it = this.ui.messageOpen || this.dialogue.open ? null : this.findInteract();
+      this.ui.setPrompt(it ? (typeof it.prompt === 'function' ? it.prompt() : it.prompt) : null);
       this.ui.updateCompass(-p.yaw, p.pos.x, p.pos.z, this.cave ? [] : this.world.locations);
       this.ui.setBars(p.health, p.maxHealth, p.stamina, p.maxStamina);
       this.autosave += dt;

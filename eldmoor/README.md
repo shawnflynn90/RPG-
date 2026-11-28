@@ -3,8 +3,8 @@
 A first-person, medieval open-world adventure that runs in the browser. Built with **three.js** and **Vite**,
 with no art or sound files: the terrain, textures, buildings, trees, sky and audio are all generated in code.
 
-This is the foundation of the game: a large, hand-shaped kingdom you can walk, climb, swim and explore freely.
-NPCs, combat, quests and inventory are planned next (see [Roadmap](#roadmap)).
+A large, hand-shaped kingdom you can walk, climb, swim and explore freely, with about 600 townsfolk living their
+daily lives, conversations written live by Claude, enterable buildings, and bandits and cave creatures to fight.
 
 ## Running it
 
@@ -36,9 +36,10 @@ A desktop GPU is recommended. Lower **Graphics quality** in Settings if it runs 
 | Space | Jump / swim up |
 | C or Ctrl | Crouch |
 | Caps Lock or Alt | Toggle walking |
-| E | Interact: read signposts, enter/leave caves, pray at shrines, rest by campfires, open chests |
+| E | Interact: talk to people, enter buildings and caves, read signposts, pray at shrines, rest by campfires |
+| Right click or Q | Block (uses stamina; a raised guard soaks most of a blow) |
 | T | Raise or lower your torch |
-| Left click | Swing your sword |
+| Left click | Swing your sword (sprint into a swing for a heavy blow) |
 | M | World map. Click any place you have discovered to fast travel |
 | Esc | Pause menu: settings, controls, save, wait an hour |
 
@@ -74,6 +75,41 @@ mountains to the north and west and the sea to the south and east.
   crops, normal-mapped terrain, stone, timber and roofs, sky-lit ambient light, a full day-night cycle (48 real minutes by
   default) with stars, moon and drifting clouds, lit windows and lanterns at night, and fully synthesised sound and music.
 
+## People
+
+- **About 600 people** live in the realm: 150 in each town (Aldenford, Gullhaven), 75 in each walled village and a
+  dozen or so in each hamlet. Each has a name, family and home, age, personality traits, job and appearance.
+- **Jobs:** guards (day and night shifts) patrol between the gates, the plaza and the castle; shopkeepers stand at their
+  doors; market vendors work the stalls; the smith hammers at the forge; farmers walk out through the gates to the
+  fields; fishers work the docks; the innkeeper and servers run the tavern; the priest keeps the chapel; the lord sits
+  on the throne in the castle or longhall with a steward beside them; children play in the square.
+- **Daily routines** follow the clock: up at dawn, work, lunch in the square, evenings at the tavern or home, asleep
+  in bed at night. Nearby people walk the streets along a navigation graph; distant ones simply are wherever their
+  routine puts them. Passers-by greet you.
+- **Conversations:** walk up to anyone and press E. When the game runs as a Claude artifact, every reply is written
+  live by Claude playing that person, from their name, job, family, personality, what they are doing right now, the
+  places and rumours they know, and what they remember of you. Type anything you like, or pick a suggested line.
+  Each person keeps notes of what passed between you and how they feel about you, saved with your game. Outside
+  Claude, or if you decline the permission prompt, a scripted conversation system answers instead.
+
+## Buildings
+
+Every house, shop, tavern, smithy, chapel, castle keep and longhall can be entered (press E at the door). Rooms are
+furnished for their purpose: beds, tables and a hearth at home; counters and shelves in shops; a bar, kegs and tables
+in the tavern; pews and an altar in the chapel; a throne hall in the castle. Whoever is home is inside: families at
+the table in the evening, asleep in their beds at night, the innkeeper behind the bar. Homes are locked at night and
+shops after closing time.
+
+## Combat
+
+- **Bandit outposts** hold 5–8 bandits, one of them a tougher chief. They sit around the fire until they spot you.
+- **Caves** hold 15–20 ghouls each, led by one far stronger creature in the deepest chamber.
+- Swing with left click, block with right click or Q. Enemies wind up before they strike, so you can block or step away.
+  Their health shows at the top of the screen when you look at them.
+- Defeated enemies drop gold. Clearing a whole camp or cave is announced. The fallen stay dead in your save.
+- **Crime:** strike a townsperson and they flee while the guards nearby come for you. Dying ends the pursuit (and costs
+  some gold).
+
 ## Project layout
 
 ```
@@ -102,7 +138,13 @@ eldmoor/
       Builder.js        Construction kit: boxes, roofs, towers, merged per material
       Structures.js     Houses, chapels, walls, castle, towers, camps, ruins, farms, bridges, docks...
       Cave.js           Cave interior generator
-    player/Player.js    First-person controller and the sword/torch view model
+    npc/
+      Humanoid.js       Instanced, GPU-animated people (walk, run, attack, sit, sleep, work, talk...)
+      Population.js     Townsfolk: families, jobs, daily routines, street navigation
+      Dialogue.js       Conversations: live Claude dialogue with persona and memory, scripted fallback
+      Combat.js         Bandits, ghouls, cave bosses, hostile guards, melee combat
+    structures/Interiors.js  Furnished building interiors and their occupants
+    player/Player.js    First-person controller, blocking and the sword/torch view model
     audio/Audio.js      Synthesised ambience, footsteps and music
     ui/UI.js            HUD: compass, bars, prompts, banners, messages
     ui/MapScreen.js     Parchment world map and fast travel
@@ -123,15 +165,9 @@ Most of the big picture lives in `src/world/worldData.js`:
 
 The current build focuses on the world and moving through it. The architecture is set up for these next steps:
 
-1. **NPCs with daily routines.** Villagers, guards, farmers and merchants who live in specific houses, walk the
-   roads between home, work, the tavern and the market on a schedule driven by the in-game clock, and sleep at night.
-   Settlements already know their houses, plazas, taverns and roads, which is what schedules need.
-2. **AI dialogue and memory.** Each NPC gets a persona (name, job, personality, relationships, local knowledge)
-   and a memory of past conversations and events they witnessed. Conversations are generated live by a language
-   model (for example Claude, through a small server so the API key stays private), so NPCs answer whatever you say
-   and react to what you have done. The NPC's memory is summarised and fed back in next time.
-3. **Combat:** melee hit detection for the sword, enemies (bandits at the outposts, wolves, cave dwellers), blocking and damage.
-4. **Inventory, loot and trade:** chests, gold, merchants, equipment.
-5. **Enterable buildings:** interiors for taverns, homes, the keep and shops.
-6. **Quests:** an optional main quest and side quests, with nothing forcing you to follow them.
-7. **Horses, weather (rain, snow, fog), and more biomes.**
+1. **Trade and inventory:** buying and selling with shopkeepers and vendors, loot from chests and enemies, equipment.
+2. **Quests from conversations:** people asking for help (the bandits troubling the roads, a lost heirloom in a cave),
+   with Claude-written dialogue tracking what you agreed to.
+3. **Townsfolk who react to the world:** gossip spreading what you have done, prices and moods changing.
+4. **An optional main quest**, with nothing forcing you to follow it.
+5. **Horses, weather (rain, snow, fog), wildlife and more enemy types.**
