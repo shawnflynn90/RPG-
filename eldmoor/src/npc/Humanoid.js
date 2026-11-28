@@ -25,43 +25,74 @@ function piece(geo, part, slot, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, rx 
   return g;
 }
 
+function lathe(profile, seg = 18) {
+  return new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+}
+function capsule(r, len, radial = 10) { return new THREE.CapsuleGeometry(r, len, 4, radial); }
+
+function headGeometry() {
+  const g = new THREE.SphereGeometry(0.112, 22, 18);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const t = Math.max(0, -y / 0.112);          // 0 at the middle, 1 at the chin
+    x *= 0.9 * (1 - 0.28 * t * t);               // jaw narrows towards the chin
+    z *= 1 - 0.12 * t;
+    if (z > 0 && y < 0) z += 0.012 * t;          // chin forward
+    if (z < 0) z *= 1.05;                        // back of the skull
+    y *= 1.1;
+    if (z > 0.05 && Math.abs(y + 0.005) < 0.03 && Math.abs(x) < 0.07) z -= 0.006; // eye sockets
+    p.setXYZ(i, x, y, z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 function bodyGeometry(dress) {
-  const cyl = (rt, rb, h, seg = 10) => new THREE.CylinderGeometry(rt, rb, h, seg, 1);
   const sph = (r, ws = 12, hs = 9) => new THREE.SphereGeometry(r, ws, hs);
   const P = [];
-  // torso: chest and belly
-  P.push(piece(cyl(0.175, 0.15, 0.36, 12), PART.torso, SLOT.tunic, 0, 1.27, 0, 1, 1, 0.68));
-  P.push(piece(cyl(0.15, 0.16, 0.22, 12), PART.torso, SLOT.tunic, 0, 1.0, 0, 1, 1, 0.7));
-  P.push(piece(sph(0.17, 12, 6), PART.torso, SLOT.tunic, 0, 1.43, 0, 1.05, 0.45, 0.7)); // shoulders
-  P.push(piece(cyl(0.162, 0.162, 0.06, 12), PART.torso, SLOT.accent, 0, 0.9, 0, 1, 1, 0.72)); // belt
-  if (dress) P.push(piece(cyl(0.165, 0.31, 0.82, 14), PART.torso, SLOT.tunic, 0, 0.47, 0, 1, 1, 0.85)); // long dress
-  else P.push(piece(cyl(0.165, 0.235, 0.32, 14), PART.torso, SLOT.tunic, 0, 0.72, 0, 1, 1, 0.82)); // tunic skirt
+  // torso shaped on a lathe: hips, waist, chest, shoulders
+  const torso = dress
+    ? [[0.001, 0.84], [0.175, 0.86], [0.17, 0.95], [0.135, 1.04], [0.15, 1.16], [0.172, 1.27], [0.165, 1.37], [0.15, 1.44], [0.07, 1.5], [0.001, 1.505]]
+    : [[0.001, 0.84], [0.165, 0.86], [0.158, 0.95], [0.152, 1.04], [0.165, 1.15], [0.185, 1.27], [0.19, 1.37], [0.16, 1.45], [0.07, 1.5], [0.001, 1.505]];
+  P.push(piece(lathe(torso, 20), PART.torso, SLOT.tunic, 0, 0, 0, 1, 1, 0.64));
+  P.push(piece(sph(0.058, 12, 8), PART.torso, SLOT.tunic, -0.18, 1.42, 0, 1.0, 0.75, 0.95));
+  P.push(piece(sph(0.058, 12, 8), PART.torso, SLOT.tunic, 0.18, 1.42, 0, 1.0, 0.75, 0.95));
+  const beltY = dress ? 1.02 : 0.91, beltR = dress ? 0.138 : 0.156;
+  P.push(piece(new THREE.TorusGeometry(beltR, 0.014, 6, 20), PART.torso, SLOT.accent, 0, beltY, 0, 1, 1, 0.66, Math.PI / 2)); // belt
+  P.push(piece(new THREE.BoxGeometry(0.045, 0.04, 0.02), PART.torso, SLOT.item, 0, beltY, beltR * 0.66 + 0.004)); // buckle
+  P.push(piece(new THREE.TorusGeometry(0.07, 0.014, 6, 16), PART.torso, SLOT.tunic, 0, 1.49, 0, 1, 1, 0.8, Math.PI / 2)); // collar
+  if (dress) P.push(piece(lathe([[0.31, 0.05], [0.285, 0.25], [0.235, 0.5], [0.19, 0.72], [0.17, 0.88], [0.001, 0.9]], 22), PART.torso, SLOT.tunic, 0, 0, 0, 1, 1, 0.82));
+  else P.push(piece(lathe([[0.235, 0.56], [0.215, 0.66], [0.185, 0.78], [0.168, 0.88], [0.001, 0.89]], 22), PART.torso, SLOT.tunic, 0, 0, 0, 1, 1, 0.8));
   // neck and head
-  P.push(piece(cyl(0.05, 0.06, 0.1, 8), PART.head, SLOT.skin, 0, 1.52, 0));
-  P.push(piece(sph(0.112, 14, 11), PART.head, SLOT.skin, 0, 1.64, 0.01, 0.9, 1.08, 1));
-  P.push(piece(new THREE.SphereGeometry(0.122, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), PART.head, SLOT.hair, 0, 1.655, -0.012, 0.95, 1.05, 1.03, -0.25));
-  if (dress) P.push(piece(sph(0.1, 10, 8), PART.head, SLOT.hair, 0, 1.55, -0.07, 1.0, 1.5, 0.6)); // long hair at the back
-  P.push(piece(new THREE.BoxGeometry(0.03, 0.045, 0.04), PART.head, SLOT.skin, 0, 1.635, 0.112)); // nose
-  for (const s of [-1, 1]) P.push(piece(sph(0.014, 6, 5), PART.head, SLOT.eye, s * 0.04, 1.665, 0.098));
-  P.push(piece(sph(0.07, 8, 6), PART.beard, SLOT.hair, 0, 1.565, 0.075, 1.1, 1.0, 0.65)); // beard
-  // arms: upper arm, forearm, hand
+  P.push(piece(new THREE.CylinderGeometry(0.048, 0.058, 0.12, 12), PART.head, SLOT.skin, 0, 1.52, 0.005));
+  P.push(piece(headGeometry(), PART.head, SLOT.skin, 0, 1.64, 0.012));
+  P.push(piece(new THREE.SphereGeometry(0.124, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), PART.head, SLOT.hair, 0, 1.662, -0.008, 0.93, 1.02, 1.03, -0.3));
+  if (dress) P.push(piece(sph(0.1, 14, 10), PART.head, SLOT.hair, 0, 1.53, -0.075, 1.05, 1.7, 0.55));
+  for (const sx of [-1, 1]) P.push(piece(sph(0.03, 8, 6), PART.head, SLOT.skin, sx * 0.1, 1.64, -0.005, 0.4, 0.9, 0.7)); // ears
+  const nose = new THREE.ConeGeometry(0.016, 0.05, 8);
+  nose.rotateX(-1.2);
+  P.push(piece(nose, PART.head, SLOT.skin, 0, 1.628, 0.118));
+  P.push(piece(sph(0.075, 12, 8), PART.beard, SLOT.hair, 0, 1.57, 0.06, 1.05, 1.05, 0.7)); // beard
+  // arms: rounded upper arm, forearm, sleeve cuff, hand with thumb
   for (const [s, up, fo] of [[-1, PART.upperL, PART.foreL], [1, PART.upperR, PART.foreR]]) {
-    P.push(piece(cyl(0.055, 0.048, 0.3, 8), up, SLOT.tunic, s * 0.215, 1.29, 0));
-    P.push(piece(cyl(0.046, 0.038, 0.28, 8), fo, SLOT.skin, s * 0.225, 1.0, 0));
-    P.push(piece(cyl(0.05, 0.05, 0.08, 8), fo, SLOT.tunic, s * 0.225, 1.1, 0)); // cuff
-    P.push(piece(sph(0.048, 8, 6), fo, SLOT.skin, s * 0.225, 0.83, 0.01, 0.8, 1.15, 1));
+    P.push(piece(capsule(0.054, 0.22), up, SLOT.tunic, s * 0.215, 1.28, 0));
+    P.push(piece(capsule(0.043, 0.21), fo, SLOT.skin, s * 0.225, 1.0, 0));
+    P.push(piece(new THREE.CylinderGeometry(0.054, 0.05, 0.1, 12), fo, SLOT.tunic, s * 0.225, 1.1, 0));
+    P.push(piece(sph(0.045, 10, 8), fo, SLOT.skin, s * 0.225, 0.835, 0.008, 0.62, 1.25, 1.0));
+    P.push(piece(capsule(0.013, 0.03, 6), fo, SLOT.skin, s * 0.2, 0.86, 0.035, 1, 1, 1, 0.5));
   }
-  // legs: thigh, shin, boot
+  // legs: thigh, knee, shin, boot with a shaped foot
   for (const [s, th, sh] of [[-1, PART.thighL, PART.shinL], [1, PART.thighR, PART.shinR]]) {
-    P.push(piece(cyl(0.085, 0.068, 0.45, 9), th, SLOT.pants, s * 0.1, 0.7, 0));
-    P.push(piece(cyl(0.066, 0.05, 0.42, 9), sh, SLOT.pants, s * 0.1, 0.27, 0));
-    P.push(piece(cyl(0.06, 0.062, 0.14, 9), sh, SLOT.boots, s * 0.1, 0.1, 0));
-    P.push(piece(new THREE.BoxGeometry(0.1, 0.07, 0.22), sh, SLOT.boots, s * 0.1, 0.035, 0.045));
+    P.push(piece(capsule(0.078, 0.34), th, SLOT.pants, s * 0.1, 0.7, 0));
+    P.push(piece(capsule(0.058, 0.3), sh, SLOT.pants, s * 0.1, 0.29, 0));
+    P.push(piece(new THREE.CylinderGeometry(0.064, 0.062, 0.2, 12), sh, SLOT.boots, s * 0.1, 0.13, 0));
+    P.push(piece(sph(0.06, 12, 8), sh, SLOT.boots, s * 0.1, 0.045, 0.045, 0.95, 0.65, 2.0));
   }
   // held item: a blade or tool in the right hand, pointing forward
   P.push(piece(new THREE.BoxGeometry(0.045, 0.012, 0.72), PART.item, SLOT.item, 0.225, 0.82, 0.42));
   P.push(piece(new THREE.BoxGeometry(0.16, 0.03, 0.03), PART.item, SLOT.accent, 0.225, 0.82, 0.06));
-  P.push(piece(cyl(0.018, 0.018, 0.14, 6), PART.item, SLOT.accent, 0.225, 0.82, -0.02, 1, 1, 1, Math.PI / 2));
+  P.push(piece(new THREE.CylinderGeometry(0.018, 0.018, 0.14, 6), PART.item, SLOT.accent, 0.225, 0.82, -0.02, 1, 1, 1, Math.PI / 2));
   const g = mergeGeometries(P, false);
   g.computeBoundingSphere();
   g.boundingSphere.radius = 2.5;
@@ -76,6 +107,9 @@ attribute vec4 iMisc;   // height scale, width scale, item (0/1), beard (0/1)
 attribute vec4 iExtra;  // hunch, item colour (0 iron, 1 wood, 2 gold), lie side, 0
 varying vec3 vSlotColor;
 varying float vFlash;
+varying vec3 vLocal;
+varying float vPartV, vSlotV;
+varying vec3 vHair;
 vec3 rotX(vec3 v, vec3 piv, float a) { v -= piv; float c = cos(a), s = sin(a); return piv + vec3(v.x, v.y * c - v.z * s, v.y * s + v.z * c); }
 vec3 rotZ(vec3 v, vec3 piv, float a) { v -= piv; float c = cos(a), s = sin(a); return piv + vec3(v.x * c - v.y * s, v.x * s + v.y * c, v.z); }
 vec3 rotY(vec3 v, vec3 piv, float a) { v -= piv; float c = cos(a), s = sin(a); return piv + vec3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c); }
@@ -83,6 +117,7 @@ vec3 nX(vec3 n, float a) { float c = cos(a), s = sin(a); return vec3(n.x, n.y * 
 vec3 nZ(vec3 n, float a) { float c = cos(a), s = sin(a); return vec3(n.x * c - n.y * s, n.x * s + n.y * c, n.z); }
 vec3 nY(vec3 n, float a) { float c = cos(a), s = sin(a); return vec3(n.x * c + n.z * s, n.y, -n.x * s + n.z * c); }
 void poseBody(inout vec3 p, inout vec3 n) {
+  vLocal = p; vPartV = aPart; vSlotV = aSlot; vHair = iHair;
   float type = iAnim.x, ph = iAnim.y, pr = iAnim.z;
   // joint angles: positive = forward swing
   float thL = 0.0, thR = 0.0, shL = 0.0, shR = 0.0, upL = 0.0, upR = 0.0, foL = 0.15, foR = 0.15, abL = 0.06, abR = 0.06;
@@ -163,6 +198,63 @@ void poseBody(inout vec3 p, inout vec3 n) {
 }
 `;
 
+const DETAIL_GLSL = /* glsl */`
+varying vec3 vSlotColor; varying float vFlash; varying vec3 vLocal; varying float vPartV, vSlotV; varying vec3 vHair;
+float bodyRough = 0.85, bodyMetal = 0.0;
+float h3(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+float vn3(vec3 p) {
+  vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+vec3 bodyDetail() {
+  vec3 c = vSlotColor, L = vLocal;
+  int sl = int(vSlotV + 0.5), pt = int(vPartV + 0.5);
+  if (sl == 0) {                      // skin: pores, blush, and the face painted on
+    bodyRough = 0.55;
+    c *= 0.94 + 0.08 * vn3(L * 90.0);
+    if (pt == 1) {
+      vec3 f = L - vec3(0.0, 1.64, 0.012);
+      if (f.z > 0.055) {
+        for (int k = 0; k < 2; k++) {
+          float sx = k == 0 ? -1.0 : 1.0;
+          vec2 e = vec2(f.x - sx * 0.037, (f.y - 0.012) * 1.9);
+          float ed = length(e);
+          c = mix(c, vec3(0.93, 0.91, 0.88), 1.0 - smoothstep(0.013, 0.016, ed));
+          c = mix(c, vec3(0.22, 0.15, 0.09), 1.0 - smoothstep(0.0075, 0.009, ed));
+          c = mix(c, vec3(0.02), 1.0 - smoothstep(0.0035, 0.0045, ed));
+          float brow = (1.0 - smoothstep(0.004, 0.007, abs(f.y - 0.04 + 0.12 * (f.x * sx - 0.037) * (f.x * sx - 0.037) * 20.0))) * (1.0 - smoothstep(0.018, 0.026, abs(f.x - sx * 0.04)));
+          c = mix(c, vHair * 0.6, brow * 0.9);
+          c *= mix(1.0, 1.0 - 0.05, 0.0);
+          float cheek = 1.0 - smoothstep(0.0, 0.035, length(vec2(f.x - sx * 0.055, f.y + 0.02)));
+          c = mix(c, c * vec3(1.08, 0.88, 0.86), cheek * 0.6);
+        }
+        float lip = (1.0 - smoothstep(0.0035, 0.0065, abs(f.y + 0.052 + 0.9 * f.x * f.x))) * (1.0 - smoothstep(0.022, 0.03, abs(f.x)));
+        c = mix(c, c * vec3(0.72, 0.42, 0.42), lip);
+      }
+    }
+  } else if (sl == 1 || sl == 2) {    // cloth: weave, folds, a darker trim at hems and cuffs
+    float weave = 0.94 + 0.06 * sin(L.x * 1100.0 + L.z * 700.0) * sin(L.y * 1100.0);
+    float folds = 0.82 + 0.32 * vn3(vec3(L.x * 16.0, L.y * 3.5, L.z * 16.0));
+    c *= weave * folds;
+    float hem = sl == 1 ? (1.0 - smoothstep(0.02, 0.035, abs(L.y - (pt == 0 && L.y < 0.86 ? (L.y < 0.4 ? 0.09 : 0.6) : -9.0)))) : 0.0;
+    float cuff = (pt == 8 || pt == 9) && sl == 1 ? 1.0 - smoothstep(0.012, 0.02, abs(L.y - 1.06)) : 0.0;
+    c = mix(c, c * 0.45 + vec3(0.07, 0.05, 0.02), max(hem, cuff));
+    bodyRough = 0.92;
+  } else if (sl == 3) {               // leather boots
+    c *= 0.85 + 0.25 * vn3(L * 40.0);
+    bodyRough = 0.5;
+  } else if (sl == 4) {               // hair: fine strands
+    c *= 0.72 + 0.45 * vn3(vec3(L.x * 140.0, L.y * 18.0, L.z * 140.0));
+    bodyRough = 0.62;
+  } else if (sl == 6) { bodyRough = 0.28; bodyMetal = 0.85; }
+  else if (sl == 5) { bodyRough = 0.55; bodyMetal = 0.3; }
+  // a little ambient occlusion towards the feet and under the arms
+  c *= 0.78 + 0.22 * smoothstep(0.0, 1.2, L.y);
+  return c;
+}
+`;
+
 function makeMaterial(depth) {
   const mat = depth ? new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }) : new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0.0 });
   mat.onBeforeCompile = (sh) => {
@@ -172,8 +264,10 @@ function makeMaterial(depth) {
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(normal);\nvec3 posedPos = position;\nposeBody(posedPos, objectNormal);')
         .replace('#include <begin_vertex>', 'vec3 transformed = posedPos;');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vSlotColor;\nvarying float vFlash;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(vSlotColor, vec3(1.0, 0.15, 0.1), vFlash);');
+        .replace('#include <common>', '#include <common>\n' + DETAIL_GLSL)
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(bodyDetail(), vec3(1.0, 0.15, 0.1), vFlash);')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = bodyRough;')
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = bodyMetal;');
     } else {
       sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', 'vec3 posedPos = position; vec3 dn = vec3(0.0, 1.0, 0.0); poseBody(posedPos, dn);\nvec3 transformed = posedPos;');
     }

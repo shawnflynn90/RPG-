@@ -24,6 +24,7 @@ import { Population } from './npc/Population.js';
 import { Combat } from './npc/Combat.js';
 import { Dialogue } from './npc/Dialogue.js';
 import { Interiors } from './structures/Interiors.js';
+import { Post } from './world/Post.js';
 
 const SAVE_KEY = 'eldmoor-save-v1';
 const SETTINGS_KEY = 'eldmoor-settings-v1';
@@ -77,6 +78,7 @@ class Game {
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.updateProjectionMatrix();
     if (this.player) { this.player.vmCamera.aspect = this.camera.aspect; this.player.vmCamera.updateProjectionMatrix(); }
+    if (this.post) { this.post.composer?.setPixelRatio(this.renderer.getPixelRatio()); this.post.setSize(innerWidth, innerHeight); }
   }
 
   async load() {
@@ -123,6 +125,7 @@ class Game {
       this.map = new MapScreen(this, $('#map'));
       this.map.setImage(this.mapImage);
       this.player = new Player(this);
+      this.post = new Post(this.renderer, this.scene, this.camera);
       this.applySettings();
       const save = store.get(SAVE_KEY);
       this.startPos = this.computeStart();
@@ -230,6 +233,7 @@ class Game {
       this.veg.setQuality(q);
       this.grass.setQuality(q);
       this.resize();
+      this.post.setQuality(q, innerWidth, innerHeight);
     }
   }
 
@@ -734,7 +738,8 @@ class Game {
     // render world then the view model on top
     const r = this.renderer;
     r.clear();
-    r.render(this.scene, this.camera);
+    this.post.update(!!this.cave, this.sky.uniforms.uNight.value);
+    this.post.render(dt);
     if (playing && p) {
       r.clearDepth();
       p.vmCamera.aspect = this.camera.aspect;
