@@ -77,9 +77,10 @@ function buildNav(s) {
   }
   // junctions: link nodes of different streets that lie close together
   for (const n of nav.nodes) for (const m of nav.nodes) if (n.id < m.id && Math.hypot(n.x - m.x, n.z - m.z) < 5.5) nav.link(n, m);
-  // plaza hub
-  const hub = nav.add(plan.plaza.x, plan.plaza.z, 0.1);
-  for (const n of nav.nodes) if (n !== hub && Math.hypot(n.x - hub.x, n.z - hub.z) < plan.plaza.r + 3) nav.link(hub, n);
+  // the plaza: streets that end at it are linked across it (around the fountain, not through it)
+  const edge = nav.nodes.filter((n) => Math.hypot(n.x - plan.plaza.x, n.z - plan.plaza.z) < plan.plaza.r + 3);
+  for (const a of edge) for (const b of edge) if (a.id < b.id) nav.link(a, b);
+  const hub = edge.sort((a, b) => Math.hypot(a.x - plan.plaza.x, a.z - plan.plaza.z) - Math.hypot(b.x - plan.plaza.x, b.z - plan.plaza.z))[0] || nav.nodes[0];
   plan.hub = hub;
   const attach = (x, z) => {
     const near = nav.nearest(x, z, 60) || nav.nearest(x, z);
@@ -208,7 +209,7 @@ export class Population {
       take('lord', 1, (n) => { n.work = plan.keep; n.title = plan.keep.kind === 'castle' ? 'Jarl' : 'Thane'; n.name = `${n.title} ${n.first} ${n.last}`; });
       take('steward', 1, (n) => { n.work = plan.keep; });
     }
-    const guards = s.type === 'hamlet' ? 0 : s.type === 'village' ? 8 : 16;
+    const guards = s.type === 'hamlet' ? 0 : s.type === 'village' ? 10 : 24;
     take('guard', guards, (n, i) => { n.nightShift = i % 3 === 0; });
     if (s.type === 'port') take('fisher', 8);
     take('farmer', Math.round(workers.length * 0.35));
@@ -305,7 +306,7 @@ export class Population {
     const N = this.npcs.length;
     for (let k = 0; k < 40 && N; k++) {
       const n = this.npcs[this.cursor++ % N];
-      if (!n.hostile && n.fleeing <= 0) this.refresh(n, hour, px, pz);
+      if (!n.hostile && n.fleeing <= 0 && !(n.hideUntil > (this.world.clockMinutes || 0))) this.refresh(n, hour, px, pz);
     }
     for (const n of this.npcs) {
       if (n.flash > 0) n.flash = Math.max(0, n.flash - dt * 4);
@@ -409,12 +410,24 @@ export class Population {
     if (n.space !== 'out') return;
     n.phase += dt * 1.3;
     const dp = Math.hypot(player.x - n.x, player.z - n.z);
-    // fleeing from danger
+    // fleeing from danger: run home along the streets and bolt the door
     if (n.fleeing > 0) {
       n.fleeing -= dt;
-      const ax = n.x - player.x, az = n.z - player.z, l = Math.hypot(ax, az) || 1;
-      this.move(n, n.x + (ax / l) * 5, n.z + (az / l) * 5, 4.2, dt, ANIM.run);
-      if (n.fleeing <= 0) { n.goalKey = ''; }
+      if (n.path && n.pathI < n.path.length) {
+        const t = n.path[n.pathI];
+        if (Math.hypot(t.x - n.x, t.z - n.z) < 0.7) n.pathI++;
+        else this.move(n, t.x, t.z, 4.6, dt, ANIM.run);
+      } else if (n.home?.door) {
+        n.goal = { where: 'in', plot: n.home, role: 'cower' };
+        this.arrive(n, false);
+        n.fleeing = 0;
+        n.hideUntil = (this.world.clockMinutes || 0) + 90;
+        n.goalKey = 'hiding';
+      } else {
+        const ax = n.x - player.x, az = n.z - player.z, l = Math.hypot(ax, az) || 1;
+        this.move(n, n.x + (ax / l) * 5, n.z + (az / l) * 5, 4.6, dt, ANIM.run);
+        if (n.fleeing <= 0) n.goalKey = '';
+      }
       return;
     }
     if (n.path && n.pathI < n.path.length) {
@@ -443,6 +456,12 @@ export class Population {
     if (l < 1e-3) return;
     const s = Math.min(l, speed * dt);
     n.x += (dx / l) * s; n.z += (dz / l) * s;
+    // walls, houses and stalls are solid for people too
+    if (this.collision) {
+      const pos = { x: n.x, z: n.z }, y = this.world.height(n.x, n.z);
+      this.collision.resolve(pos, 0.3, y, y + 1.7, y + 0.5);
+      n.x = pos.x; n.z = pos.z;
+    }
     const want = Math.atan2(dx, dz);
     n.yaw += Math.atan2(Math.sin(want - n.yaw), Math.cos(want - n.yaw)) * Math.min(1, dt * 8);
     n.anim = anim;
@@ -458,15 +477,45 @@ export class Population {
 
   inside(plotId) { return this.npcs.filter((n) => n.space === 'in:' + plotId); }
 
-  // townsfolk witnessing an attack: civilians flee, guards turn hostile
-  alarm(x, z, attacker) {
-    for (const n of this.npcs) {
-      if (!n.alive || n.space !== 'out') continue;
-      const d = Math.hypot(n.x - x, n.z - z);
-      if (n.job === 'guard' && d < 60) { n.hostile = true; n.kind = 'guard'; }
-      else if (d < 25) n.fleeing = 8 + Math.random() * 4;
+  // a path between two points through a settlement's streets (used by fleeing people and pursuing guards)
+  pathBetween(s, fx, fz, tx, tz) {
+    const plan = s.plan, nav = plan.nav;
+    const inside = (x, z) => !plan.walled || Math.hypot(x - s.x, z - s.z) < plan.wallR;
+    const a = nav.nearest(fx, fz, 40) || nav.nearest(fx, fz);
+    let goal = nav.nearest(tx, tz, 40) || nav.nearest(tx, tz);
+    let tail = [{ x: tx, z: tz }];
+    if (!inside(tx, tz)) {
+      let bd = Infinity;
+      for (const e of plan.exits) { const d = Math.hypot(e.x - tx, e.z - tz); if (d < bd) { bd = d; goal = e; } }
     }
-    void attacker;
+    const p = nav.path(a, goal);
+    return [...(p || []).map((q) => ({ x: q.x, z: q.z })), ...tail];
+  }
+
+  townAt(x, z) {
+    for (const s of SETTLEMENTS) if (Math.hypot(s.x - x, s.z - z) < s.r * 1.6) return s;
+    return null;
+  }
+
+  // townsfolk witnessing an attack: civilians run home, every guard in the settlement turns out
+  alarm(x, z) {
+    const s = this.townAt(x, z);
+    for (const n of this.npcs) {
+      if (!n.alive) continue;
+      const d = Math.hypot(n.x - x, n.z - z);
+      if (n.job === 'guard' && (n.town === s || d < 80)) {
+        if (!n.hostile) {
+          n.hostile = true; n.kind = 'guard';
+          if (n.space !== 'out') this.leaveBuilding(n);
+          // off-duty guards far away come running in from the nearest gate
+          if (Math.hypot(n.x - x, n.z - z) > 160 && n.town.plan.exits.length) { const e = n.town.plan.exits[Math.floor(Math.random() * n.town.plan.exits.length)]; n.x = e.x; n.z = e.z; }
+        }
+      } else if (n.space === 'out' && d < 45 && n.job !== 'guard') {
+        n.fleeing = 40;
+        n.path = n.home?.doorNode ? this.pathBetween(n.town, n.x, n.z, n.home.door.out.x, n.home.door.out.z) : null;
+        n.pathI = 0;
+      }
+    }
   }
 }
 

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { World } from './world/WorldGen.js';
 import { SETTLEMENTS, LOCATION_STYLE, HALF, RANGES } from './world/worldData.js';
 import { makeTerrainTextures, makeBuildingTextures, makeFoliageTextures } from './world/Textures.js';
+import { loadPhotos, applyTerrainPhotos, applyBuildingPhotos } from './world/PhotoTextures.js';
 import { Terrain } from './world/Terrain.js';
 import { Sky } from './world/Sky.js';
 import { Water, makeHeightTexture } from './world/Water.js';
@@ -85,8 +86,9 @@ class Game {
       const world = this.world = new World();
       await world.generate((p, t) => progress(p * 0.62, t));
       progress(0.64, 'Painting the land'); await sleep0();
-      this.tex = makeTerrainTextures();
-      this.btex = makeBuildingTextures();
+      const photos = await loadPhotos();
+      this.tex = applyTerrainPhotos(makeTerrainTextures(), photos);
+      this.btex = applyBuildingPhotos(makeBuildingTextures(), photos);
       this.collision = new Collision();
       this.sky = new Sky(this.scene, this.renderer);
       this.sky.dayLengthMinutes = +this.settings.day;
@@ -110,6 +112,7 @@ class Game {
       progress(0.88, 'Waking the townsfolk'); await sleep0();
       const saved = store.get(SAVE_KEY);
       this.population = new Population(world, saved);
+      this.population.collision = this.collision;
       this.interiors = new Interiors(world, this.mats);
       this.savedDead = saved?.deadEnemies || [];
       this.combat = new Combat(this);
@@ -344,6 +347,31 @@ class Game {
     return this.cave.isInterior ? 'in:' + this.cave.plot.id : 'cave:' + this.cave.index;
   }
 
+  async yieldToGuards(guard) {
+    const s = guard.town;
+    if (this.player.gold >= this.bounty) {
+      this.player.gold -= this.bounty;
+      this.combat.calmGuards();
+      this.ui.subtitle(`${guard.name}: Your fine is paid. Keep the peace in ${s.name}, or next time it's the cells.`, 5);
+      this.bounty = 0;
+      this.save();
+      return;
+    }
+    // jail: a night in the cells, then released in the square
+    this.state = 'dead';
+    await this.ui.fadeOut(800);
+    this.combat.calmGuards();
+    this.bounty = 0;
+    this.sky.hour = 7.5;
+    const spot = this.safeSpot(s.plan.plaza.x + s.plan.plaza.r + 4, s.plan.plaza.z, 2);
+    this.player.place(spot.x, spot.z, 0);
+    this.player.health = this.player.maxHealth;
+    this.state = 'playing';
+    await this.ui.fadeIn(900);
+    this.ui.message(`You spend the night in the cells beneath ${s.name}. At dawn the guards turn you out into the square.\nYour bounty is cleared.`, 7);
+    this.save();
+  }
+
   crime(victim) {
     this.bounty = (this.bounty || 0) + (victim.alive === false ? 400 : 40);
     if (!this.crimeShown || this.time.value - this.crimeShown > 20) { this.ui.toast('Crime witnessed! The guards are coming for you.', 4); this.crimeShown = this.time.value; }
@@ -493,6 +521,11 @@ class Game {
     const space = this.spaceKey();
     const people = space === 'out' ? this.population.nearbyOutdoor(p.x, p.z, 3) : space.startsWith('in:') ? this.population.inside(space.slice(3)) : [];
     for (const n of people) {
+      if (n.alive && n.hostile && n.job === 'guard' && this.bounty > 0) {
+        const can = this.player.gold >= this.bounty;
+        list.push({ x: n.x, z: n.z, y: p.y + 1, r: 3.2, kind: 'yield', npc: n, prompt: can ? `Yield: pay your ${this.bounty} gold bounty` : `Yield: go to jail (bounty ${this.bounty})`, priority: 2 });
+        continue;
+      }
       if (!n.alive || n.hostile || n.fleeing > 0) continue;
       const x = space === 'out' ? n.x : n.ix, z = space === 'out' ? n.z : n.iz;
       if (x === undefined) continue;
@@ -523,6 +556,7 @@ class Game {
       case 'exitcave': this.exitCave(); break;
       case 'enter': this.enterInterior(it); break;
       case 'talk': this.dialogue.start(it.npc); break;
+      case 'yield': this.yieldToGuards(it.npc); break;
     }
   }
 
@@ -673,6 +707,11 @@ class Game {
       const foe = this.combat.target();
       this.ui.setEnemy(foe);
       this.ui.setGold(p.gold, this.bounty);
+      // with a price on your head, guards who see you attack
+      if (this.bounty > 0 && this.spaceKey() === 'out' && (this.bountyCheck = (this.bountyCheck || 0) - dt) <= 0) {
+        this.bountyCheck = 0.5;
+        for (const n of this.population.nearbyOutdoor(p.pos.x, p.pos.z, 35)) if (n.job === 'guard' && n.alive && !n.hostile) { n.hostile = true; this.ui.subtitle(`${n.name}: You! Stop right there, criminal!`, 3); }
+      }
       // passers-by say a word now and then
       this.barkTimer = (this.barkTimer || 0) - dt;
       if (this.barkTimer <= 0 && !this.dialogue.open) {

@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 
 // metres per texture repeat (u, v)
 export const TEX_SCALE = {
-  timber: [4, 3], stone: [3, 3], planks: [2, 2], thatch: [3, 3], shingles: [3, 3], slate: [3, 3],
+  timber: [4, 3], stone: [2.5, 2.5], planks: [2, 2], thatch: [2.5, 2.5], shingles: [2, 2], slate: [2, 2],
   cloth: [2, 2], plaster: [4, 3], dark: [1, 1], window: [1, 1], iron: [1, 1], rock: [6, 6], fire: [1, 1],
   straw: [2, 2], gold: [1, 1], leaf: [1, 1], bark: [1.5, 3], pane: [1, 1], daylight: [1, 1],
 };

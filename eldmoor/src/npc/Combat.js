@@ -79,14 +79,16 @@ export class Combat {
         e.anim = e.idleAnim; e.phase += dt;
         if (d < aggro && !g.dying) { e.state = 'chase'; this.shout(e); }
       } else if (e.state === 'return') {
-        this.moveTo(e, e.home.x, e.home.z, e.speed * 0.6, dt);
+        this.moveTo(e, e.home.x, e.home.z, e.job ? 1.4 : e.speed * 0.6, dt);
         e.health = Math.min(e.maxHealth, e.health + dt * 10);
         if (Math.hypot(e.x - e.home.x, e.z - e.home.z) < 1) e.state = 'idle';
         if (d < aggro * 0.6) e.state = 'chase';
       } else if (e.state === 'chase') {
-        if ((fromHome > 70 && space === 'out') || d > 60 || g.dying) { e.state = 'return'; continue; }
+        const leash = e.leash || 70;
+        if ((fromHome > leash && space === 'out' && !e.job) || d > (e.job ? 250 : 60) || g.dying) { e.state = 'return'; continue; }
         if (d < e.range) { e.state = 'attack'; e.prog = 0; e.hitDone = false; }
-        else this.moveTo(e, p.x, p.z, e.speed, dt, ANIM.run);
+        else if (e.job && d > 18) this.pursue(e, p, dt);
+        else this.moveTo(e, p.x, p.z, e.chaseSpeed || e.speed, dt, ANIM.run);
       } else if (e.state === 'attack') {
         e.anim = ANIM.attack;
         e.yaw = turn(e.yaw, Math.atan2(dx, dz), dt * 6);
@@ -96,7 +98,7 @@ export class Combat {
           const facing = Math.cos(Math.atan2(dx, dz) - e.yaw) > 0.5;
           if (d < e.range + 0.6 && facing) g.player.takeHit(e.dmg, e);
         }
-        if (e.prog >= 1) { e.state = d < e.range * 1.2 ? 'cool' : 'chase'; e.cool = 0.4 + Math.random() * 0.6; e.prog = 0; }
+        if (e.prog >= 1) { e.state = d < e.range * 1.2 ? 'cool' : 'chase'; e.cool = (e.job ? 0.25 : 0.4) + Math.random() * 0.5; e.prog = 0; }
       } else if (e.state === 'cool') {
         e.anim = ANIM.idle; e.cool -= dt;
         e.yaw = turn(e.yaw, Math.atan2(dx, dz), dt * 5);
@@ -117,11 +119,21 @@ export class Combat {
     const p = this.game.player.pos;
     for (const e of this.enemies) if (e.space === space && Math.abs(e.x - p.x) < 150 && Math.abs(e.z - p.z) < 150) out.push(e);
     // hostile guards join the fight outdoors
-    if (space === 'out') for (const n of this.game.population.npcs) if (n.hostile && n.alive && n.space === 'out' && Math.abs(n.x - p.x) < 150 && Math.abs(n.z - p.z) < 150) {
-      if (!n.combat) Object.assign(n, { state: 'chase', range: 1.8, windup: 0.9, dmg: 13, aggro: 60, cool: 0, prog: 0, home: { x: n.x, z: n.z }, idleAnim: ANIM.idle, combat: true });
+    if (space === 'out') for (const n of this.game.population.npcs) if (n.hostile && n.alive && n.space === 'out' && Math.abs(n.x - p.x) < 320 && Math.abs(n.z - p.z) < 320) {
+      if (!n.combat) Object.assign(n, { state: 'chase', range: 1.9, windup: 0.75, dmg: 14, aggro: 70, cool: 0, prog: 0, home: { x: n.x, z: n.z }, idleAnim: ANIM.idle, combat: true, chaseSpeed: 5.6, leash: 450 });
       out.push(n);
     }
     return out;
+  }
+
+  // guards follow the streets towards you instead of running into walls
+  pursue(e, p, dt) {
+    const pop = this.game.population;
+    const t = this.game.time.value;
+    if (!e.cpath || t > (e.repath || 0)) { e.cpath = pop.pathBetween(e.town, e.x, e.z, p.x, p.z); e.cpi = 0; e.repath = t + 1.0; }
+    while (e.cpi < e.cpath.length - 1 && Math.hypot(e.cpath[e.cpi].x - e.x, e.cpath[e.cpi].z - e.z) < 1.2) e.cpi++;
+    const q = e.cpath[e.cpi] || p;
+    this.moveTo(e, q.x, q.z, e.chaseSpeed || 5.5, dt, ANIM.run);
   }
 
   moveTo(e, tx, tz, speed, dt, anim = ANIM.walk) {
@@ -133,6 +145,14 @@ export class Combat {
     const y = this.groundY(e);
     if (g.cave && e.space !== 'out') g.cave.resolve(pos, 0.4);
     else g.collision.resolve(pos, 0.4, y, y + 1.8, y + 0.5);
+    // stuck against something? sidestep around it
+    const moved = Math.hypot(pos.x - e.x, pos.z - e.z);
+    e.stuck = moved < s * 0.3 ? (e.stuck || 0) + dt : Math.max(0, (e.stuck || 0) - dt);
+    if (e.stuck > 0.25) {
+      const side = (e.sideSign ||= Math.random() < 0.5 ? 1 : -1);
+      pos.x += (-dz / l) * side * speed * dt; pos.z += (dx / l) * side * speed * dt;
+      if (e.stuck > 1.5) { e.sideSign = -side; e.stuck = 0.3; }
+    }
     e.x = pos.x; e.z = pos.z;
     e.yaw = turn(e.yaw, Math.atan2(dx, dz), dt * 8);
     e.anim = anim;
@@ -181,7 +201,7 @@ export class Combat {
     if (c.kind === 'citizen' || c.job) {
       // attacking townsfolk: they flee, the guards come for you
       g.population.alarm(c.x, c.z, g.player);
-      if (!c.hostile) c.fleeing = 10;
+      if (!c.hostile && !(c.fleeing > 0)) c.fleeing = 40;
       g.crime(c);
     } else if (c.state === 'idle' || c.state === 'return') c.state = 'chase';
     if (c.health <= 0) this.kill(c);
@@ -217,7 +237,7 @@ export class Combat {
   }
 
   calmGuards() {
-    for (const n of this.game.population.npcs) if (n.hostile) { n.hostile = false; n.combat = false; n.state = 'idle'; n.goalKey = ''; }
+    for (const n of this.game.population.npcs) if (n.hostile) { n.hostile = false; n.combat = false; n.state = 'idle'; n.goalKey = ''; n.cpath = null; }
   }
 }
 

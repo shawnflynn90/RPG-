@@ -156,9 +156,9 @@ float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.y
   // road (cobbled in towns)
   float rn = texture(tAlb, vec3(P.xz * 0.11, 0.0)).r;
   float rm = smoothstep(0.35, 0.6, sp.r + (rn - 0.5) * 0.35);
-  vec3 roadCol = mix(sampleAT(3.0, P.xz, 0.22), texture(tAlb, vec3(P.xz * 0.3, 4.0)).rgb, smoothstep(0.55, 0.8, sp.g));
+  vec3 roadCol = mix(sampleAT(3.0, P.xz, 0.22), texture(tAlb, vec3(P.xz * 0.42, 4.0)).rgb, smoothstep(0.55, 0.8, sp.g));
   col = mix(col, roadCol, rm);
-  terrNOff = mix(terrNOff, mix(sampleN(3.0, P.xz, 0.22), vec3(1.0, 0.0, -1.0) * (texture(tNrm, vec3(P.xz * 0.3, 4.0)).xyy * 2.0 - 1.0), smoothstep(0.55, 0.8, sp.g)), rm);
+  terrNOff = mix(terrNOff, mix(sampleN(3.0, P.xz, 0.22), vec3(1.0, 0.0, -1.0) * (texture(tNrm, vec3(P.xz * 0.42, 4.0)).xyy * 2.0 - 1.0), smoothstep(0.55, 0.8, sp.g)), rm);
   terrRough = mix(terrRough, 0.85, rm);
 
   // sand: sea beaches and lake shore

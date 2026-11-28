@@ -187,6 +187,7 @@ Reply ONLY with JSON: {"say": "your spoken reply", "mood": "friendly" | "neutral
   greeting(n) {
     const t = this.game.sky.hour;
     const tod = t < 12 ? 'morning' : t < 18 ? 'afternoon' : 'evening';
+    if (n.indoorRole === 'cower' && n.space !== 'out') return pick(['Please! Don\'t hurt me, I\'ve done nothing to you!', 'Stay back! The guards are coming!', 'Take whatever you want, just leave us be!']);
     if (n.indoorRole === 'sleep' && n.space !== 'out') return pick(['Wha—? Who let you in? It\'s the middle of the night!', 'Get out of my house before I call the guard!']);
     if (n.disposition < -2) return pick(['You again. What do you want?', 'Say your piece and be gone.']);
     if (n.memory.length) return pick([`Ah, you're back. Good ${tod}.`, `Well met again, traveller.`, `Back in ${n.town.name}, are you?`]);

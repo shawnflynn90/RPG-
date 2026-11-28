@@ -269,8 +269,8 @@ export class Interior {
     for (const n of npcs) {
       let role = n.indoorRole || 'sit';
       if (role === 'throne' && !this.slots.throne.length) role = 'stand';
-      const s = take(role);
-      n.ix = s.x; n.iz = s.z; n.iy = s.y; n.iyaw = s.yaw; n.ianim = s.anim;
+      const s = take(role === 'cower' ? 'stand' : role);
+      n.ix = s.x; n.iz = s.z; n.iy = s.y; n.iyaw = s.yaw; n.ianim = role === 'cower' ? ANIM.cower : s.anim;
       if (!n.alive) n.ianim = ANIM.dead;
     }
   }
