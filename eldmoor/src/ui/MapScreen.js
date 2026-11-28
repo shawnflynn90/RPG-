@@ -49,12 +49,28 @@ export function paintMap(world, size = 1024) {
   ctx.setLineDash([5, 3]);
   ctx.strokeStyle = 'rgba(110,70,40,0.9)';
   ctx.lineWidth = 1.6;
-  for (const r of world.roads) {
-    ctx.beginPath();
-    r.points.forEach((p, k) => { const X = toPx(p.x), Y = toPx(p.z); if (k) ctx.lineTo(X, Y); else ctx.moveTo(X, Y); });
-    ctx.stroke();
-  }
+  const line = (pts) => { ctx.beginPath(); pts.forEach((p, k) => { const X = toPx(p.x), Y = toPx(p.z); if (k) ctx.lineTo(X, Y); else ctx.moveTo(X, Y); }); ctx.stroke(); };
+  for (const r of world.roads) if (!r.street) line(r.points);
+  // mountain trails
+  ctx.setLineDash([1.5, 3]);
+  ctx.strokeStyle = 'rgba(90,55,30,0.85)';
+  ctx.lineWidth = 1.1;
+  for (const t of world.trails) line(t.points);
   ctx.setLineDash([]);
+  // town streets and walls
+  ctx.strokeStyle = 'rgba(100,70,45,0.8)';
+  ctx.lineWidth = 0.9;
+  for (const r of world.roads) if (r.street) line(r.points);
+  for (const l of world.locations) {
+    const s = l.ref;
+    if (!s || !s.plan) continue;
+    if (s.plan.walled) {
+      ctx.strokeStyle = 'rgba(60,40,25,0.9)'; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(toPx(s.x), toPx(s.z), (s.plan.wallR / WORLD_SIZE) * size, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(120,60,40,0.55)';
+    for (const p of s.plan.plots) ctx.fillRect(toPx(p.x) - 0.8, toPx(p.z) - 0.8, 1.6, 1.6);
+  }
   // mountain glyphs on high ground
   ctx.strokeStyle = 'rgba(80,60,40,0.45)'; ctx.lineWidth = 1;
   for (let j = 10; j < size; j += 22) for (let i = 10; i < size; i += 22) {
@@ -77,10 +93,12 @@ export function paintMap(world, size = 1024) {
   region('The Southern Sea', 300, 2800);
   ctx.save(); ctx.translate(toPx(2850), toPx(-200)); ctx.rotate(Math.PI / 2); ctx.fillText('The Grey Sea', 0, 0); ctx.restore();
   ctx.font = `italic ${size / 60}px Cinzel, Georgia, serif`;
-  region('Greyspire Massif', 1380, -330);
-  region('The Old Wood', 1900, 620);
-  region('Bracken Downs', -1950, 1650);
-  region('The Aldwater', 330, 1150);
+  region('The Greyspine', -1300, -1250);
+  region('The Greyspine', 1000, -1250);
+  ctx.save(); ctx.translate(toPx(1000), toPx(500)); ctx.rotate(-1.4); ctx.fillText('The Dragonback', 0, 0); ctx.restore();
+  region('The Brackenfells', -1800, 1850);
+  region('The Old Wood', 1950, 620);
+  region('The Aldwater', 230, 1150);
   return c;
 }
 

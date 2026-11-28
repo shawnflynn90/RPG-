@@ -155,6 +155,22 @@ export class Sky {
     scene.add(this.sun.target);
     this.hemi = new THREE.HemisphereLight(0xbcd0ff, 0x4a4030, 0.9);
     scene.add(this.hemi);
+    // image-based lighting: a small sky-only scene rendered into a PMREM environment map
+    this.pmrem = new THREE.PMREMGenerator(renderer);
+    this.envScene = new THREE.Scene();
+    this.envMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false,
+      uniforms: { uZenith: this.uniforms.uZenith, uHorizon: this.uniforms.uHorizon, uSunColor: this.uniforms.uSunColor, uSunDir: this.uniforms.uSunDir, uGround: { value: new THREE.Color(0x3a3428) } },
+      vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform vec3 uZenith, uHorizon, uSunColor, uSunDir, uGround; varying vec3 vD;
+        void main() { vec3 d = normalize(vD); float h = d.y;
+          vec3 c = h > 0.0 ? mix(uHorizon, uZenith, pow(h, 0.6)) : mix(uHorizon * 0.6, uGround, smoothstep(0.0, -0.3, h));
+          c += uSunColor * pow(max(dot(d, uSunDir), 0.0), 12.0) * 0.6;
+          gl_FragColor = vec4(c, 1.0); }`,
+    });
+    this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), this.envMat));
+    this.envTimer = 0;
+    this.envRT = null;
     this.fog = new THREE.Fog(0xb0c8e0, 250, 4200);
     scene.fog = this.fog;
     this.fogFar = 4200;
@@ -226,7 +242,19 @@ export class Sky {
     }
     this.hemi.color.copy(pal.hemiSky);
     this.hemi.groundColor.copy(pal.hemiGnd);
-    this.hemi.intensity = lerp(0.95, 0.32, night);
+    this.hemi.intensity = lerp(0.45, 0.25, night);
+    // refresh the environment lighting now and then
+    this.envTimer -= dt;
+    if (this.envTimer <= 0 && !this.inside) {
+      this.envTimer = 3;
+      this.envMat.uniforms.uGround.value.copy(pal.hemiGnd);
+      const rt = this.pmrem.fromScene(this.envScene, 0, 0.1, 50);
+      if (this.envRT) this.envRT.dispose();
+      this.envRT = rt;
+      this.scene.environment = rt.texture;
+      this.scene.environmentIntensity = lerp(0.75, 0.35, night);
+    }
+    if (this.inside) this.scene.environmentIntensity = 0.03;
 
     // fog matches the horizon
     const fogCol = pal.hor.clone().lerp(pal.zen, 0.15);

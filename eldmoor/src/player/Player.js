@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { clamp, lerp } from '../core/math.js';
 import { HALF } from '../world/worldData.js';
 import { makeGlowTexture } from '../world/Textures.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 const RADIUS = 0.35;
 const EYE = 1.65, EYE_CROUCH = 1.05;
@@ -224,6 +225,8 @@ export class Player {
   // ---------------- view model ----------------
   buildViewModel() {
     const vs = this.vmScene = new THREE.Scene();
+    vs.environment = new THREE.PMREMGenerator(this.game.renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+    vs.environmentIntensity = 0.6;
     this.vmCamera = new THREE.PerspectiveCamera(62, 1, 0.01, 10);
     const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1.2);
     vs.add(hemi);
@@ -231,28 +234,50 @@ export class Player {
     this.vmSun.position.set(1, 2, 1);
     vs.add(this.vmSun);
     this.vmHemi = hemi;
-    const steel = new THREE.MeshStandardMaterial({ color: 0xc8ccd4, metalness: 0.9, roughness: 0.28 });
+    const steel = new THREE.MeshStandardMaterial({ color: 0xd8dce4, metalness: 1.0, roughness: 0.22 });
     const leather = new THREE.MeshStandardMaterial({ color: 0x4a3020, roughness: 0.8 });
     const brass = new THREE.MeshStandardMaterial({ color: 0xb08a40, metalness: 0.8, roughness: 0.35 });
-    const glove = new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 0.9 });
-    // sword
+    const glove = new THREE.MeshStandardMaterial({ color: 0x4a3424, roughness: 0.75 });
+    // sword: beveled, tapering blade with a fuller, curved quillons, wire-wrapped grip, scent-stopper pommel
     const sword = new THREE.Group();
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.78, 0.012), steel);
-    blade.position.y = 0.5;
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.1, 4), steel);
-    tip.position.y = 0.94; tip.rotation.y = Math.PI / 4; tip.scale.z = 0.3;
-    const fuller = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.6, 0.014), new THREE.MeshStandardMaterial({ color: 0x8a909a, metalness: 0.9, roughness: 0.4 }));
-    fuller.position.y = 0.45;
-    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.04), brass);
-    guard.position.y = 0.1;
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.17, 8), leather);
-    const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), brass);
-    pommel.position.y = -0.1;
-    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.11, 0.09), glove);
-    hand.position.set(0, 0, 0.01);
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.45, 8), new THREE.MeshStandardMaterial({ color: 0x6a5a48, roughness: 0.95 }));
-    arm.position.set(0.0, -0.12, 0.2); arm.rotation.x = 1.25;
-    sword.add(blade, tip, fuller, guard, grip, pommel, hand);
+    const bladeShape = new THREE.Shape();
+    bladeShape.moveTo(-0.024, 0); bladeShape.lineTo(-0.021, 0.62); bladeShape.quadraticCurveTo(-0.016, 0.76, 0, 0.84);
+    bladeShape.quadraticCurveTo(0.016, 0.76, 0.021, 0.62); bladeShape.lineTo(0.024, 0); bladeShape.closePath();
+    const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, { depth: 0.0015, bevelEnabled: true, bevelThickness: 0.0045, bevelSize: 0.012, bevelSegments: 1, curveSegments: 8 });
+    bladeGeo.translate(0, 0.1, -0.00075);
+    const blade = new THREE.Mesh(bladeGeo, steel);
+    const fuller = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.5, 0.0075), new THREE.MeshStandardMaterial({ color: 0x9aa0a8, metalness: 1, roughness: 0.35 }));
+    fuller.position.y = 0.37;
+    const guardCurve = new THREE.CatmullRomCurve3([new THREE.Vector3(-0.13, 0.035, 0), new THREE.Vector3(-0.06, 0.0, 0), new THREE.Vector3(0.06, 0.0, 0), new THREE.Vector3(0.13, 0.035, 0)]);
+    const guard = new THREE.Mesh(new THREE.TubeGeometry(guardCurve, 16, 0.011, 8, false), brass);
+    guard.position.y = 0.09;
+    const block = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.035, 0.03), brass);
+    block.position.y = 0.09;
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.019, 0.17, 10, 6), leather);
+    const wire = new THREE.Mesh(new THREE.TorusGeometry(0.0185, 0.0025, 4, 12), brass);
+    wire.rotation.x = Math.PI / 2; wire.position.y = 0.075;
+    const wire2 = wire.clone(); wire2.position.y = -0.075;
+    const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.026, 14, 10), brass);
+    pommel.scale.set(1, 1.25, 0.75);
+    pommel.position.y = -0.11;
+    // gauntleted hand around the grip
+    const hand = new THREE.Group();
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), glove);
+    palm.scale.set(1.15, 1.25, 1.05); palm.position.set(0.012, 0, 0.012);
+    hand.add(palm);
+    for (let i = 0; i < 4; i++) {
+      const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.0115, 0.03, 4, 8), glove);
+      f.rotation.z = Math.PI / 2; f.position.set(-0.022, 0.038 - i * 0.024, 0.03);
+      hand.add(f);
+    }
+    const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.012, 0.035, 4, 8), glove);
+    thumb.rotation.set(0.4, 0, 0.9); thumb.position.set(-0.03, 0.05, -0.01);
+    hand.add(thumb);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.058, 0.12, 14, 1, true), new THREE.MeshStandardMaterial({ color: 0x4a3626, roughness: 0.85, side: THREE.DoubleSide }));
+    cuff.rotation.x = Math.PI / 2.4; cuff.position.set(0.03, -0.03, 0.09);
+    hand.add(cuff);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.45, 8), glove);
+    sword.add(blade, fuller, guard, block, grip, wire, wire2, pommel, hand);
     void arm;
     this.sword = sword;
     vs.add(sword);
@@ -318,6 +343,7 @@ export class Player {
     this.vmSun.intensity = this.game.cave ? 0.05 : sky.sun.intensity * 0.6;
     this.vmHemi.color.copy(sky.hemi.color);
     this.vmHemi.groundColor.copy(sky.hemi.groundColor);
+    this.vmScene.environmentIntensity = this.game.cave ? 0.05 : 0.15 + 0.5 * (1 - sky.uniforms.uNight.value);
     this.vmHemi.intensity = this.game.cave ? 0.08 + (this.torchOn ? 0.5 : 0) : Math.max(0.7, sky.hemi.intensity * 1.3);
     // sun direction in camera space
     const d = sky.lightDir.clone().applyQuaternion(cam.quaternion.clone().invert());

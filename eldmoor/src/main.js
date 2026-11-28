@@ -2,7 +2,7 @@ import './style.css';
 import * as THREE from 'three';
 import { World } from './world/WorldGen.js';
 import { SETTLEMENTS, LOCATION_STYLE, HALF, RANGES } from './world/worldData.js';
-import { makeTerrainTextures, makeBuildingTextures } from './world/Textures.js';
+import { makeTerrainTextures, makeBuildingTextures, makeFoliageTextures } from './world/Textures.js';
 import { Terrain } from './world/Terrain.js';
 import { Sky } from './world/Sky.js';
 import { Water, makeHeightTexture } from './world/Water.js';
@@ -90,7 +90,7 @@ class Game {
       this.heightTex = makeHeightTexture(world);
       this.water = new Water(world, this.scene, this.sky, this.heightTex);
       progress(0.73, 'Planting the forests'); await sleep0();
-      this.veg = new Vegetation(world, this.scene, this.collision, this.time);
+      this.veg = new Vegetation(world, this.scene, this.collision, this.time, { foliage: makeFoliageTextures(), bark: this.btex.bark, barkN: this.btex.barkN, rock: this.tex.rock, rockN: this.tex.rockN });
       this.veg.generate();
       this.grass = new Grass(world, this.scene, this.heightTex, this.terrain.splatTex, this.time);
       progress(0.84, 'Raising towns and towers'); await sleep0();

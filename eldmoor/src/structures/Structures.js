@@ -3,12 +3,17 @@
 // and signposts. Each site is merged into a handful of meshes and registers colliders and interactables.
 import * as THREE from 'three';
 import { Builder, frame } from './Builder.js';
+import { obbOverlap } from '../world/TownPlan.js';
 import { RNG, hash2 } from '../core/math.js';
 import { SETTLEMENTS, LOCATION_STYLE } from '../world/worldData.js';
 
 
 export function makeStructureMaterials(tx) {
-  const std = (map, o = {}) => new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.9, metalness: 0, ...o });
+  const std = (map, o = {}) => {
+    const key = Object.keys(tx).find((k) => tx[k] === map);
+    const nm = key ? tx[key + 'N'] : null;
+    return new THREE.MeshStandardMaterial({ map, normalMap: nm || null, vertexColors: true, roughness: 0.9, metalness: 0, ...o });
+  };
   const window = new THREE.MeshStandardMaterial({ color: 0x1b2430, emissive: 0xffa040, emissiveIntensity: 0, roughness: 0.3, metalness: 0.1, vertexColors: true });
   return {
     timber: std(tx.timber), plaster: std(tx.timber), stone: std(tx.stone), planks: std(tx.planks),
@@ -59,9 +64,7 @@ export class Structures {
 
   buildAll(progress = () => {}) {
     const w = this.world;
-    for (const s of SETTLEMENTS) {
-      if (s.type === 'castle') this.castle(s); else this.settlement(s);
-    }
+    for (const s of SETTLEMENTS) this.settlement(s);
     progress(0.5);
     for (const site of w.sites) {
       switch (site.type) {
@@ -82,76 +85,158 @@ export class Structures {
   }
 
   // ======================= buildings =======================
+  // window with frame, glazing, mullions, sill and shutters, on the face at local z = faceZ (sign gives the outward side)
+  windowAt(b, f, rot, lx, faceZ, wy, side, shutterTint) {
+    const out = side * (Math.abs(faceZ) + 0.02);
+    const [fx, fz] = f.p(lx, out);
+    b.box('planks', fx, wy - 0.08, fz, 1.0, 1.24, 0.1, rot, 0x4a3424);
+    const [gx, gz] = f.p(lx, out + side * 0.03);
+    b.box('window', gx, wy, gz, 0.78, 1.0, 0.06, rot);
+    const [mx, mz] = f.p(lx, out + side * 0.07);
+    b.box('planks', mx, wy, mz, 0.06, 1.0, 0.04, rot, 0x3a2818);
+    b.box('planks', mx, wy + 0.47, mz, 0.78, 0.06, 0.04, rot, 0x3a2818);
+    const [sx, sz] = f.p(lx, out + side * 0.12);
+    b.box('stone', sx, wy - 0.16, sz, 1.1, 0.1, 0.22, rot, 0xd8d4cc);
+    if (shutterTint) {
+      for (const k of [-1, 1]) {
+        const [hx, hz] = f.p(lx + k * 0.74, out + side * 0.05);
+        b.box('planks', hx, wy - 0.06, hz, 0.46, 1.16, 0.05, rot, shutterTint);
+      }
+    }
+  }
+
   house(b, x, z, rot, o = {}) {
     const r = this.rng;
     const w = o.w ?? r.float(6.5, 10.5), d = o.d ?? r.float(5.2, 7.5);
-    const style = o.style ?? r.pick(['timber2', 'timber2', 'cottage', 'cottage', 'stone']);
+    const style = o.style ?? r.pick(['timber2', 'timber2', 'timber2', 'cottage', 'stone', 'stone']);
     const f = frame(x, 0, z, rot);
-    // footprint heights
     let hmin = Infinity, hmax = -Infinity;
-    for (const [lx, lz] of [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2], [0, 0]]) {
+    for (const [lx, lz] of [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2], [0, 0], [0, d / 2 + 1.5]]) {
       const [wx, wz] = f.p(lx, lz);
       const hh = this.h(wx, wz); hmin = Math.min(hmin, hh); hmax = Math.max(hmax, hh);
     }
-    const y0 = hmax + 0.25;
+    const y0 = hmax + 0.35;
     const wallTint = r.pick(WALL_TINTS);
-    // foundation
-    b.box('stone', x, hmin - 1.2, z, w + 0.4, y0 - hmin + 1.2, d + 0.4, rot, 0xcfcfcf);
+    const shutter = r.pick([0x5a7a5a, 0x7a4a3a, 0x4a5a7a, 0x6a5a40, 0x8a7a5a, null]);
+    // stone plinth
+    b.box('stone', x, hmin - 1.2, z, w + 0.36, y0 - hmin + 1.2, d + 0.36, rot, 0xbdb8b0);
     let top;
-    const floors = o.floors ?? (style === 'cottage' ? 1 : r.chance(0.6) ? 2 : 1);
-    const fh = 3.0;
+    const floors = o.floors ?? (style === 'cottage' ? 1 : r.chance(0.7) ? 2 : 1);
+    const fh = 2.9;
+    const jet = style === 'timber2' && floors > 1 ? 0.3 : 0;
     if (style === 'timber2') {
-      b.box('stone', x, y0, z, w, fh, d, rot, 0xe0dcd4);
-      if (floors > 1) b.box('timber', x, y0 + fh, z, w + 0.5, fh, d + 0.5, rot, wallTint);
+      b.box('stone', x, y0, z, w, fh, d, rot, 0xe4e0d8);
+      if (floors > 1) {
+        b.box('timber', x, y0 + fh, z, w + jet * 2, fh, d + jet * 2, rot, wallTint);
+        // jetty joists under the overhang
+        for (let k = -w / 2 + 0.4; k <= w / 2 - 0.3; k += 0.9) {
+          for (const side of [1, -1]) { const [jx, jz] = f.p(k, side * (d / 2 + jet / 2)); b.box('planks', jx, y0 + fh - 0.18, jz, 0.16, 0.18, jet + 0.1, rot, 0x4a3424); }
+        }
+        b.box('planks', x, y0 + fh - 0.05, z, w + jet * 2 + 0.05, 0.22, d + jet * 2 + 0.05, rot, 0x4a3424);
+      }
       top = y0 + fh * floors;
     } else if (style === 'cottage') {
-      b.box('timber', x, y0, z, w, fh + 0.2, d, rot, wallTint);
-      top = y0 + fh + 0.2;
+      b.box('timber', x, y0, z, w, fh + 0.25, d, rot, wallTint);
+      top = y0 + fh + 0.25;
     } else {
-      for (let i = 0; i < floors; i++) b.box('stone', x, y0 + i * fh, z, w, fh, d, rot, 0xf0ece6);
+      b.box('stone', x, y0, z, w, fh * floors, d, rot, 0xf2eee8);
+      // quoins
+      for (const [qx, qz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const [cx, cz] = f.p(qx * (w / 2), qz * (d / 2));
+        b.box('stone', cx, y0, cz, 0.5, fh * floors, 0.5, rot, 0xd0ccc4);
+      }
       top = y0 + fh * floors;
     }
-    const roofMat = o.roof ?? (style === 'cottage' ? 'thatch' : style === 'stone' ? r.pick(['slate', 'shingles']) : r.pick(['shingles', 'thatch', 'shingles']));
-    const roofH = d * (roofMat === 'thatch' ? 0.75 : 0.58);
-    const jet = style === 'timber2' && floors > 1 ? 0.25 : 0;
+    const roofMat = o.roof ?? (style === 'cottage' ? 'thatch' : style === 'stone' ? r.pick(['slate', 'slate', 'shingles']) : r.pick(['shingles', 'shingles', 'thatch', 'slate']));
+    const roofH = (d + jet * 2) * (roofMat === 'thatch' ? 0.72 : 0.6);
     const wallMat = style === 'stone' ? 'stone' : 'timber';
-    b.gable(roofMat, wallMat, x, top, z, w + jet * 2, d + jet * 2, roofH, rot, roofMat === 'thatch' ? 0.7 : 0.5, r.pick(ROOF_TINTS[roofMat]), wallMat === 'stone' ? 0xf0ece6 : wallTint);
-    // chimney
-    if (style !== 'cottage' || r.chance(0.5)) {
-      const cx = (r.chance(0.5) ? 1 : -1) * (w / 2 - 0.7);
-      const [wx, wz] = f.p(cx, -d * 0.18);
-      b.box('stone', wx, top - 0.5, wz, 0.9, roofH + 1.6, 0.9, rot, 0xbbbbbb);
+    const over = roofMat === 'thatch' ? 0.7 : 0.55;
+    const rw = w + jet * 2, rd = d + jet * 2;
+    b.gable(roofMat, wallMat, x, top, z, rw, rd, roofH, rot, over, r.pick(ROOF_TINTS[roofMat]), wallMat === 'stone' ? 0xf2eee8 : wallTint);
+    // roof underside, ridge cap and barge boards give the roof some thickness
+    {
+      const eave = -over * roofH / (rd / 2 + over);
+      for (const ez of [-1, 1]) {
+        const [ex, ezz] = f.p(0, ez * (rd / 2 + over));
+        b.box(roofMat === 'thatch' ? 'thatch' : 'planks', ex, top + eave - (roofMat === 'thatch' ? 0.28 : 0.2), ezz, rw + over * 2, roofMat === 'thatch' ? 0.32 : 0.22, 0.12, rot, roofMat === 'thatch' ? 0xc0b090 : 0x4a3424);
+      }
     }
-    // door + frame
-    const [dx, dz] = f.p(o.doorX ?? 0, d / 2 + 0.04);
-    b.box('planks', dx, y0, dz, 1.15, 2.15, 0.14, rot, 0x9a7a5a);
-    b.box('planks', dx, y0 + 2.15, dz, 1.5, 0.22, 0.2, rot, 0x5a4030);
-    // windows with shutters
-    const nWin = Math.max(1, Math.floor(w / 3.2));
+    const [rx0, rz0] = f.p(0, 0);
+    b.box(roofMat === 'thatch' ? 'thatch' : 'planks', rx0, top + roofH - 0.12, rz0, rw + over * 2 + 0.1, 0.26, 0.36, rot, roofMat === 'thatch' ? 0xb0a080 : 0x5a4030);
+    if (roofMat !== 'thatch') {
+      const s0 = rd / 2 + over, eave = -over * roofH / (rd / 2 + over);
+      for (const ex of [-1, 1]) for (const ez of [-1, 1]) {
+        const [ax, az] = f.p(ex * (rw / 2 + over + 0.04), ez * s0);
+        const [bx2, bz2] = f.p(ex * (rw / 2 + over + 0.04), 0);
+        b.beam('planks', ax, top + eave - 0.05, az, bx2, top + roofH, bz2, 0.18, 0x4a3424);
+      }
+    }
+    // chimney with cap
+    if (style !== 'cottage' || r.chance(0.6)) {
+      const cx = (r.chance(0.5) ? 1 : -1) * (w / 2 - 0.75);
+      const [wx, wz] = f.p(cx, -d * 0.2);
+      b.box('stone', wx, top - 0.5, wz, 0.95, roofH + 1.5, 0.95, rot, 0xb4aea6);
+      b.box('stone', wx, top + roofH + 1.0, wz, 1.15, 0.18, 1.15, rot, 0x9a948c);
+    }
+    // door: frame, planks, lintel and a step
+    const doorX = o.doorX ?? (r.chance(0.5) ? 0 : (r.chance(0.5) ? 1 : -1) * Math.min(w / 4, 1.6));
+    const [dx, dz] = f.p(doorX, d / 2 + 0.05);
+    b.box('planks', dx, y0, dz, 1.4, 2.4, 0.16, rot, 0x3a2818);
+    const [ddx, ddz] = f.p(doorX, d / 2 + 0.11);
+    b.box('planks', ddx, y0, ddz, 1.1, 2.18, 0.08, rot, r.pick([0x8a6a4a, 0x6a4a2a, 0x5a6a4a, 0x7a3a2a]));
+    const [hx, hz] = f.p(doorX + 0.36, d / 2 + 0.17);
+    b.box('iron', hx, y0 + 1.0, hz, 0.06, 0.1, 0.06, rot);
+    const [stx, stz] = f.p(doorX, d / 2 + 0.5);
+    b.box('stone', stx, y0 - 0.6, stz, 1.6, 0.6, 0.8, rot, 0xc8c4bc);
+    // windows
+    const nWin = Math.max(1, Math.floor(w / 2.8));
     for (let fl = 0; fl < floors; fl++) {
-      const wy = y0 + fl * fh + 1.1;
+      const wy = y0 + fl * fh + 1.05;
       for (const side of [1, -1]) {
         for (let i = 0; i < nWin; i++) {
           const lx = -w / 2 + (w / nWin) * (i + 0.5);
-          if (side === 1 && fl === 0 && Math.abs(lx - (o.doorX ?? 0)) < 1.3) continue;
-          const off = d / 2 + (fl > 0 ? jet : 0) + 0.03;
-          const [wx, wz] = f.p(lx, side * off);
-          b.box('window', wx, wy, wz, 0.8, 1.0, 0.1, rot);
-          const [s1x, s1z] = f.p(lx - 0.62, side * (off + 0.02));
-          const [s2x, s2z] = f.p(lx + 0.62, side * (off + 0.02));
-          b.box('planks', s1x, wy - 0.05, s1z, 0.42, 1.1, 0.06, rot, 0x6a8a6a);
-          b.box('planks', s2x, wy - 0.05, s2z, 0.42, 1.1, 0.06, rot, 0x6a8a6a);
+          if (side === 1 && fl === 0 && Math.abs(lx - doorX) < 1.4) continue;
+          this.windowAt(b, f, rot, lx, d / 2 + (fl > 0 ? jet : 0), wy, side, shutter);
         }
       }
+      // gable-end window upstairs
     }
-    b.solid(x, z, w + 0.5, d + 0.5, rot, hmin - 2, top + roofH * 0.8, 'house');
+    if (floors === 1 || style === 'stone') {
+      for (const side of [1, -1]) {
+        const [gx, gz] = f.p(side * (w / 2 + 0.02), 0);
+        b.box('planks', gx, y0 + 1.0, gz, 0.1, 1.2, 0.9, rot, 0x4a3424);
+        const [gx2, gz2] = f.p(side * (w / 2 + 0.05), 0);
+        b.box('window', gx2, y0 + 1.1, gz2, 0.06, 0.95, 0.7, rot);
+      }
+    }
+    b.solid(x, z, w + 0.4 + jet * 2, d + 0.4 + jet * 2, rot, hmin - 2, top + roofH * 0.8, 'house');
+    b.solid(stx, stz, 1.6, 0.8, rot, y0 - 1.5, y0, 'step');
+    // shop front: awning and hanging sign
+    if (o.shop) {
+      const [ax, az] = f.p(0, d / 2 + 0.9);
+      b.box('cloth', ax, y0 + 2.55, az, Math.min(w - 1, 5), 0.05, 1.7, rot, o.shopColor ?? r.pick(CLOTH), 0.32, 0);
+      const [px, pz] = f.p(w / 2 - 0.4, d / 2 + 0.7);
+      b.box('iron', px, y0 + 3.1, pz, 0.05, 0.05, 1.2, rot);
+      const [sx, sz] = f.p(w / 2 - 0.4, d / 2 + 1.1);
+      b.box('planks', sx, y0 + 2.4, sz, 0.08, 0.6, 0.8, rot, 0xc0a070);
+    }
     // lantern by the door
-    if (o.lantern || r.chance(0.35)) {
-      const [lx, lz] = f.p((o.doorX ?? 0) + 1.0, d / 2 + 0.25);
+    if (o.lantern || r.chance(0.3)) {
+      const [lx, lz] = f.p(doorX + 0.95, d / 2 + 0.3);
       b.box('iron', lx, y0 + 2.2, lz, 0.22, 0.32, 0.22, rot);
       b.light(lx, y0 + 2.35, lz, 0xffb060, 0.8, 10, true);
     }
-    return { w, d, top, y0, roofH };
+    // yard clutter at the back
+    if (o.clutter !== false) {
+      if (r.chance(0.4)) { const [bx, bz] = f.p(w / 2 - 0.6, -d / 2 - 0.9); this.barrel(b, bx, bz); }
+      if (r.chance(0.3)) { const [bx, bz] = f.p(-w / 2 + 0.8, -d / 2 - 0.9); this.crate(b, bx, bz, rot); }
+      if (r.chance(0.3)) {
+        const [wx, wz] = f.p(-w / 2 - 0.7, -0.5);
+        const yy = this.h(wx, wz);
+        for (let k = 0; k < 3; k++) { const g = b.cyl('bark', 0, 0, 0, 0.16, 0.16, 1.8, 7, 0, 0xbbaa99); g.rotateZ(Math.PI / 2); g.rotateY(rot + Math.PI / 2); g.translate(wx, yy + 0.16 + k * 0.28, wz); }
+      }
+    }
+    return { w, d, top, y0, roofH, doorX };
   }
 
   chapel(b, x, z, rot) {
@@ -255,13 +340,18 @@ export class Structures {
     b.solid(x, z, 1.8, 2.8, rot, y - 1, y + 1.2, 'cart');
   }
 
-  lanternPost(b, x, z) {
+  lanternPost(b, x, z, rot = 0) {
     const y = this.h(x, z);
-    b.box('planks', x, y, z, 0.2, 3.2, 0.2, 0, 0x4a3424);
-    b.box('planks', x + 0.4, y + 3.0, z, 0.9, 0.12, 0.12, 0, 0x4a3424);
-    b.box('iron', x + 0.75, y + 2.6, z, 0.25, 0.35, 0.25);
-    b.light(x + 0.75, y + 2.75, z, 0xffb060, 0.9, 14, true);
-    b.post(x, z, 0.15, y - 1, y + 3.3);
+    const f = frame(x, y, z, rot);
+    b.box('stone', x, y - 0.3, z, 0.5, 0.5, 0.5, rot, 0xb8b4ac);
+    b.box('planks', x, y, z, 0.2, 3.3, 0.2, rot, 0x3a2818);
+    const [ax, az] = f.p(0.42, 0);
+    b.box('planks', ax, y + 3.05, az, 0.95, 0.12, 0.12, rot, 0x3a2818);
+    const [lx, lz] = f.p(0.8, 0);
+    b.box('iron', lx, y + 2.55, lz, 0.28, 0.42, 0.28, rot);
+    b.box('iron', lx, y + 2.97, lz, 0.36, 0.08, 0.36, rot);
+    b.light(lx, y + 2.75, lz, 0xffb060, 0.9, 14, true);
+    b.post(x, z, 0.25, y - 1, y + 3.3);
   }
 
   fenceLine(b, ax, az, bx, bz, collide = true) {
@@ -318,124 +408,77 @@ export class Structures {
     const b = new Builder(this.col);
     const w = this.world;
     const r = this.rng;
-    const roadPts = [];
-    for (const rd of w.roads) for (let i = 0; i < rd.points.length; i++) {
-      const p = rd.points[i];
-      if (Math.hypot(p.x - s.x, p.z - s.z) < s.r * 1.05) roadPts.push({ p, prev: rd.points[Math.max(0, i - 1)], next: rd.points[Math.min(rd.points.length - 1, i + 1)] });
-    }
-    const placed = [];
-    const plazaR = s.type === 'hamlet' ? 10 : s.r * 0.2;
-    const fits = (x, z, rad) => {
-      if (Math.hypot(x - s.x, z - s.z) > s.r - rad) return false;
-      if (Math.hypot(x - s.x, z - s.z) < plazaR + rad) return false;
-      if (w.riverDist(x, z) < rad + 6) return false;
-      for (const q of placed) if (Math.hypot(q.x - x, q.z - z) < q.rad + rad + 1.5) return false;
-      return true;
-    };
-    const roadClear = (x, z, rot, wd, dd) => {
-      const f = frame(x, 0, z, rot);
-      for (const [lx, lz] of [[-wd / 2, -dd / 2], [wd / 2, -dd / 2], [-wd / 2, dd / 2], [wd / 2, dd / 2], [0, 0], [0, dd / 2], [0, -dd / 2]]) {
-        const [px, pz] = f.p(lx, lz);
-        if (w.roadDist(px, pz) < 4.2) return false;
-      }
-      return true;
-    };
-    const candidate = (wd, dd) => {
-      for (let t = 0; t < 60; t++) {
-        let x, z, rot;
-        if (roadPts.length && r.chance(0.8)) {
-          const rp = r.pick(roadPts);
-          const dx = rp.next.x - rp.prev.x, dz = rp.next.z - rp.prev.z, l = Math.hypot(dx, dz) || 1;
-          const side = r.chance(0.5) ? 1 : -1;
-          const nx = (-dz / l) * side, nz = (dx / l) * side;
-          const dist = 4.6 + dd / 2 + r.float(0, 3.5);
-          x = rp.p.x + nx * dist; z = rp.p.z + nz * dist;
-          rot = Math.atan2(-nx, -nz);
-        } else {
-          const a = r.float(0, Math.PI * 2), rr = r.float(plazaR + 8, s.r * 0.92);
-          x = s.x + Math.cos(a) * rr; z = s.z + Math.sin(a) * rr;
-          rot = Math.atan2(s.x - x, s.z - z) + r.float(-0.3, 0.3);
+    const plan = s.plan;
+    // buildings on their plots
+    for (const p of plan.plots) {
+      switch (p.kind) {
+        case 'chapel': {
+          const f = frame(p.x, 0, p.z, p.rot);
+          const [cx, cz] = f.p(0, -2.4);
+          this.chapel(b, cx, cz, p.rot);
+          break;
         }
-        const rad = Math.hypot(wd, dd) / 2;
-        if (!fits(x, z, rad) || !roadClear(x, z, rot, wd + 0.6, dd + 0.6)) continue;
-        if (w.slope(x, z) > 0.35) continue;
-        placed.push({ x, z, rad });
-        return { x, z, rot };
+        case 'tavern': {
+          const hs = this.house(b, p.x, p.z, p.rot, { w: p.w, d: p.d, style: 'timber2', floors: 2, roof: 'shingles', lantern: true, doorX: 0 });
+          const f = frame(p.x, 0, p.z, p.rot);
+          const [ax, az] = f.p(p.w / 2 - 1.2, p.d / 2 + 0.25);
+          b.box('iron', ax, hs.y0 + 3.3, az, 0.05, 0.05, 1.4, p.rot);
+          const [sx, sz] = f.p(p.w / 2 - 1.2, p.d / 2 + 0.9);
+          b.box('planks', sx, hs.y0 + 2.3, sz, 0.1, 0.9, 1.1, p.rot, 0xc8a060);
+          const name = s.type === 'port' ? 'The Salty Gull' : s.type === 'town' ? 'The Prancing Stag' : `The ${s.name} Arms`;
+          b.interact.push({ x: sx, y: hs.y0 + 1.5, z: sz, r: 4, kind: 'read', prompt: 'Read sign', text: `${name} — Tavern & Lodgings.\n(Innkeepers and patrons arrive in a later update.)` });
+          // tables outside
+          for (const k of [-1, 1]) { const [tx, tz] = f.p(k * 2.8 - 1, p.d / 2 + 2.6); this.table(b, tx, tz, p.rot); }
+          break;
+        }
+        case 'smithy': {
+          const f = frame(p.x, 0, p.z, p.rot);
+          const [hx, hz] = f.p(-p.w / 2 + 3.2, 0);
+          this.house(b, hx, hz, p.rot, { w: 6.4, d: p.d, style: 'stone', floors: 1, roof: 'slate', clutter: false });
+          this.forge(b, ...f.p(p.w / 2 - 1.8, 0), p.rot);
+          break;
+        }
+        case 'stables': this.house(b, p.x, p.z, p.rot, { w: p.w, d: p.d, style: 'cottage', roof: 'thatch', floors: 1 }); break;
+        case 'store': case 'bakery': case 'guild': case 'shop':
+          this.house(b, p.x, p.z, p.rot, { w: p.w, d: p.d, style: r.pick(['timber2', 'timber2', 'stone']), floors: 2, shop: true });
+          break;
+        default: this.house(b, p.x, p.z, p.rot, { w: p.w, d: p.d });
       }
-      return null;
-    };
-
-    // landmark buildings first
+    }
+    // market plaza
+    const pz = plan.plaza;
+    if (s.type !== 'hamlet') this.fountain(b, pz.x, pz.z);
+    else this.well(b, pz.x + 4, pz.z + 4);
     if (s.type === 'town' || s.type === 'port' || s.type === 'village') {
-      const c = candidate(12, 23);
-      if (c) this.chapel(b, c.x, c.z, c.rot);
-      const t = candidate(14, 10);
-      if (t) {
-        const hs = this.house(b, t.x, t.z, t.rot, { w: 13, d: 9.5, style: 'timber2', floors: 2, roof: 'shingles', lantern: true });
-        const f = frame(t.x, 0, t.z, t.rot);
-        const [sx, sz] = f.p(2.2, hs.d / 2 + 0.9);
-        b.box('planks', sx, hs.y0 + 3.3, sz, 1.2, 0.8, 0.08, t.rot, 0xc0a060); // tavern sign
-        b.interact.push({ x: sx, y: hs.y0 + 1.5, z: sz, r: 4, kind: 'read', prompt: 'Read sign', text: `${s.type === 'port' ? 'The Salty Gull' : s.type === 'town' ? 'The Prancing Stag' : 'The Hearth & Horn'} — Tavern. (Closed for now — innkeepers arrive in a later update.)` });
+      const n = s.type === 'village' ? 5 : 10;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + 0.2, rr = pz.r * 0.62;
+        const x = pz.x + Math.cos(a) * rr, z = pz.z + Math.sin(a) * rr;
+        if (plan.streetEdge(x, z) < 1.5) continue;
+        this.stall(b, x, z, Math.atan2(pz.x - x, pz.z - z));
       }
-      const sm = candidate(10, 9);
-      if (sm) {
-        this.house(b, sm.x, sm.z, sm.rot, { w: 8, d: 6.5, style: 'stone', floors: 1 });
-        const f = frame(sm.x, 0, sm.z, sm.rot);
-        const [fx, fz] = f.p(5.4, 0);
-        const fy = this.h(fx, fz);
-        for (const [lx, lz] of [[3.8, -2.5], [7.0, -2.5], [3.8, 2.5], [7.0, 2.5]]) { const [px, pz] = f.p(lx, lz); b.box('planks', px, fy, pz, 0.25, 3.2, 0.25, sm.rot, 0x5a4030); }
-        b.gable('shingles', 'planks', fx, fy + 3.2, fz, 3.6, 5.6, 1.2, sm.rot + Math.PI / 2, 0.2);
-        b.box('stone', fx, fy, fz, 1.6, 1.0, 1.6, sm.rot, 0x999999);
-        b.box('fire', fx, fy + 1.0, fz, 0.9, 0.12, 0.9, sm.rot);
-        const [ax, az] = f.p(5.4, 1.6);
-        b.box('iron', ax, fy, az, 0.5, 0.75, 0.9, sm.rot);
-        b.light(fx, fy + 1.4, fz, 0xff7020, 1.4, 12, true);
-        b.solid(fx, fz, 1.8, 1.8, sm.rot, fy - 1, fy + 1.0);
-      }
+      const [wx, wz] = [pz.x + pz.r * 0.35, pz.z - pz.r * 0.3];
+      if (plan.streetEdge(wx, wz) > 1.5) this.well(b, wx, wz);
     }
-    // houses
-    for (let i = 0; i < s.houses; i++) {
-      const wd = r.float(6.5, 10.5), dd = r.float(5.2, 7.5);
-      const c = candidate(wd + 0.8, dd + 0.8);
-      if (!c) continue;
-      this.house(b, c.x, c.z, c.rot, { w: wd, d: dd });
-      // yard clutter
-      const f = frame(c.x, 0, c.z, c.rot);
-      if (r.chance(0.5)) { const [bx, bz] = f.p(wd / 2 + 0.9, dd / 2 - 0.5); this.barrel(b, bx, bz); }
-      if (r.chance(0.3)) { const [bx, bz] = f.p(-wd / 2 - 0.9, -dd / 2 + 0.6); this.crate(b, bx, bz, c.rot); }
-      if (r.chance(0.25)) {
-        const [wx, wz] = f.p(-wd / 2 - 0.8, 0.5);
-        const y = this.h(wx, wz);
-        for (let k = 0; k < 3; k++) { const g = b.cyl('bark', 0, 0, 0, 0.16, 0.16, 1.8, 6, 0, 0xbbaa99); g.rotateZ(Math.PI / 2); g.rotateY(c.rot + Math.PI / 2); g.translate(wx, y + 0.16 + k * 0.28, wz); }
+    // street lamps along the verges
+    let lamp = 0;
+    for (const st of plan.streets) {
+      const P = st.points;
+      for (let i = 3; i < P.length - 1; i += 6) {
+        const a = P[i - 1], c = P[i + 1];
+        const dx = c.x - a.x, dz = c.z - a.z, l = Math.hypot(dx, dz) || 1;
+        const side = (lamp++ % 2) ? 1 : -1;
+        const x = P[i].x + (-dz / l) * (st.halfW + 1.1) * side, z = P[i].z + (dx / l) * (st.halfW + 1.1) * side;
+        const probe = { x, z, w: 1.2, d: 1.2, rot: 0 };
+        if (plan.plots.some((q) => Math.hypot(q.x - x, q.z - z) < 12 && obbOverlap(q, probe, 0.4))) continue;
+        if (Math.hypot(x - s.x, z - s.z) > s.r - 3 || (plan.keep && Math.hypot(x - plan.keep.x, z - plan.keep.z) < plan.keep.r + 2)) continue;
+        if (w.riverDist(x, z) < 3) continue;
+        this.lanternPost(b, x, z, Math.atan2(-dx, -dz) + (side > 0 ? 0 : Math.PI));
       }
-    }
-    // plaza: well, market stalls, lanterns
-    const wellA = r.float(0, Math.PI * 2);
-    let wx = s.x + Math.cos(wellA) * plazaR * 0.55, wz = s.z + Math.sin(wellA) * plazaR * 0.55;
-    for (let t = 0; t < 12 && w.roadDist(wx, wz) < 5; t++) { const a = r.float(0, 6.28); wx = s.x + Math.cos(a) * plazaR * 0.6; wz = s.z + Math.sin(a) * plazaR * 0.6; }
-    this.well(b, wx, wz);
-    if (s.type === 'town' || s.type === 'port') {
-      for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * Math.PI * 2 + r.float(-0.2, 0.2), rr = plazaR * r.float(0.65, 0.95);
-        const x = s.x + Math.cos(a) * rr, z = s.z + Math.sin(a) * rr;
-        if (w.roadDist(x, z) < 5 || Math.hypot(x - wx, z - wz) < 5) continue;
-        this.stall(b, x, z, Math.atan2(s.x - x, s.z - z));
-      }
-    }
-    let lampCount = 0;
-    for (let i = 0; i < roadPts.length; i += 7) {
-      const rp = roadPts[i];
-      const dx = rp.next.x - rp.prev.x, dz = rp.next.z - rp.prev.z, l = Math.hypot(dx, dz) || 1;
-      const side = i % 2 ? 1 : -1;
-      const x = rp.p.x + (-dz / l) * 4.2 * side, z = rp.p.z + (dx / l) * 4.2 * side;
-      if (placed.some((q) => Math.hypot(q.x - x, q.z - z) < q.rad + 0.5)) continue;
-      if (w.riverDist(x, z) < 3) continue;
-      this.lanternPost(b, x, z);
-      if (++lampCount > (s.type === 'hamlet' ? 3 : 18)) break;
     }
     if (s.windmill) {
-      for (let t = 0; t < 40; t++) {
-        const a = r.float(0, Math.PI * 2), rr = s.r * r.float(0.95, 1.4);
+      for (let t = 0; t < 60; t++) {
+        const a = r.float(0, Math.PI * 2), rr = s.r * r.float(1.1, 1.6);
         const x = s.x + Math.cos(a) * rr, z = s.z + Math.sin(a) * rr;
         if (w.roadDist(x, z) < 10 || w.riverDist(x, z) < 10 || w.slope(x, z) > 0.2) continue;
         if (w.fields.some((f) => Math.hypot(f.x - x, f.z - z) < Math.max(f.w, f.l) * 0.6 + 4)) continue;
@@ -443,102 +486,276 @@ export class Structures {
         break;
       }
     }
-    if (w.riverDist(s.x, s.z) < s.r * 0.6) this.townBridge(s);
-    if (s.walls) this.townWalls(b, s);
-    else if (s.type === 'village' || s.type === 'port') this.palisade(b, s.x, s.z, s.r * 1.02, 3.6, s);
-    if (s.type === 'port') this.docks(b, s);
-    // a few carts and hay
-    for (let i = 0; i < (s.type === 'hamlet' ? 3 : 5); i++) {
-      const a = r.float(0, Math.PI * 2), rr = r.float(plazaR, s.r * 0.95);
-      const x = s.x + Math.cos(a) * rr, z = s.z + Math.sin(a) * rr;
-      if (!fits(x, z, 2) || w.roadDist(x, z) < 5) continue;
-      placed.push({ x, z, rad: 2 });
-      if (r.chance(0.5)) this.cart(b, x, z, r.float(0, 6)); else this.hay(b, x, z);
+    if (plan.keep) {
+      if (plan.keep.kind === 'castle') this.castleCompound(b, s, plan.keep);
+      else this.hallCompound(b, s, plan.keep);
     }
+    if (plan.walled) this.townWalls(b, s);
+    if (s.type === 'port') this.docks(b, s);
     this.finish(b, s.name, s.x, s.z, true);
   }
 
-  // a bridge across the river where it runs through a settlement
-  townBridge(s) {
-    const w = this.world;
-    const pts = w.river.points;
-    let bi = 0, bd = Infinity;
-    pts.forEach((p, i) => { const d = Math.hypot(p.x - s.x, p.z - s.z); if (d < bd) { bd = d; bi = i; } });
-    const p = pts[bi], a = pts[Math.max(0, bi - 2)], c = pts[Math.min(pts.length - 1, bi + 2)];
-    const dx = c.x - a.x, dz = c.z - a.z, l = Math.hypot(dx, dz) || 1;
-    const nx = -dz / l, nz = dx / l;
-    const deck = p.level + 2.6;
-    const reach = (sign) => {
-      for (let t = p.w; t < p.w + 30; t += 1) if (w.height(p.x + nx * t * sign, p.z + nz * t * sign) >= deck - 0.3) return t;
-      return p.w + 30;
-    };
-    const t1 = reach(1), t2 = reach(-1);
-    const br = { ax: p.x - nx * t2, az: p.z - nz * t2, bx: p.x + nx * t1, bz: p.z + nz * t1, y: deck, water: p.level };
-    br.cx = (br.ax + br.bx) / 2; br.cz = (br.az + br.bz) / 2;
-    this.bridge(br);
+  table(b, x, z, rot) {
+    const y = this.h(x, z);
+    b.box('planks', x, y + 0.72, z, 1.8, 0.08, 0.9, rot, 0x8a6a4a);
+    for (const [a, c] of [[-0.75, -0.35], [0.75, -0.35], [-0.75, 0.35], [0.75, 0.35]]) {
+      const f = frame(x, y, z, rot); const [px, pz] = f.p(a, c);
+      b.box('planks', px, y, pz, 0.08, 0.72, 0.08, rot, 0x5a4030);
+    }
+    for (const k of [-1, 1]) { const f = frame(x, y, z, rot); const [bx, bz] = f.p(0, k * 0.8); b.box('planks', bx, y + 0.42, bz, 1.7, 0.06, 0.3, rot, 0x7a5a3a); }
+    b.solid(x, z, 1.8, 2.0, rot, y - 1, y + 0.78, 'table');
+  }
+
+  forge(b, x, z, rot) {
+    const fy = this.h(x, z);
+    const f = frame(x, fy, z, rot);
+    for (const [lx, lz] of [[-1.6, -2.6], [1.6, -2.6], [-1.6, 2.6], [1.6, 2.6]]) { const [px, pz] = f.p(lx, lz); b.box('bark', px, fy - 0.2, pz, 0.28, 3.4, 0.28, rot, 0x9a8a78); }
+    b.gable('shingles', 'planks', x, fy + 3.1, z, 3.8, 5.8, 1.3, rot + Math.PI / 2, 0.25);
+    const [hx, hz] = f.p(0, -1.4);
+    b.box('stone', hx, fy - 0.2, hz, 1.8, 1.1, 1.6, rot, 0x9a9690);
+    b.box('fire', hx, fy + 0.9, hz, 1.0, 0.1, 0.9, rot);
+    b.box('stone', hx, fy + 0.9, hz - 0.0, 0.9, 2.6, 0.9, rot, 0x8a8680);
+    const [ax, az] = f.p(0, 1.0);
+    b.box('stone', ax, fy - 0.2, az, 0.6, 0.6, 0.6, rot, 0x777777);
+    b.box('iron', ax, fy + 0.4, az, 0.4, 0.3, 1.0, rot);
+    const [qx, qz] = f.p(1.2, 1.6);
+    this.barrel(b, qx, qz, 0.8);
+    b.light(hx, fy + 1.4, hz, 0xff6a20, 1.5, 12, true);
+    b.solid(hx, hz, 1.8, 1.6, rot, fy - 1, fy + 1.0, 'forge');
+    b.solid(ax, az, 0.6, 1.0, rot, fy - 1, fy + 0.7, 'anvil');
+  }
+
+  fountain(b, x, z) {
+    const y = this.h(x, z);
+    b.cyl('stone', x, y - 0.4, z, 3.2, 3.4, 1.05, 24, 0, 0xd8d4cc);
+    b.cyl('dark', x, y + 0.62, z, 2.9, 2.9, 0.04, 24, 0, 0x203038);
+    b.cyl('stone', x, y, z, 0.45, 0.6, 2.4, 12, 0, 0xe0dcd4);
+    b.cyl('stone', x, y + 2.4, z, 1.2, 0.5, 0.35, 16, 0, 0xd8d4cc);
+    b.cyl('stone', x, y + 2.75, z, 0.25, 0.3, 1.0, 10, 0, 0xe0dcd4);
+    b.add('gold', new THREE.SphereGeometry(0.3, 12, 8), x, y + 3.9, z, 0);
+    b.post(x, z, 3.4, y - 1, y + 0.65);
+    b.interact.push({ x, y: y + 1, z, r: 4.5, kind: 'read', prompt: 'Read inscription', text: `"Here the roads of the realm meet."\n— carved in the year of the founding.` });
   }
 
   townWalls(b, s) {
     const w = this.world;
-    const R = s.r * 1.04;
-    const n = Math.round((Math.PI * 2 * R) / 16);
-    const pts = [];
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2;
-      const rr = R * (1 + 0.05 * w.n3.noise(Math.cos(a) * 2, Math.sin(a) * 2));
-      pts.push({ x: s.x + Math.cos(a) * rr, z: s.z + Math.sin(a) * rr });
-    }
-    const H = 7.5, T = 2.2;
-    const tower = (x, z, r = 3.4, hh = 11.5) => {
+    const plan = s.plan;
+    const R = plan.wallR + 2;
+    const H = 8.5, T = 2.6;
+    const gateHalf = 7.5 / R;
+    const isGate = (a) => plan.gates.some((g) => Math.abs(Math.atan2(Math.sin(a - g.angle), Math.cos(a - g.angle))) < gateHalf);
+    const tower = (x, z, rr = 3.6, hh = 12.5) => {
       const y = this.h(x, z);
-      b.cyl('stone', x, y - 2, z, r, r + 0.3, hh + 2, 14, 0, 0xe6e2da);
-      b.cone('slate', x, y + hh, z, r + 0.7, 5, 14, 0xffffff);
-      b.post(x, z, r + 0.2, y - 3, y + hh);
+      b.cyl('stone', x, y - 3, z, rr, rr + 0.35, hh + 3, 18, 0, 0xe4e0d8);
+      b.cyl('stone', x, y + hh, z, rr + 0.45, rr + 0.45, 1.3, 18, 0, 0xd8d4cc);
+      b.cone('slate', x, y + hh + 1.3, z, rr + 0.8, rr * 1.7, 18, 0xffffff);
+      for (let k = 0; k < 4; k++) b.box('dark', x + Math.cos(k * 1.57) * (rr + 0.02), y + hh - 3, z + Math.sin(k * 1.57) * (rr + 0.02), 0.25, 1.2, 0.25, k * 1.57);
+      b.post(x, z, rr + 0.25, y - 3, y + hh + 1);
     };
-    for (let i = 0; i < n; i++) {
-      const a = pts[i], c = pts[(i + 1) % n];
-      // gate if a road crosses this segment
-      let gate = false, water = false;
-      for (let k = 0; k <= 6; k++) {
-        const x = a.x + (c.x - a.x) * (k / 6), z = a.z + (c.z - a.z) * (k / 6);
-        if (w.roadDist(x, z) < 6) gate = true;
-        if (w.riverDist(x, z) < 5) water = true;
-      }
-      const mx = (a.x + c.x) / 2, mz = (a.z + c.z) / 2;
-      const len = Math.hypot(c.x - a.x, c.z - a.z);
-      const rot = Math.atan2(c.x - a.x, c.z - a.z) + Math.PI / 2;
-      if (water) { tower(a.x, a.z, 3, 9); tower(c.x, c.z, 3, 9); continue; }
-      const ya = this.h(a.x, a.z), yc = this.h(c.x, c.z);
-      const base = Math.min(ya, yc) - 2.5, top = Math.max(ya, yc) + H;
-      if (gate) {
-        // gatehouse: two towers and an arch over the road
-        b.box('stone', mx, top - 2.2, mz, len + 1, 2.4, T + 1, rot, 0xe6e2da);
-        b.box('stone', mx, top + 0.2, mz, len + 1, 1.0, T + 1.2, rot, 0xd6d2ca);
-        b.box('iron', mx, top - 3.2, mz, len - 1, 1.0, 0.3, rot);
-        tower(a.x, a.z, 3.6, 13);
-        tower(c.x, c.z, 3.6, 13);
-        // banners
-        for (const p of [a, c]) {
-          const dx = s.x - p.x, dz = s.z - p.z, l = Math.hypot(dx, dz);
-          b.box('cloth', p.x - (dx / l) * 3.9, this.h(p.x, p.z) + 5, p.z - (dz / l) * 3.9, 1.4, 4, 0.06, rot, 0x9a2020);
-        }
-        b.solid(mx, mz, len + 1, T + 1, rot, top - 2.4, top + 1.2, 'gate');
-        continue;
-      }
-      b.box('stone', mx, base, mz, len + 0.4, top - base, T, rot, 0xe6e2da);
-      // crenellations
-      const nm = Math.floor(len / 2);
+    // wall segments around the circle, broken at the gates
+    const step = 12 / R;
+    let k = 0;
+    for (let a = 0; a < Math.PI * 2 - 1e-6; a += step, k++) {
+      const a2 = Math.min(a + step, Math.PI * 2);
+      const mid = (a + a2) / 2;
+      if (isGate(a) || isGate(a2) || isGate(mid)) continue;
+      const ax = s.x + Math.cos(a) * R, az = s.z + Math.sin(a) * R, cx = s.x + Math.cos(a2) * R, cz = s.z + Math.sin(a2) * R;
+      if (w.riverDist((ax + cx) / 2, (az + cz) / 2) < 6) continue;
+      const mx = (ax + cx) / 2, mz = (az + cz) / 2;
+      const len = Math.hypot(cx - ax, cz - az);
+      const rot = Math.atan2(cx - ax, cz - az) + Math.PI / 2;
+      const ya = this.h(ax, az), yc = this.h(cx, cz);
+      const base = Math.min(ya, yc) - 3, top = Math.max(ya, yc) + H;
+      b.box('stone', mx, base, mz, len + 0.6, top - base, T, rot, 0xe8e4dc);
+      // battered plinth and a walkway lip
+      b.box('stone', mx, base, mz, len + 0.6, top - base - H + 1.6, T + 0.9, rot, 0xccc8c0);
       const f = frame(mx, 0, mz, rot);
-      for (let k = 0; k < nm; k++) {
-        const lx = -len / 2 + (k + 0.5) * (len / nm);
+      const nm = Math.max(1, Math.floor(len / 1.9));
+      for (let m = 0; m < nm; m++) {
+        const lx = -len / 2 + (m + 0.5) * (len / nm);
         for (const side of [-1, 1]) {
           const [px, pz] = f.p(lx, side * (T / 2 - 0.25));
-          b.box('stone', px, top, pz, 0.9, 1.0, 0.5, rot, 0xdedad2);
+          b.box('stone', px, top, pz, 1.0, 1.1, 0.5, rot, 0xdeDAD2);
         }
       }
-      b.solid(mx, mz, len + 0.4, T, rot, base, top + 1, 'wall');
-      if (i % 4 === 0) tower(a.x, a.z);
+      b.solid(mx, mz, len + 0.6, T + 0.4, rot, base, top + 1.2, 'wall');
+      if (k % 4 === 0) tower(ax, az);
     }
+    // gatehouses
+    for (const g of plan.gates) {
+      const gx = s.x + Math.cos(g.angle) * R, gz = s.z + Math.sin(g.angle) * R;
+      const rot = g.angle + Math.PI / 2;       // along the wall
+      const f = frame(gx, 0, gz, Math.atan2(Math.cos(g.angle), Math.sin(g.angle)));
+      const gy = this.h(gx, gz);
+      const top = gy + H + 2;
+      for (const side of [-1, 1]) {
+        const [tx, tz] = f.p(side * 6.2, 0);
+        const ty = this.h(tx, tz);
+        b.box('stone', tx, ty - 3, tz, 4.6, top - ty + 6, 7.5, Math.atan2(Math.cos(g.angle), Math.sin(g.angle)), 0xe6e2da);
+        b.pyramid('slate', tx, top + 3, tz, 4.6, 7.5, 3.2, Math.atan2(Math.cos(g.angle), Math.sin(g.angle)), 0.35);
+        b.solid(tx, tz, 4.6, 7.5, Math.atan2(Math.cos(g.angle), Math.sin(g.angle)), ty - 3, top + 3, 'gatetower');
+        for (let m = 0; m < 3; m++) { const [mx, mz] = f.p(side * 6.2 + (m - 1) * 1.4, 3.8); b.box('stone', mx, top + 3, mz, 0.9, 1.0, 0.5, rot, 0xdedad2); }
+      }
+      // arch over the road
+      const grot = Math.atan2(Math.cos(g.angle), Math.sin(g.angle));
+      b.box('stone', gx, gy + 5.6, gz, 7.9, top - gy - 2.6, 7.5, grot, 0xe6e2da);
+      const arch = new THREE.CylinderGeometry(3.95, 3.95, 7.6, 20, 1, true, -Math.PI / 2, Math.PI);
+      arch.rotateX(Math.PI / 2);
+      b.add('stone', arch, gx, gy + 4.6, gz, grot + 0, 0xc8c4bc);
+      b.box('iron', gx, gy + 4.2, gz, 7.6, 1.6, 0.25, grot);
+      b.solid(gx, gz, 7.9, 7.5, grot, gy + 5.4, top + 1, 'gatearch');
+      // banners and torches either side, outside
+      for (const side of [-1, 1]) {
+        const [bx, bz] = f.p(side * 6.2, 3.85);
+        b.box('cloth', bx, gy + 4, bz, 1.6, 5.5, 0.06, grot, s.type === 'port' ? 0x1a3a7a : 0x8a1a1a);
+        const [lx, lz] = f.p(side * 4.4, 4.1);
+        b.box('iron', lx, gy + 3.2, lz, 0.18, 0.5, 0.18, grot);
+        b.box('fire', lx, gy + 3.7, lz, 0.2, 0.25, 0.2, grot);
+        b.light(lx, gy + 3.9, lz, 0xff8a30, 1.2, 14, true);
+      }
+      if (!g.sea) b.interact.push({ x: gx, y: gy + 1, z: gz, r: 6, kind: 'read', prompt: `${s.name} gate`, text: `The gates of ${s.name} stand open by day and by night.\n(Guards arrive in a later update.)` });
+    }
+  }
+
+  castleCompound(b, s, keep) {
+    const y = this.h(keep.x, keep.z);
+    const rot = keep.rot;
+    const f = frame(keep.x, y, keep.z, rot);
+    const S = keep.r * 0.78;
+    const WH = 11, T = 2.8;
+    const ground = (lx, lz) => { const [x, z] = f.p(lx, lz); return this.h(x, z); };
+    const wall = (ax, az, bx, bz, gap = 0) => {
+      const len = Math.hypot(bx - ax, bz - az);
+      const segs = gap ? [[0, (len - gap) / 2], [(len + gap) / 2, len]] : [[0, len]];
+      const dx = (bx - ax) / len, dz = (bz - az) / len;
+      for (const [t0, t1] of segs) {
+        const lx = ax + dx * (t0 + t1) / 2, lz = az + dz * (t0 + t1) / 2;
+        const [x, z] = f.p(lx, lz);
+        const L = t1 - t0;
+        const lrot = rot + Math.atan2(dx, dz) + Math.PI / 2;
+        const base = Math.min(ground(ax + dx * t0, az + dz * t0), ground(ax + dx * t1, az + dz * t1)) - 3;
+        b.box('stone', x, base, z, L, y + WH - base, T, lrot, 0xdcd8d0);
+        b.solid(x, z, L, T, lrot, base, y + WH + 1, 'castle');
+        const nm = Math.floor(L / 2.0);
+        const lf = frame(x, 0, z, lrot);
+        for (let k = 0; k < nm; k++) {
+          const ox = -L / 2 + (k + 0.5) * (L / nm);
+          for (const side of [-1, 1]) { const [px, pz] = lf.p(ox, side * (T / 2 - 0.3)); b.box('stone', px, y + WH, pz, 1.0, 1.3, 0.6, lrot, 0xd4d0c8); }
+        }
+      }
+    };
+    wall(-S, S, S, S, 8);
+    wall(S, S, S, -S);
+    wall(S, -S, -S, -S);
+    wall(-S, -S, -S, S);
+    const tower = (lx, lz, r, hh) => {
+      const [x, z] = f.p(lx, lz);
+      const gy = this.h(x, z);
+      b.cyl('stone', x, gy - 3, z, r, r + 0.5, y + hh - gy + 3, 20, 0, 0xe2ded6);
+      b.cyl('stone', x, y + hh, z, r + 0.55, r + 0.55, 1.5, 20, 0, 0xd6d2ca);
+      b.cone('slate', x, y + hh + 1.5, z, r + 1.0, r * 2.0, 20, 0xffffff);
+      for (let k = 0; k < 3; k++) b.box('window', x + Math.cos(k * 2.1) * (r + 0.05), y + hh - 4 - k * 3, z + Math.sin(k * 2.1) * (r + 0.05), 0.5, 1.1, 0.5, k * 2.1);
+      b.post(x, z, r + 0.4, gy - 4, y + hh + 2);
+    };
+    for (const [lx, lz] of [[-S, -S], [S, -S], [-S, S], [S, S]]) tower(lx, lz, 4.4, 18);
+    // gatehouse facing the town
+    for (const sx of [-1, 1]) {
+      const [x, z] = f.p(sx * 6.8, S);
+      const gy = this.h(x, z);
+      b.box('stone', x, gy - 3, z, 5.6, y + 16 - gy + 3, 7.5, rot, 0xe6e2da);
+      b.pyramid('slate', x, y + 16, z, 5.6, 7.5, 3.6, rot);
+      b.solid(x, z, 5.6, 7.5, rot, gy - 4, y + 17, 'gatehouse');
+    }
+    const [gx, gz] = f.p(0, S);
+    b.box('stone', gx, y + 6.5, gz, 8.2, 9.5, 7.5, rot, 0xe6e2da);
+    const arch = new THREE.CylinderGeometry(4.0, 4.0, 7.6, 20, 1, true, -Math.PI / 2, Math.PI);
+    arch.rotateX(Math.PI / 2);
+    b.add('stone', arch, gx, y + 5.0, gz, rot, 0xc8c4bc);
+    b.box('iron', gx, y + 4.6, gz, 7.8, 1.8, 0.25, rot);
+    b.solid(gx, gz, 8.2, 7.5, rot, y + 6.3, y + 16, 'gatearch');
+    for (const sx of [-1, 1]) { const [bx, bz] = f.p(sx * 6.8, S + 3.85); b.box('cloth', bx, y + 6, bz, 2.2, 7, 0.08, rot, 0x2a3a8a); }
+    // the keep
+    const KS = Math.min(20, S * 0.75), KH = 25;
+    const [kx, kz] = f.p(0, -S * 0.3);
+    b.box('stone', kx, y - 3, kz, KS, KH + 3, KS, rot, 0xf0ece4);
+    b.box('stone', kx, y - 3, kz, KS + 1.2, 4.5, KS + 1.2, rot, 0xd0ccc4);
+    const kf = frame(kx, 0, kz, rot);
+    const h2 = KS / 2;
+    for (const [lx, lz] of [[-h2, -h2], [h2, -h2], [-h2, h2], [h2, h2]]) {
+      const [tx, tz] = kf.p(lx, lz);
+      b.cyl('stone', tx, y, tz, 2.4, 2.4, KH + 5, 14, 0, 0xe8e4dc);
+      b.cone('slate', tx, y + KH + 5, tz, 2.9, 6, 14, 0xffffff);
+    }
+    const nm = Math.floor(KS / 2.3);
+    for (let k = 0; k < nm; k++) for (const side of [-1, 1]) {
+      const o = -h2 + 1.2 + k * ((KS - 2.4) / Math.max(1, nm - 1));
+      const [px, pz] = kf.p(o, side * (h2 - 0.3)); b.box('stone', px, y + KH, pz, 1.1, 1.4, 0.6, rot, 0xe0dcd4);
+      const [qx, qz] = kf.p(side * (h2 - 0.3), o); b.box('stone', qx, y + KH, qz, 0.6, 1.4, 1.1, rot, 0xe0dcd4);
+    }
+    for (let fl = 0; fl < 4; fl++) for (let k = -1; k <= 1; k++) for (const side of [-1, 1]) {
+      const [wx, wz] = kf.p(k * KS * 0.25, side * (h2 + 0.05)); b.box('window', wx, y + 4 + fl * 5.2, wz, 0.9, 1.8, 0.12, rot);
+      const [vx, vz] = kf.p(side * (h2 + 0.05), k * KS * 0.25); b.box('window', vx, y + 4 + fl * 5.2, vz, 0.12, 1.8, 0.9, rot);
+    }
+    const [dx, dz] = kf.p(0, h2 + 0.06);
+    b.box('planks', dx, y, dz, 2.6, 4, 0.14, rot, 0x6a4a30);
+    b.solid(kx, kz, KS + 1.2, KS + 1.2, rot, y - 4, y + KH + 2, 'keep');
+    const [bx, bz] = kf.p(0, 0);
+    b.box('planks', bx, y + KH, bz, 0.25, 8, 0.25, rot, 0x5a4030);
+    b.box('cloth', bx, y + KH + 6, bz, 0.05, 1.8, 3, rot, s.type === 'port' ? 0x1a3a7a : 0x8a1a1a);
+    // great hall and stables along the inner walls
+    const [hx, hz] = f.p(-S + 7, S * 0.25);
+    this.house(b, hx, hz, rot + Math.PI / 2, { w: Math.min(22, S * 1.1), d: 9, style: 'stone', floors: 1, roof: 'slate', lantern: true, clutter: false });
+    const [sx2, sz2] = f.p(S - 6, S * 0.25);
+    this.house(b, sx2, sz2, rot - Math.PI / 2, { w: Math.min(14, S * 0.8), d: 7, style: 'cottage', roof: 'thatch', clutter: false });
+    for (const [lx, lz] of [[-5, S - 6], [5, S - 6]]) { const [x, z] = f.p(lx, lz); this.lanternPost(b, x, z); }
+    b.interact.push({ x: dx, y: y + 1, z: dz, r: 3.5, kind: 'read', prompt: `Enter ${keep.name}`, text: `The great doors of ${keep.name} are barred.\n(The Jarl's court and castle interiors arrive in a later update.)` });
+  }
+
+  hallCompound(b, s, keep) {
+    const y = this.h(keep.x, keep.z);
+    const rot = keep.rot;
+    const f = frame(keep.x, y, keep.z, rot);
+    // low stone wall ring with a gate towards the town
+    const R = keep.r - 1;
+    const n = Math.round((Math.PI * 2 * R) / 4);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const lx = Math.sin(a) * R, lz = Math.cos(a) * R;
+      if (Math.abs(lx) < 4 && lz > 0) continue; // gate
+      const [x, z] = f.p(lx, lz);
+      const gy = this.h(x, z);
+      b.box('stone', x, gy - 1, z, 4.3, 2.6, 1.0, rot - a + Math.PI / 2, 0xcfcac2);
+      b.solid(x, z, 4.3, 1.0, rot - a + Math.PI / 2, gy - 1, gy + 1.6, 'hallwall');
+    }
+    for (const sx of [-1, 1]) {
+      const [x, z] = f.p(sx * 4.4, R);
+      const gy = this.h(x, z);
+      b.box('stone', x, gy - 1, z, 1.4, 4.5, 1.4, rot, 0xcfcac2);
+      b.box('fire', x, gy + 3.5, z, 0.6, 0.18, 0.6, rot);
+      b.light(x, gy + 4.1, z, 0xff8a30, 1.3, 14, true);
+      b.post(x, z, 0.9, gy - 1, gy + 3.5);
+    }
+    // the longhall
+    const L = Math.min(26, keep.r * 1.35), W = 10;
+    const [hx, hz] = f.p(0, -2);
+    const hy = this.h(hx, hz) + 0.6;
+    b.box('stone', hx, hy - 2, hz, W + 0.6, 2.2, L + 0.6, rot, 0xbdb8b0);
+    b.box('planks', hx, hy, hz, W, 3.4, L, rot, 0xa07a58);
+    b.gable('shingles', 'planks', hx, hy + 3.4, hz, L, W, 6.2, rot + Math.PI / 2, 1.0, 0x9a7060, 0xa07a58);
+    const hf = frame(hx, hy, hz, rot);
+    // carved gable posts and a great door
+    for (const side of [-1, 1]) { const [px, pz] = hf.p(0, side * (L / 2 + 0.5)); b.box('planks', px, hy + 3.2, pz, 0.3, 7, 0.3, rot, 0x4a3424); }
+    const [dx, dz] = hf.p(0, L / 2 + 0.06);
+    b.box('planks', dx, hy, dz, 2.4, 3.0, 0.16, rot, 0x5a3a24);
+    for (let k = 0; k < 4; k++) for (const side of [-1, 1]) {
+      const [wx, wz] = hf.p(side * (W / 2 + 0.03), -L / 2 + 3 + k * ((L - 6) / 3));
+      b.box('window', wx, hy + 1.2, wz, 0.08, 1.2, 0.8, rot);
+    }
+    b.solid(hx, hz, W + 0.6, L + 0.6, rot, hy - 2.5, hy + 8, 'hall');
+    const [bx, bz] = f.p(5, R - 5);
+    b.box('planks', bx, this.h(bx, bz), bz, 0.25, 7, 0.25, rot, 0x5a4030);
+    b.box('cloth', bx, this.h(bx, bz) + 4.5, bz, 0.05, 2.0, 1.4, rot, 0x2a5a2a);
+    b.interact.push({ x: dx, y: hy + 1, z: dz, r: 3.5, kind: 'read', prompt: `Enter ${keep.name}`, text: `Smoke curls from the roof of ${keep.name}. The doors are shut for now.\n(Hall interiors arrive in a later update.)` });
   }
 
   palisade(b, cx, cz, R, H, s) {
@@ -573,146 +790,47 @@ export class Structures {
 
   docks(b, s) {
     const w = this.world;
-    // march south to find the shore
-    let sx = s.x, sz = s.z;
-    for (let t = 0; t < 120; t++) { sz += 4; if (w.height(sx, sz) < 0.5) break; }
-    for (const off of [-22, 18]) {
-      const px = sx + off;
-      let start = sz - 12;
-      for (let t = 0; t < 30; t++) { if (w.height(px, start) < 1.5) break; start += 2; }
-      start -= 6;
-      const L = 42;
-      const deckY = 2.0;
-      b.box('planks', px, deckY - 0.3, start + L / 2, 4, 0.3, L, 0, 0xb0987a);
-      b.solid(px, start + L / 2, 4, L, 0, deckY - 0.6, deckY, 'dock');
+    const g = s.plan.gates.find((q) => q.sea) || { angle: Math.PI / 2 };
+    const ux = Math.cos(g.angle), uz = Math.sin(g.angle);
+    const R = s.plan.wallR + 14;
+    // find the shore along the sea-gate direction
+    let t = R;
+    for (; t < R + 300; t += 2) if (w.height(s.x + ux * t, s.z + uz * t) < 0.6) break;
+    const rot = Math.atan2(ux, uz);
+    const L = 44, deckY = 2.0;
+    for (const off of [-16, 16]) {
+      const ox = -uz * off, oz = ux * off;
+      const sx = s.x + ux * (t - 8) + ox, sz = s.z + uz * (t - 8) + oz;
+      const cx = sx + ux * L / 2, cz = sz + uz * L / 2;
+      b.box('planks', cx, deckY - 0.3, cz, 4, 0.3, L, rot, 0xb0987a);
+      b.solid(cx, cz, 4, L, rot, deckY - 0.6, deckY, 'dock');
       for (let k = 0; k <= L; k += 4) for (const s2 of [-1, 1]) {
-        b.cyl('bark', px + s2 * 2.1, -6, start + k, 0.22, 0.22, deckY + 6.6, 6, 0, 0x8a7a68);
-        b.post(px + s2 * 2.1, start + k, 0.25, -6, deckY + 0.6);
+        const px = sx + ux * k + (-uz) * s2 * 2.1, pz = sz + uz * k + ux * s2 * 2.1;
+        b.cyl('bark', px, -6, pz, 0.22, 0.22, deckY + 6.6, 7, 0, 0x8a7a68);
+        b.post(px, pz, 0.25, -6, deckY + 0.6);
       }
       // moored boat
-      const bx = px + (off < 0 ? -5 : 5), bz = start + L * 0.65;
+      const bx = cx + (-uz) * Math.sign(off) * 5, bz = cz + ux * Math.sign(off) * 5;
       const boat = new Builder(null);
       boat.box('planks', 0, -0.4, 0, 2.2, 0.9, 6, 0, 0x8a6a4a);
       boat.box('planks', 0, 0.1, 3.2, 1.4, 0.5, 0.8, 0, 0x8a6a4a);
       boat.box('planks', 0, 0.3, 0, 2.0, 0.12, 0.4, 0, 0x6a4a30);
       boat.cyl('bark', 0, 0, -0.5, 0.1, 0.12, 6, 6, 0, 0xa08060);
-      const sail = boat.box('cloth', 0, 1.4, -0.5, 0.04, 4, 2.6, 0, 0xe8dcc8);
-      const g = boat.build(this.mats, 'boat');
-      g.position.set(bx, 0, bz);
-      g.children.forEach((m) => { m.matrixAutoUpdate = true; });
-      this.group.add(g);
-      this.animated.push({ obj: g, type: 'bob', phase: bx * 0.1 });
-      // crates and nets on the dock
-      this.crate(b, px - 1, start + 6, 0.3);
-      this.barrel(b, px + 1.1, start + 9);
+      boat.box('cloth', 0, 1.4, -0.5, 0.04, 4, 2.6, 0, 0xe8dcc8);
+      const gb = boat.build(this.mats, 'boat');
+      gb.position.set(bx, 0, bz);
+      gb.rotation.y = rot;
+      gb.children.forEach((m) => { m.matrixAutoUpdate = true; });
+      this.group.add(gb);
+      this.animated.push({ obj: gb, type: 'bob', phase: bx * 0.1 });
+      this.crate(b, sx + ux * 5, sz + uz * 5, rot);
+      this.barrel(b, sx + ux * 8 + (-uz) * 1.1, sz + uz * 8 + ux * 1.1);
     }
-  }
-
-  // ======================= castle =======================
-  castle(s) {
-    const b = new Builder(this.col);
-    const w = this.world;
-    const y = s.y;
-    // gate faces the road
-    let rot = 0;
-    for (const rd of w.roads) {
-      const pts = rd.a === s.id ? rd.points : rd.b === s.id ? [...rd.points].reverse() : null;
-      if (!pts) continue;
-      const p = pts.find((q) => Math.hypot(q.x - s.x, q.z - s.z) > 45) || pts[pts.length - 1];
-      rot = Math.atan2(p.x - s.x, p.z - s.z);
-      break;
+    // a path from the sea gate to the docks
+    for (let k = R - 12; k < t; k += 3) {
+      const px = s.x + ux * k, pz = s.z + uz * k;
+      b.box('planks', px, this.h(px, pz) - 0.1, pz, 3.6, 0.2, 3.1, rot, 0x9a8468);
     }
-    const f = frame(s.x, y, s.z, rot);
-    const S = 33; // half size
-    const WH = 11, T = 2.6;
-    const ground = (lx, lz) => { const [x, z] = f.p(lx, lz); return this.h(x, z); };
-    const wall = (ax, az, bx, bz, gap = 0) => {
-      const len = Math.hypot(bx - ax, bz - az);
-      const segs = gap ? [[0, (len - gap) / 2], [(len + gap) / 2, len]] : [[0, len]];
-      const dx = (bx - ax) / len, dz = (bz - az) / len;
-      for (const [t0, t1] of segs) {
-        const lx = ax + dx * (t0 + t1) / 2, lz = az + dz * (t0 + t1) / 2;
-        const [x, z] = f.p(lx, lz);
-        const L = t1 - t0;
-        const lrot = rot + Math.atan2(dx, dz) + Math.PI / 2;
-        const base = Math.min(ground(ax + dx * t0, az + dz * t0), ground(ax + dx * t1, az + dz * t1)) - 4;
-        b.box('stone', x, base, z, L, y + WH - base, T, lrot, 0xd8d4cc);
-        b.solid(x, z, L, T, lrot, base, y + WH + 1, 'castle');
-        const nm = Math.floor(L / 2.2);
-        const lf = frame(x, 0, z, lrot);
-        for (let k = 0; k < nm; k++) {
-          const ox = -L / 2 + (k + 0.5) * (L / nm);
-          const [px, pz] = lf.p(ox, T / 2 - 0.3);
-          b.box('stone', px, y + WH, pz, 1.1, 1.3, 0.6, lrot, 0xd0ccc4);
-          const [qx, qz] = lf.p(ox, -T / 2 + 0.3);
-          b.box('stone', qx, y + WH, qz, 1.1, 1.3, 0.6, lrot, 0xd0ccc4);
-        }
-      }
-    };
-    wall(-S, S, S, S, 7);  // front, with gate
-    wall(S, S, S, -S);
-    wall(S, -S, -S, -S);
-    wall(-S, -S, -S, S);
-    const tower = (lx, lz, r, hh) => {
-      const [x, z] = f.p(lx, lz);
-      const gy = this.h(x, z);
-      b.cyl('stone', x, gy - 4, z, r, r + 0.5, y + hh - gy + 4, 16, 0, 0xe0dcd4);
-      b.cyl('stone', x, y + hh, z, r + 0.5, r + 0.5, 1.4, 16, 0, 0xd8d4cc);
-      b.cone('slate', x, y + hh + 1.4, z, r + 0.9, r * 1.8, 16, 0xffffff);
-      for (let k = 0; k < 3; k++) b.box('window', x + Math.cos(k * 2.1) * (r + 0.05), y + hh - 4 - k * 3, z + Math.sin(k * 2.1) * (r + 0.05), 0.5, 1.1, 0.5, k * 2.1);
-      b.post(x, z, r + 0.4, gy - 5, y + hh + 2);
-      return [x, z];
-    };
-    for (const [lx, lz] of [[-S, -S], [S, -S], [-S, S], [S, S]]) tower(lx, lz, 4.6, 17);
-    // gatehouse
-    for (const sx of [-1, 1]) {
-      const [x, z] = f.p(sx * 6.5, S);
-      const gy = this.h(x, z);
-      b.box('stone', x, gy - 4, z, 6, y + 16 - gy + 4, 7, rot, 0xe6e2da);
-      b.pyramid('slate', x, y + 16, z, 6, 7, 3.5, rot);
-      b.solid(x, z, 6, 7, rot, gy - 5, y + 17, 'gatehouse');
-    }
-    const [gx, gz] = f.p(0, S);
-    b.box('stone', gx, y + 7, gz, 7.4, 9, 7, rot, 0xe6e2da);
-    b.box('iron', gx, y + 4.6, gz + 0, 7, 2.4, 0.25, rot);
-    b.solid(gx, gz, 7.4, 7, rot, y + 6.8, y + 16, 'gatearch');
-    for (const sx of [-1, 1]) { const [bx, bz] = f.p(sx * 6.5, S + 3.6); b.box('cloth', bx, y + 6, bz, 2.2, 7, 0.08, rot, 0x2a3a8a); }
-    // keep
-    const [kx, kz] = f.p(0, -10);
-    const KH = 26;
-    b.box('stone', kx, y - 3, kz, 20, KH + 3, 20, rot, 0xf0ece4);
-    const kf = frame(kx, 0, kz, rot);
-    for (const [lx, lz] of [[-10, -10], [10, -10], [-10, 10], [10, 10]]) {
-      const [tx, tz] = kf.p(lx, lz);
-      b.cyl('stone', tx, y, tz, 2.4, 2.4, KH + 5, 12, 0, 0xe8e4dc);
-      b.cone('slate', tx, y + KH + 5, tz, 2.9, 6, 12, 0xffffff);
-    }
-    for (let k = 0; k < 8; k++) for (const side of [-1, 1]) {
-      const [px, pz] = kf.p(-8 + k * 2.3, side * 9.7); b.box('stone', px, y + KH, pz, 1.1, 1.4, 0.6, rot, 0xe0dcd4);
-      const [qx, qz] = kf.p(side * 9.7, -8 + k * 2.3); b.box('stone', qx, y + KH, qz, 0.6, 1.4, 1.1, rot, 0xe0dcd4);
-    }
-    for (let fl = 0; fl < 4; fl++) for (let k = -1; k <= 1; k++) for (const side of [-1, 1]) {
-      const [wx, wz] = kf.p(k * 5, side * 10.05); b.box('window', wx, y + 4 + fl * 5.5, wz, 0.9, 1.8, 0.12, rot);
-      const [vx, vz] = kf.p(side * 10.05, k * 5); b.box('window', vx, y + 4 + fl * 5.5, vz, 0.12, 1.8, 0.9, rot);
-    }
-    const [dx, dz] = kf.p(0, 10.06);
-    b.box('planks', dx, y, dz, 2.6, 4, 0.14, rot, 0x6a4a30);
-    b.solid(kx, kz, 20, 20, rot, y - 4, y + KH + 2, 'keep');
-    // banner pole
-    const [bx, bz] = kf.p(0, 0);
-    b.box('planks', bx, y + KH, bz, 0.25, 8, 0.25, rot, 0x5a4030);
-    const flag = b.box('cloth', bx, y + KH + 6, bz, 0.05, 1.8, 3, rot, 0x8a1a1a);
-    flag.translate(0, 0, 0);
-    // great hall + stables + well
-    const [hx, hz] = f.p(-17, 12);
-    const hf = this.house(b, hx, hz, rot + Math.PI / 2, { w: 22, d: 10, style: 'stone', floors: 1, roof: 'slate', lantern: true });
-    const [sx2, sz2] = f.p(20, 14);
-    this.house(b, sx2, sz2, rot - Math.PI / 2, { w: 14, d: 7, style: 'cottage', roof: 'thatch' });
-    const [wx2, wz2] = f.p(10, 4);
-    this.well(b, wx2, wz2);
-    for (const [lx, lz] of [[-4, 24], [4, 24], [-20, -26], [20, -26]]) { const [x, z] = f.p(lx, lz); this.lanternPost(b, x, z); }
-    void hf;
-    this.finish(b, s.name, s.x, s.z, true);
   }
 
   // ======================= wilderness sites =======================
@@ -792,12 +910,8 @@ export class Structures {
     const b = new Builder(this.col);
     const r = this.rng;
     const y = this.h(site.x, site.z);
-    // opening towards the nearest road
-    let best = 1e9, openA = 0;
-    for (let a = 0; a < Math.PI * 2; a += 0.2) {
-      const d = this.world.roadDist(site.x + Math.cos(a) * 200, site.z + Math.sin(a) * 200);
-      if (d < best) { best = d; openA = a; }
-    }
+    // opening towards the nearest road (and the trail)
+    const openA = site.openAngle ?? 0;
     this.palisade(b, site.x, site.z, 21, 3.4, { openAngle: openA });
     // campfire
     for (let k = 0; k < 9; k++) { const a = (k / 9) * Math.PI * 2; b.rock('rock', site.x + Math.cos(a) * 1.1, y + 0.05, site.z + Math.sin(a) * 1.1, 0.3, k, 0x888888); }
@@ -1016,37 +1130,71 @@ export class Structures {
   bridge(br) {
     const b = new Builder(this.col);
     const dx = br.bx - br.ax, dz = br.bz - br.az;
-    const len = Math.hypot(dx, dz) + 6;
+    const len = Math.hypot(dx, dz) + 8;
     const rot = Math.atan2(dx, dz);
     const cx = br.cx, cz = br.cz;
     const deck = br.y;
-    const W = 6.5;
+    const W = 7;
     const f = frame(cx, deck, cz, rot);
-    b.box('stone', cx, deck - 1.4, cz, W, 1.4, len, rot, 0xd8d4cc);
-    b.box('planks', cx, deck - 0.02, cz, W - 1.2, 0.04, len, rot, 0x9a8a70);
-    b.solid(cx, cz, W, len, rot, deck - 1.5, deck, 'bridge');
-    for (const s of [-1, 1]) {
-      const [px, pz] = f.p(s * (W / 2 - 0.3), 0);
-      b.box('stone', px, deck, pz, 0.6, 1.0, len, rot, 0xd0ccc4);
-      b.solid(px, pz, 0.6, len, rot, deck, deck + 1.1, 'parapet');
+    const bottom = br.water - 4;
+    // arch profile (along the bridge) extruded across its width
+    const n = Math.max(1, Math.round(len / 13));
+    const pier = 2.6;
+    const span = (len - pier * (n - 1)) / n;
+    const shape = new THREE.Shape();
+    shape.moveTo(-len / 2, bottom); shape.lineTo(len / 2, bottom); shape.lineTo(len / 2, deck - 0.25); shape.lineTo(-len / 2, deck - 0.25); shape.closePath();
+    const spring = Math.max(br.water + 0.4, bottom + 1);
+    for (let i = 0; i < n; i++) {
+      const u0 = -len / 2 + i * (span + pier) + (i === 0 ? 2.5 : 0), u1 = u0 + span - (i === 0 ? 2.5 : 0) - (i === n - 1 ? 2.5 : 0);
+      const a = (u1 - u0) / 2, uc = (u0 + u1) / 2;
+      const rise = Math.max(0.6, Math.min(a, deck - 1.3 - spring));
+      const Rc = (a * a + rise * rise) / (2 * rise), vc = spring + rise - Rc;
+      const hole = new THREE.Path();
+      hole.moveTo(u0, bottom + 0.3); hole.lineTo(u1, bottom + 0.3); hole.lineTo(u1, spring);
+      const a0 = Math.atan2(spring - vc, u1 - uc), a1 = Math.atan2(spring - vc, u0 - uc);
+      for (let k = 1; k <= 20; k++) { const t = a0 + (a1 - a0) * (k / 20); hole.lineTo(uc + Math.cos(t) * Rc, vc + Math.sin(t) * Rc); }
+      hole.lineTo(u0, bottom + 0.3);
+      shape.holes.push(hole);
+      // voussoir ring stones around the arch face
+      for (const side of [-1, 1]) {
+        for (let k = 0; k <= 8; k++) {
+          const t = a0 + (a1 - a0) * (k / 8);
+          const ux = uc + Math.cos(t) * (Rc + 0.25), vy = vc + Math.sin(t) * (Rc + 0.25);
+          const [px, pz] = f.p(side * (W / 2 + 0.06), ux);
+          b.box('stone', px, vy - 0.3, pz, 0.14, 0.6, 0.5, rot + 0, 0xbab4aa, -(t - Math.PI / 2), 0);
+        }
+      }
     }
-    // piers and arches
-    const nPier = Math.max(1, Math.floor(len / 11));
-    for (let k = 0; k <= nPier; k++) {
-      const lz = -len / 2 + (k / nPier) * len;
-      const [px, pz] = f.p(0, lz);
-      b.box('stone', px, br.water - 4, pz, W, deck - 1.4 - br.water + 4, 2.4, rot, 0xc8c4bc);
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: W, bevelEnabled: false, curveSegments: 4 });
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 3, uv.getY(i) / 3);
+    geo.rotateY(-Math.PI / 2);
+    geo.translate(W / 2, 0, 0);
+    b.add('stone', geo, cx, 0, cz, rot, 0xd6d0c6);
+    // deck paving, parapets with caps
+    b.box('stone', cx, deck - 0.27, cz, W - 1.4, 0.28, len, rot, 0xa8a49c);
+    b.solid(cx, cz, W, len, rot, deck - 1.4, deck, 'bridge');
+    for (const side of [-1, 1]) {
+      const [px, pz] = f.p(side * (W / 2 - 0.3), 0);
+      b.box('stone', px, deck - 0.3, pz, 0.6, 1.25, len, rot, 0xcfc9bf);
+      b.box('stone', px, deck + 0.95, pz, 0.78, 0.18, len + 0.2, rot, 0xb8b2a8);
+      b.solid(px, pz, 0.6, len, rot, deck, deck + 1.15, 'parapet');
     }
-    for (let k = 0; k < nPier; k++) {
-      const lz = -len / 2 + ((k + 0.5) / nPier) * len;
-      const span = len / nPier - 2.4;
-      const [px, pz] = f.p(0, lz);
-      const g = new THREE.CylinderGeometry(span / 2, span / 2, W, 16, 1, true, 0, Math.PI);
-      g.rotateZ(Math.PI / 2); g.rotateX(Math.PI / 2);
-      b.add('stone', g, px, deck - 1.4 - span / 2 * 0.1, pz, rot + Math.PI / 2, 0xbab6ae);
+    // pier cutwaters upstream and downstream
+    for (let i = 1; i < n; i++) {
+      const u = -len / 2 + i * (span + pier) - pier / 2;
+      for (const side of [-1, 1]) {
+        const g = new THREE.CylinderGeometry(pier * 0.72, pier * 0.72, deck - 0.8 - bottom, 3, 1);
+        g.translate(0, (deck - 0.8 - bottom) / 2, 0);
+        const [px, pz] = f.p(side * (W / 2), u);
+        b.add('stone', g, px, bottom, pz, rot + (side > 0 ? Math.PI / 2 : -Math.PI / 2), 0xc8c2b8);
+        const cap = new THREE.ConeGeometry(pier * 0.72, 1.4, 3);
+        cap.translate(0, 0.7, 0);
+        b.add('stone', cap, px, deck - 0.8, pz, rot + (side > 0 ? Math.PI / 2 : -Math.PI / 2), 0xb8b2a8);
+      }
     }
-    for (const s of [-1, 1]) { const [lx, lz] = f.p(s * (W / 2 + 0.1), len / 2 - 1); this.lanternPost(b, lx, lz); }
-    this.finish(b, 'bridge', cx, cz, false, 1600);
+    for (const side of [-1, 1]) { const [lx, lz] = f.p(side * (W / 2 - 0.3), len / 2 - 0.5); this.lanternPost(b, lx, lz, rot + (side > 0 ? -Math.PI / 2 : Math.PI / 2)); }
+    this.finish(b, 'bridge', cx, cz, false, 1800);
   }
 
   signposts() {
@@ -1055,6 +1203,7 @@ export class Structures {
     const b = new Builder(this.col);
     for (const s of SETTLEMENTS) {
       for (const rd of w.roads) {
+        if (rd.street) continue;
         let pts;
         if (rd.a === s.id) pts = rd.points; else if (rd.b === s.id) pts = [...rd.points].reverse(); else continue;
         const other = byId[rd.a === s.id ? rd.b : rd.a];

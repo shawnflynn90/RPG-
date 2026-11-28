@@ -9,24 +9,23 @@ export const CELL = 4; // heightmap resolution in metres
 export const SEA_LEVEL = 0;
 export const SEED = 1337;
 
-// Major settlements. r = radius of the flattened, built-up area.
+// Major settlements. r = radius inside the town wall. walls: stone curtain wall with gatehouses.
+// lord: the castle or hall at the rear of the town.
 export const SETTLEMENTS = [
-  { id: 'aldenford', name: 'Aldenford', type: 'town', x: 150, z: 250, r: 135, houses: 46, walls: true, desc: 'A river town and market at the heart of the realm.' },
-  { id: 'ravenhold', name: 'Ravenhold Castle', type: 'castle', x: 560, z: -170, r: 75, desc: 'Seat of the Jarl, high above the Aldwater.' },
-  { id: 'gullhaven', name: 'Gullhaven', type: 'port', x: -600, z: 2010, r: 115, houses: 32, desc: 'A salt-stained fishing port on the southern sea.' },
-  { id: 'brackenridge', name: 'Brackenridge', type: 'village', x: -1720, z: 700, r: 95, houses: 20, desc: 'Shepherds and stonecutters in the western downs.' },
-  { id: 'thornwick', name: 'Thornwick', type: 'village', x: 1700, z: 900, r: 90, houses: 18, desc: 'Woodcutters living in the shadow of the old forest.' },
-  { id: 'frostholm', name: 'Frostholm', type: 'village', x: -380, z: -1840, r: 85, houses: 16, desc: 'A hardy mountain hold beneath the Frostfangs.' },
-  { id: 'millbrook', name: 'Millbrook', type: 'hamlet', x: -260, z: 1120, r: 60, houses: 8, windmill: true, desc: 'Fields of barley and a creaking windmill.' },
-  { id: 'ashby', name: 'Ashby', type: 'hamlet', x: 930, z: 1480, r: 60, houses: 8, windmill: true, desc: 'A quiet farming hamlet.' },
-  { id: 'oakhollow', name: 'Oakhollow', type: 'hamlet', x: -930, z: -700, r: 55, houses: 7, desc: 'Charcoal burners in a wooded hollow.' },
-  { id: 'highcairn', name: 'Highcairn', type: 'hamlet', x: 760, z: -1150, r: 50, houses: 6, desc: 'A lonely hamlet on the road to the high passes.' },
-  { id: 'saltcliff', name: 'Saltcliff', type: 'hamlet', x: 2120, z: 360, r: 55, houses: 7, desc: 'Cliff-top crofts above the eastern sea.' },
+  { id: 'aldenford', name: 'Aldenford', type: 'town', x: 340, z: 290, r: 180, walls: true, lord: { kind: 'castle', name: 'Ravenhold Castle' }, desc: 'The river town and market at the heart of the realm, ruled from Ravenhold Castle.' },
+  { id: 'gullhaven', name: 'Gullhaven', type: 'port', x: -600, z: 2000, r: 135, walls: true, lord: { kind: 'castle', name: 'Gullhaven Keep' }, desc: 'A salt-stained fishing port on the southern sea.' },
+  { id: 'brackenridge', name: 'Brackenridge', type: 'village', x: -1720, z: 700, r: 105, walls: true, lord: { kind: 'hall', name: 'Bracken Hall' }, desc: 'Shepherds and stonecutters below the Brackenfells.' },
+  { id: 'thornwick', name: 'Thornwick', type: 'village', x: 1790, z: 900, r: 100, walls: true, lord: { kind: 'hall', name: 'Thornwick Hall' }, desc: 'Woodcutters living in the shadow of the old forest.' },
+  { id: 'frostholm', name: 'Frostholm', type: 'village', x: -380, z: -1640, r: 95, walls: true, lord: { kind: 'hall', name: 'Frostholm Longhall' }, desc: 'A hardy hold between the Greyspine and the Frostfangs.' },
+  { id: 'millbrook', name: 'Millbrook', type: 'hamlet', x: -260, z: 1120, r: 70, windmill: true, desc: 'Fields of barley and a creaking windmill.' },
+  { id: 'ashby', name: 'Ashby', type: 'hamlet', x: 880, z: 1480, r: 70, windmill: true, desc: 'A quiet farming hamlet.' },
+  { id: 'oakhollow', name: 'Oakhollow', type: 'hamlet', x: -930, z: -640, r: 65, desc: 'Charcoal burners in a wooded hollow.' },
+  { id: 'highcairn', name: 'Highcairn', type: 'hamlet', x: 900, z: -1580, r: 60, desc: 'A lonely hamlet in the high valley beyond the Greyspine.' },
+  { id: 'saltcliff', name: 'Saltcliff', type: 'hamlet', x: 2150, z: 360, r: 65, desc: 'Cliff-top crofts above the eastern sea.' },
 ];
 
-// Roads between settlements (by id). The router finds a natural path across the terrain.
+// Roads between settlements (by id). The router finds a natural path across the terrain and over passes.
 export const ROAD_LINKS = [
-  ['aldenford', 'ravenhold'],
   ['aldenford', 'millbrook'],
   ['millbrook', 'gullhaven'],
   ['aldenford', 'oakhollow'],
@@ -35,57 +34,72 @@ export const ROAD_LINKS = [
   ['aldenford', 'ashby'],
   ['ashby', 'thornwick'],
   ['thornwick', 'saltcliff'],
-  ['ravenhold', 'highcairn'],
+  ['aldenford', 'highcairn'],
   ['gullhaven', 'brackenridge'],
   ['highcairn', 'frostholm'],
 ];
 
 export const LAKE = { id: 'mirrormere', name: 'Mirrormere', x: -1080, z: 240, r: 330, level: 14 };
 
-// The Aldwater runs from the Frostfangs in the north, through Aldenford, to the southern sea.
+// The Aldwater runs from the Frostfangs in the north, cuts a gorge through the Greyspine,
+// passes the walls of Aldenford and reaches the southern sea.
 export const RIVER = {
   id: 'aldwater', name: 'The Aldwater',
   ctrl: [
-    { x: 330, z: -2350 }, { x: 160, z: -1700 }, { x: 330, z: -1050 }, { x: 240, z: -500 },
-    { x: 115, z: 120 }, { x: 110, z: 380 }, { x: -40, z: 820 }, { x: 80, z: 1380 },
+    { x: 330, z: -2350 }, { x: 180, z: -1750 }, { x: 260, z: -1250 }, { x: 240, z: -700 },
+    { x: 130, z: -150 }, { x: 105, z: 290 }, { x: 60, z: 760 }, { x: 80, z: 1380 },
     { x: -80, z: 1850 }, { x: -230, z: 2350 }, { x: -260, z: 2900 },
   ],
 };
 
-// Mountain ranges and hills. Each shapes a 0..1 mask that ridged noise is multiplied by.
+// Mountain ranges. 'band' = the walls at the map edge; 'chain' = a ridge line running through the land,
+// each point with its own crest height (h) and half-width (r). Low points are passes the roads use.
 export const RANGES = [
-  { name: 'The Frostfangs', kind: 'band', axis: 'z', from: -1450, to: -2350, height: 920 }, // northern wall
-  { name: 'The Westwall', kind: 'band', axis: 'x', from: -1950, to: -2650, height: 820 },   // western wall
-  { name: 'Greyspire Massif', kind: 'blob', x: 1380, z: -620, r: 700, height: 620 },
-  { name: 'Wolfback Ridge', kind: 'ridge', ax: -2000, az: -950, bx: -1250, bz: -1350, r: 330, height: 330 },
-  { name: 'Bracken Downs', kind: 'blob', x: -1900, z: 1500, r: 650, height: 150 },
-  { name: 'Eastfell', kind: 'ridge', ax: 2150, az: -1400, bx: 2400, bz: -300, r: 320, height: 300 },
-  { name: 'Cairn Hills', kind: 'blob', x: 1100, z: 2050, r: 420, height: 120 },
+  { name: 'The Frostfangs', kind: 'band', axis: 'z', from: -1800, to: -2550, height: 920 },
+  { name: 'The Westwall', kind: 'band', axis: 'x', from: -2150, to: -2700, height: 820 },
+  {
+    name: 'The Greyspine', kind: 'chain', pts: [
+      { x: -2200, z: -1050, h: 520, r: 380 }, { x: -1600, z: -980, h: 600, r: 420 }, { x: -1050, z: -1120, h: 460, r: 360 },
+      { x: -560, z: -1180, h: 110, r: 260 }, { x: -120, z: -1060, h: 500, r: 360 }, { x: 240, z: -1000, h: 260, r: 280 },
+      { x: 640, z: -1060, h: 540, r: 380 }, { x: 1080, z: -980, h: 640, r: 430 }, { x: 1480, z: -820, h: 700, r: 460 },
+      { x: 1900, z: -700, h: 520, r: 380 }, { x: 2300, z: -560, h: 340, r: 320 },
+    ],
+  },
+  {
+    name: 'The Dragonback', kind: 'chain', pts: [
+      { x: 1400, z: -450, h: 560, r: 380 }, { x: 1260, z: 80, h: 480, r: 380 }, { x: 1180, z: 560, h: 380, r: 330 },
+      { x: 1270, z: 1050, h: 120, r: 260 }, { x: 1420, z: 1480, h: 430, r: 340 }, { x: 1520, z: 1950, h: 300, r: 300 },
+    ],
+  },
+  {
+    name: 'The Brackenfells', kind: 'chain', pts: [
+      { x: -2500, z: 1300, h: 460, r: 380 }, { x: -1950, z: 1520, h: 520, r: 400 }, { x: -1450, z: 1680, h: 380, r: 340 },
+      { x: -1060, z: 1560, h: 110, r: 240 }, { x: -760, z: 1360, h: 260, r: 250 },
+    ],
+  },
+  { name: 'Cairn Hills', kind: 'blob', x: 700, z: 2150, r: 420, height: 120 },
 ];
 
-// Hills raised deliberately (e.g. for the castle) — added before flattening.
-export const BUMPS = [
-  { x: 560, z: -170, r: 230, height: 55 },
-];
+export const BUMPS = [];
 
-export const PEAK_NAMES = ['Greyspire', 'The Old Tooth', 'Hrothgar\'s Crown', 'Mount Ysolde'];
+export const PEAK_NAMES = ['Greyspire', 'The Old Tooth', 'Hrothgar\'s Crown', 'Mount Ysolde', 'Dragon\'s Brow', 'Fellhorn', 'Stormcrag'];
 
 export const NAME_POOLS = {
-  watchtower: ['Ravenwatch Tower', 'Old Sentinel', 'Hawkspire', 'Greywatch', 'Kingsight Tower', 'Northwatch', 'Dunmore Tower', 'Eastwatch', 'Stormwatch', 'Highguard Post'],
-  camp: ['Cutthroat Camp', 'Redfang Hideout', 'Wolfshead Camp', 'Blackbriar Outpost', 'Mudwater Camp', 'Hollow Pine Outpost', 'Crowfoot Camp', 'Grimmock Outpost'],
-  cave: ['Bleakrock Cave', 'Wyrmhole', 'Shadowmaw Cavern', 'Drip Hollow', 'Bonechill Grotto', 'Glimmerdeep', 'Howling Cave', 'Mossgut Cave', 'Ironvein Mine'],
-  ruins: ['Ruins of Caer Dun', 'Fallen Abbey', 'Old Hallow Keep', 'Broken Crown Ruins', 'Ruins of Elsmere', 'Sunken Chapel'],
+  watchtower: ['Ravenwatch Tower', 'Pass Watch', 'Old Sentinel', 'Hawkspire', 'Greywatch', 'Kingsight Tower', 'Northwatch', 'Dunmore Tower', 'Eastwatch', 'Stormwatch', 'Highguard Post'],
+  camp: ['Cutthroat Camp', 'Redfang Hideout', 'Wolfshead Camp', 'Blackbriar Outpost', 'Mudwater Camp', 'Hollow Pine Outpost', 'Crowfoot Camp', 'Grimmock Outpost', 'Highrock Lair', 'Ashen Pass Camp'],
+  cave: ['Bleakrock Cave', 'Wyrmhole', 'Shadowmaw Cavern', 'Drip Hollow', 'Bonechill Grotto', 'Glimmerdeep', 'Howling Cave', 'Mossgut Cave', 'Ironvein Mine', 'Ravensgate Grotto', 'Old Delve Mine', 'Whisperfall Cave'],
+  ruins: ['Ruins of Caer Dun', 'Fallen Abbey', 'Old Hallow Keep', 'Broken Crown Ruins', 'Ruins of Elsmere', 'Sunken Chapel', 'Watcher\'s Ruin', 'Skyhold Ruins'],
   stones: ['The Nine Maidens', 'Moonstones', 'The Grey Ring', 'Whispering Stones'],
-  shrine: ['Shrine of the Mother', 'Wayshrine of Saint Odo', 'Shrine of the Traveller', 'Hearth Shrine', 'Shrine of the Hunt'],
+  shrine: ['Shrine of the Mother', 'Wayshrine of Saint Odo', 'Shrine of the Traveller', 'Hearth Shrine', 'Shrine of the Hunt', 'Shrine of the Mountain'],
   farm: ['Haywood Farm', 'Brindle Farm', 'Coldwell Farm', 'Fennick Farmstead', 'Larkspur Farm', 'Oxley Farm', 'Pellham Farm', 'Barrow Croft'],
 };
 
-export const AUTO_COUNTS = { watchtower: 9, camp: 7, cave: 8, ruins: 6, stones: 4, shrine: 5, farm: 8 };
+export const AUTO_COUNTS = { watchtower: 10, camp: 10, cave: 12, ruins: 8, stones: 4, shrine: 6, farm: 8 };
 
 // Location type presentation (map + compass)
 export const LOCATION_STYLE = {
   town: { icon: '♜', label: 'Town', discoverR: 190 },
-  castle: { icon: '♛', label: 'Castle', discoverR: 140 },
+  castle: { icon: '♛', label: 'Castle', discoverR: 70 },
   port: { icon: '⚓', label: 'Port', discoverR: 170 },
   village: { icon: '⌂', label: 'Village', discoverR: 140 },
   hamlet: { icon: '⌂', label: 'Hamlet', discoverR: 110 },

@@ -3,6 +3,7 @@
 import {
   Simplex, RNG, clamp, lerp, smoothstep, distToSegment, chaikin, resample, catmullRom, sleep0,
 } from '../core/math.js';
+import { planSettlement, clipRoadsAtGates } from './TownPlan.js';
 import {
   WORLD_SIZE, HALF, CELL, SEED, SETTLEMENTS, ROAD_LINKS, LAKE, RIVER, RANGES, BUMPS,
   NAME_POOLS, AUTO_COUNTS, PEAK_NAMES, LOCATION_STYLE,
@@ -21,6 +22,9 @@ export class World {
     this.splat = new Uint8Array(NN * 4); // R road, G dirt/settlement, B farmland, A forest
     this.roadD = new Float32Array(NN).fill(BIG);
     this.riverD = new Float32Array(NN).fill(BIG);
+    this.roadStreet = new Uint8Array(NN);
+    this.trailD = new Float32Array(NN).fill(BIG);
+    this.trails = [];
     this.riverW = new Float32Array(NN);
     this.riverL = new Float32Array(NN);
     this.n1 = new Simplex(SEED);
@@ -163,15 +167,22 @@ export class World {
     progress(0.54, 'Surveying the roads');
     await sleep0();
     this.routeRoads();
+    this.planTowns();
+    this.snapCrossings();
+    this.roadHeights();
     progress(0.62, 'Paving the roads');
     await sleep0();
     this.rampBridges();
     this.carveRoads();
+    this.bridgeEmbankments();
     this.buildRoadFar();
     progress(0.68, 'Charting the wilds');
     await sleep0();
     this.placeSites();
     this.applyPads();
+    progress(0.71, 'Blazing the mountain trails');
+    await sleep0();
+    this.routeTrails();
     progress(0.74, 'Ploughing the fields');
     await sleep0();
     this.paintSplat();
@@ -195,6 +206,24 @@ export class World {
       } else if (r.kind === 'ridge') {
         const [d] = distToSegment(wx, wz, r.ax, r.az, r.bx, r.bz);
         m = 1 - smoothstep(r.r * 0.1, r.r, d);
+      } else if (r.kind === 'chain') {
+        // nearest point on the ridge line, with height and width interpolated along it
+        let best = 1e9, bh = 0, br = 1;
+        const P = r.pts;
+        for (let i = 0; i < P.length - 1; i++) {
+          const a = P[i], b = P[i + 1];
+          const [d, t] = distToSegment(wx, wz, a.x, a.z, b.x, b.z);
+          const rr = lerp(a.r, b.r, t);
+          if (d / rr < best) { best = d / rr; bh = lerp(a.h, b.h, t); br = rr; }
+        }
+        const mm = 1 - smoothstep(0.08, 1, best + n.noise(wx * 0.002, wz * 0.002) * 0.12);
+        if (mm > 0) {
+          const s = mm * mm * (3 - 2 * mm);
+          amp = Math.max(amp, s * bh);
+          mask = Math.max(mask, mm);
+        }
+        void br;
+        continue;
       }
       if (m > 0) {
         const s = m * m * (3 - 2 * m);
@@ -217,8 +246,9 @@ export class World {
     const [amp, mask] = this.mountain(wx, wz);
     if (amp > 0.5) {
       const r = n4.ridged(wx * 0.00105 + 3.1, wz * 0.00105 - 7.7, 6);
+      const soft = n1.fbm(wx * 0.0012 - 4, wz * 0.0012 + 9, 4) * 0.5 + 0.5;
       const detail = n3.ridged(wx * 0.004, wz * 0.004, 3);
-      h += amp * (0.12 + 0.88 * Math.pow(r, 1.35)) + detail * 22 * mask;
+      h += amp * (0.12 + 0.88 * (0.65 * Math.pow(r, 1.25) + 0.35 * soft)) + detail * 14 * mask;
     }
 
     // coastline: south and east sea
@@ -288,12 +318,11 @@ export class World {
         sum += this.height(s.x + a, s.z + b); cnt++;
       }
       let target = sum / cnt;
-      if (s.type === 'castle') target = this.height(s.x, s.z) - 1.5;
       if (s.type === 'port') target = Math.max(3.5, target);
       target = Math.max(target, 4);
       s.y = target;
-      this.flattenTo(s.x, s.z, s.r * 0.9, target, s.type === 'castle' ? s.r * 0.7 : s.r * 0.9);
-      this.exclusions.push({ x: s.x, z: s.z, r: s.r * 1.05 });
+      this.flattenTo(s.x, s.z, s.r * 1.12, target, s.r * 0.8);
+      this.exclusions.push({ x: s.x, z: s.z, r: s.r * 1.12 });
     }
   }
 
@@ -467,7 +496,51 @@ export class World {
       pts = resample(chaikin(pts, 3), 4);
       this.roads.push({ a: aId, b: bId, points: pts, halfW: 3 });
     }
+  }
 
+  // town plans: streets, plots, gates; approach roads clipped at the walls
+  planTowns() {
+    SETTLEMENTS.forEach((s, i) => {
+      const plan = planSettlement(this, s, SEED * 31 + i * 101);
+      clipRoadsAtGates(this, s, plan);
+      s.plan = plan;
+      for (const st of plan.streets) this.roads.push({ a: s.id, b: s.id, points: st.points, halfW: st.halfW, street: true, town: s.id, walled: !!s.walls });
+      for (const p of plan.plots) this.exclusions.push({ x: p.x, z: p.z, r: Math.hypot(p.w, p.d) / 2 + 1 });
+    });
+  }
+
+  // roads that cross the river close to an existing crossing share its bridge
+  snapCrossings() {
+    const crossings = [];
+    for (const road of this.roads) {
+      if (road.street) continue;
+      for (let guard = 0; guard < 6; guard++) {
+        const p = road.points, n = p.length;
+        let changed = false;
+        for (let i = 0; i < n; i++) {
+          if (this.riverDist(p[i].x, p[i].z) >= 5) continue;
+          let ia = i, ib = i;
+          while (ib < n - 1 && this.riverDist(p[ib + 1].x, p[ib + 1].z) < 5) ib++;
+          while (ia > 0 && this.riverDist(p[ia].x, p[ia].z) < 11) ia--;
+          while (ib < n - 1 && this.riverDist(p[ib].x, p[ib].z) < 11) ib++;
+          const mx = (p[ia].x + p[ib].x) / 2, mz = (p[ia].z + p[ib].z) / 2;
+          const ex = crossings.find((c) => Math.hypot(c.mx - mx, c.mz - mz) < 60);
+          if (ex && !(Math.hypot(ex.a.x - p[ia].x, ex.a.z - p[ia].z) + Math.hypot(ex.b.x - p[ib].x, ex.b.z - p[ib].z) < 2 || Math.hypot(ex.b.x - p[ia].x, ex.b.z - p[ia].z) + Math.hypot(ex.a.x - p[ib].x, ex.a.z - p[ib].z) < 2)) {
+            const flip = Math.hypot(ex.a.x - p[ia].x, ex.a.z - p[ia].z) > Math.hypot(ex.b.x - p[ia].x, ex.b.z - p[ia].z);
+            const e1 = flip ? ex.b : ex.a, e2 = flip ? ex.a : ex.b;
+            road.points = resample([...p.slice(0, ia), { x: e1.x, z: e1.z }, { x: e2.x, z: e2.z }, ...p.slice(ib + 1)], 4);
+            changed = true;
+            break;
+          }
+          if (!ex) crossings.push({ mx, mz, a: { x: p[ia].x, z: p[ia].z }, b: { x: p[ib].x, z: p[ib].z } });
+          i = ib;
+        }
+        if (!changed) break;
+      }
+    }
+  }
+
+  roadHeights() {
     // heights along each road
     for (const road of this.roads) {
       const p = road.points;
@@ -483,7 +556,7 @@ export class World {
         } else deck[i] = -BIG;
         p[i].y = Math.max(p[i].y, deck[i]);
       }
-      for (let pass = 0; pass < 4; pass++) {
+      for (let pass = 0; pass < (road.street ? 1 : 4); pass++) {
         const Y = p.map((q) => q.y);
         for (let i = 1; i < n - 1; i++) {
           let s = 0, c = 0;
@@ -497,7 +570,11 @@ export class World {
         const isB = i < n && p[i].bridge;
         if (isB && runStart < 0) runStart = i;
         if (!isB && runStart >= 0) {
-          const a = p[Math.max(0, runStart - 4)], b = p[Math.min(n - 1, i + 3)];
+          // extend each end until it is well clear of the water
+          let ia = Math.max(0, runStart - 2), ib = Math.min(n - 1, i + 1);
+          while (ia > 0 && this.riverDist(p[ia].x, p[ia].z) < 11) ia--;
+          while (ib < n - 1 && this.riverDist(p[ib].x, p[ib].z) < 11) ib++;
+          const a = p[ia], b = p[ib];
           const exists = this.bridges.some((br) => Math.hypot(br.cx - (a.x + b.x) / 2, br.cz - (a.z + b.z) / 2) < 30);
           if (!exists) {
             const L = this.sampleArr(this.riverL, (a.x + b.x) / 2, (a.z + b.z) / 2);
@@ -522,12 +599,28 @@ export class World {
     }
   }
 
+  // raise the banks at each end of a bridge to meet its deck
+  bridgeEmbankments() {
+    for (const br of this.bridges) {
+      const dx = br.bx - br.ax, dz = br.bz - br.az, l = Math.hypot(dx, dz) || 1;
+      const ax = br.ax - (dx / l) * 6, az = br.az - (dz / l) * 6, bx = br.bx + (dx / l) * 6, bz = br.bz + (dz / l) * 6;
+      this.forRadius(br.cx, br.cz, l / 2 + 40, (k, px, pz) => {
+        if (this.riverD[k] < this.riverW[k] + 3) return;
+        const [d] = distToSegment(px, pz, ax, az, bx, bz);
+        if (d > 30) return;
+        const target = br.y - 0.12 - Math.max(0, d - 4) * 0.25;
+        if (this.h[k] < target) this.h[k] = lerp(this.h[k], target, 1 - smoothstep(14, 30, d));
+      });
+    }
+  }
+
   carveRoads() {
     const N = this.N;
     const roadY = new Float32Array(N * N);
     const REACH = 13;
     for (const road of this.roads) {
       const p = road.points;
+      const wOff = road.halfW - 3;
       for (let s = 0; s < p.length - 1; s++) {
         const a = p[s], b = p[s + 1];
         const i0 = clamp(Math.floor((Math.min(a.x, b.x) - REACH + HALF) / CELL), 0, N - 1);
@@ -538,9 +631,10 @@ export class World {
           const pz = -HALF + j * CELL;
           for (let i = i0; i <= i1; i++) {
             const px = -HALF + i * CELL;
-            const [d, t] = distToSegment(px, pz, a.x, a.z, b.x, b.z);
+            const [d0, t] = distToSegment(px, pz, a.x, a.z, b.x, b.z);
+            const d = d0 - wOff;
             const k = j * N + i;
-            if (d < this.roadD[k]) { this.roadD[k] = d; roadY[k] = lerp(a.y, b.y, t); }
+            if (d < this.roadD[k]) { this.roadD[k] = d; roadY[k] = lerp(a.y, b.y, t); this.roadStreet[k] = road.walled ? 2 : road.street ? 1 : 0; }
           }
         }
       }
@@ -641,11 +735,16 @@ export class World {
       const x = rng.float(-HALF + 400, HALF - 400), z = rng.float(-HALF + 400, HALF - 400);
       if (!dry(x, z) || this.slope(x, z) > 0.22) return null;
       const rd = this.roadDist(x, z);
-      if (rd < 110 || rd > 700) return null;
+      if (rd < 110 || rd > 1100) return null;
       const h = this.height(x, z);
       if (h > this.snowLine(x, z) - 30) return null;
-      return { x, z, score: this.forestMask(x, z) + rng.float(0, 0.3) };
-    }, 650, 480);
+      let best = 1e9, openAngle = 0;
+      for (let a = 0; a < Math.PI * 2; a += 0.2) {
+        const d = this.roadDist(x + Math.cos(a) * 200, z + Math.sin(a) * 200);
+        if (d < best) { best = d; openAngle = a; }
+      }
+      return { x, z, openAngle, score: this.forestMask(x, z) * 0.6 + this.mountain(x, z)[1] * 0.9 + rng.float(0, 0.4) };
+    }, 600, 450);
 
     pickBest('ruins', AUTO_COUNTS.ruins, () => {
       const x = rng.float(-HALF + 400, HALF - 400), z = rng.float(-HALF + 400, HALF - 400);
@@ -693,13 +792,10 @@ export class World {
     }
     peaks.sort((a, b) => b.h - a.h);
     const chosen = [];
-    const greyspire = RANGES.find((r) => r.name === 'Greyspire Massif');
-    // Greyspire first: highest point in the massif
-    const gs = peaks.filter((p) => Math.hypot(p.x - greyspire.x, p.z - greyspire.z) < greyspire.r * 0.6)[0];
-    if (gs) chosen.push(gs);
     for (const p of peaks) {
       if (chosen.length >= PEAK_NAMES.length) break;
-      if (chosen.every((c) => Math.hypot(c.x - p.x, c.z - p.z) > 1300)) chosen.push(p);
+      if (Math.abs(p.x) > HALF - 700 || Math.abs(p.z) > HALF - 700) continue; // skip the boundary walls
+      if (chosen.every((c) => Math.hypot(c.x - p.x, c.z - p.z) > 900)) chosen.push(p);
     }
     // climb each to its local summit
     for (const p of chosen) {
@@ -716,6 +812,144 @@ export class World {
     }
     chosen.forEach((p, i) => this.sites.push({ x: p.x, z: p.z, type: 'peak', name: PEAK_NAMES[i], id: `peak_${i}` }));
   }
+
+  // ---- footpaths from the road network up to peaks, caves, camps and ruins ----
+  routeTrails() {
+    const G = 8, GN = Math.floor(WORLD_SIZE / G) + 1;
+    const targets = this.sites.filter((t) => ['peak', 'cave', 'camp', 'ruins', 'stones', 'watchtower'].includes(t.type) && this.roadDist(t.x, t.z) > 35);
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1], [2, 1], [1, 2], [-2, 1], [-1, 2], [2, -1], [1, -2], [-2, -1], [-1, -2]];
+    const H = new Float32Array(GN * GN), goal = new Uint8Array(GN * GN), block = new Uint8Array(GN * GN), rdist = new Float32Array(GN * GN);
+    const walled = SETTLEMENTS.filter((st) => st.walls);
+    for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
+      const x = -HALF + i * G, z = -HALF + j * G, k = j * GN + i;
+      H[k] = this.height(x, z);
+      if (Math.abs(x) > HALF - 60 || Math.abs(z) > HALF - 60 || H[k] < 0.8 || this.riverDist(x, z) < 4) block[k] = 1;
+      if (Math.hypot(x - this.lake.x, z - this.lake.z) < this.lake.r * 1.18 + 70 && H[k] < this.lake.level + 0.5) block[k] = 1;
+      for (const st of walled) if (Math.abs(x - st.x) < st.r + 14 && Math.hypot(x - st.x, z - st.z) < st.r + 10) block[k] = 1;
+      rdist[k] = this.roadDist(x, z);
+      if (rdist[k] < 4 && !block[k]) goal[k] = 1;
+    }
+    // keep paths out of camps, towers, farms and ruins (except at their own entrance)
+    const siteR = { camp: 31, watchtower: 8, ruins: 13, stones: 11, shrine: 4, farm: 30, cave: 0, peak: 0 };
+    const siteCells = new Map();
+    for (const st of this.sites) {
+      const r = siteR[st.type];
+      if (!r) continue;
+      const cells = [];
+      for (let j = Math.floor((st.z - r + HALF) / G); j <= Math.ceil((st.z + r + HALF) / G); j++) for (let i = Math.floor((st.x - r + HALF) / G); i <= Math.ceil((st.x + r + HALF) / G); i++) {
+        if (i < 0 || j < 0 || i >= GN || j >= GN) continue;
+        if (Math.hypot(-HALF + i * G - st.x, -HALF + j * G - st.z) < r) { const k = j * GN + i; if (!block[k]) { block[k] = 2; cells.push(k); } }
+      }
+      siteCells.set(st, cells);
+    }
+    const g = new Float32Array(GN * GN), came = new Int32Array(GN * GN), stamp = new Int32Array(GN * GN);
+    let run = 0;
+    for (const tg of targets) {
+      run++;
+      // aim for the entrance: camps through their gap, towers to the foot of the stairs
+      let tx = tg.x, tz = tg.z;
+      if (tg.type === 'camp') { tx = tg.x + Math.cos(tg.openAngle) * 34; tz = tg.z + Math.sin(tg.openAngle) * 34; }
+      if (tg.type === 'ruins' || tg.type === 'stones' || tg.type === 'watchtower') for (const k of siteCells.get(tg) || []) block[k] = 0;
+      const si = clamp(Math.round((tx + HALF) / G), 0, GN - 1), sj = clamp(Math.round((tz + HALF) / G), 0, GN - 1);
+      const start = sj * GN + si;
+      const heap = new MinHeap();
+      stamp[start] = run; g[start] = 0; came[start] = -1;
+      heap.push(start, 0);
+      let found = -1, expanded = 0;
+      while (heap.size && expanded < 400000) {
+        const cur = heap.pop();
+        if (stamp[cur] === -run) continue;
+        if (goal[cur]) { found = cur; break; }
+        const gc = g[cur];
+        stamp[cur] = -run; expanded++;
+        const ci = cur % GN, cj = (cur / GN) | 0;
+        // the last few cells of this path, to keep it from looping back on itself
+        const anc = [];
+        for (let a = came[cur], n2 = 0; a >= 0 && n2 < 4 && stamp[a] === -run; a = came[a], n2++) anc.push(a % GN, (a / GN) | 0);
+        for (const [di, dj] of dirs) {
+          const ni = ci + di, nj = cj + dj;
+          if (ni < 0 || nj < 0 || ni >= GN || nj >= GN) continue;
+          const nk = nj * GN + ni;
+          if (block[nk] || stamp[nk] === -run) continue;
+          // no hairpins: a path may not fold back next to where it just was
+          let fold = false;
+          for (let q = 0; q < anc.length; q += 2) if (Math.max(Math.abs(ni - anc[q]), Math.abs(nj - anc[q + 1])) <= 1) { fold = true; break; }
+          if (fold) continue;
+          const len = Math.hypot(di, dj) * G;
+          const sl = Math.abs(H[nk] - H[cur]) / len;
+          const ng = gc + len * (1 + 18 * sl * sl + (sl > 0.45 ? 400 * (sl - 0.45) : 0) + (sl > 0.9 ? 3000 : 0));
+          if (stamp[nk] !== run || ng < g[nk]) {
+            stamp[nk] = run; g[nk] = ng; came[nk] = cur;
+            heap.push(nk, ng + rdist[nk] * 0.6);
+          }
+        }
+      }
+      if (tg.type === 'ruins' || tg.type === 'stones' || tg.type === 'watchtower') for (const k of siteCells.get(tg) || []) block[k] = 2;
+      if (found < 0) continue;
+      const cells = [];
+      for (let c = found, guard = 0; c !== -1 && guard < 20000; c = came[c], guard++) { cells.push(c); if (c === start) break; }
+      for (const c of cells) goal[c] = 1; // later trails can join this one
+      let pts = cells.map((k) => ({ x: -HALF + (k % GN) * G, z: -HALF + ((k / GN) | 0) * G }));
+      pts = resample(chaikin(pts, 1), 3);
+      for (const p of pts) p.y = this.height(p.x, p.z);
+      for (let pass = 0; pass < 2; pass++) {
+        const Y = pts.map((q) => q.y);
+        for (let i = 1; i < pts.length - 1; i++) {
+          let sum = 0, c = 0;
+          for (let k = -2; k <= 2; k++) { sum += Y[clamp(i + k, 0, pts.length - 1)]; c++; }
+          pts[i].y = sum / c;
+        }
+      }
+      // limit the grade so every path is walkable: the path cuts into steep ground where needed
+      const GMAX = 0.5;
+      for (let pass = 0; pass < 3; pass++) {
+        for (let i = 1; i < pts.length; i++) { const ds = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z); pts[i].y = clamp(pts[i].y, pts[i - 1].y - GMAX * ds, pts[i - 1].y + GMAX * ds); }
+        for (let i = pts.length - 2; i >= 0; i--) { const ds = Math.hypot(pts[i].x - pts[i + 1].x, pts[i].z - pts[i + 1].z); pts[i].y = clamp(pts[i].y, pts[i + 1].y - GMAX * ds, pts[i + 1].y + GMAX * ds); }
+      }
+      const tr = { to: tg.id, points: pts };
+      // a sharp summit gets a small level top where the path arrives
+      if (tg.type === 'peak') {
+        const end = pts[pts.length - 1];
+        this.flattenTo(tg.x, tg.z, 7, end.y, 9);
+        for (let i = pts.length - 1; i >= 0 && Math.hypot(pts[i].x - tg.x, pts[i].z - tg.z) < 16; i--) pts[i].y = Math.min(pts[i].y, end.y);
+      }
+      this.trails.push(tr);
+      this.carveTrail(tr);
+      // later trails see this one in the terrain
+      for (const c of cells) H[c] = this.height(-HALF + (c % GN) * G, -HALF + ((c / GN) | 0) * G);
+      tg.trail = true;
+    }
+  }
+
+  carveTrail(tr) {
+    const N = this.N, REACH = 13;
+    const p = tr.points;
+    const near = new Map();
+    for (let s2 = 0; s2 < p.length - 1; s2++) {
+      const a = p[s2], b = p[s2 + 1];
+      const i0 = clamp(Math.floor((Math.min(a.x, b.x) - REACH + HALF) / CELL), 0, N - 1), i1 = clamp(Math.ceil((Math.max(a.x, b.x) + REACH + HALF) / CELL), 0, N - 1);
+      const j0 = clamp(Math.floor((Math.min(a.z, b.z) - REACH + HALF) / CELL), 0, N - 1), j1 = clamp(Math.ceil((Math.max(a.z, b.z) + REACH + HALF) / CELL), 0, N - 1);
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const [d, t] = distToSegment(-HALF + i * CELL, -HALF + j * CELL, a.x, a.z, b.x, b.z);
+        const k = j * N + i;
+        const cur = near.get(k);
+        if (!cur || d < cur[0]) near.set(k, [d, lerp(a.y, b.y, t)]);
+      }
+    }
+    for (const [k, [d, y]] of near) {
+      if (d > REACH) continue;
+      // where another path is already closer, leave it alone
+      if (this.trailD[k] < d - 0.5) continue;
+      // flat tread ~4 m wide, then banks whose width grows with the depth of the cut
+      const depth = Math.abs(this.h[k] - y);
+      const bank = 3.4 + Math.min(REACH - 3.4, depth * 0.9);
+      const w = (1 - smoothstep(2.6, bank, d)) * smoothstep(this.riverW[k] + 1, this.riverW[k] + 6, this.riverD[k]);
+      this.h[k] = lerp(this.h[k], y, w);
+      if (d < this.trailD[k]) this.trailD[k] = d;
+    }
+  }
+
+  trailDist(x, z) { return this.sampleArr(this.trailD, x, z); }
 
   applyPads() {
     const padR = { watchtower: 12, camp: 26, ruins: 22, stones: 14, shrine: 6, farm: 34, cave: 9 };
@@ -745,25 +979,53 @@ export class World {
         const k = j * N + i;
         const o = k * 4;
         const rd = this.roadD[k];
-        S[o] = rd < 6 ? Math.round(255 * (1 - smoothstep(2.0, 4.2, rd))) : 0;
+        const road = rd < 6 ? 1 - smoothstep(2.0, 4.0, rd) : 0;
+        S[o] = Math.round(255 * road);
         let g = 0;
         const rv = this.riverD[k] - this.riverW[k];
         if (rv < 6 && this.h[k] > -1.5) g = Math.max(g, 1 - smoothstep(1, 6, rv));
-        g = Math.max(g, (1 - smoothstep(5, 9, rd)) * 0.35); // worn verges
+        const street = this.roadStreet[k];
+        if (street === 0) g = Math.max(g, (1 - smoothstep(4.5, 8, rd)) * 0.35); // worn verges on country roads
+        if (street === 2) g = Math.max(g, road); // cobbled streets inside the walls
+        const td = this.trailD[k];
+        if (td < 3) g = Math.max(g, (1 - smoothstep(0.9, 2.1, td)) * 0.92);
         S[o + 1] = Math.round(255 * g);
         S[o + 3] = Math.round(255 * this.forestMask(x, z));
       }
     }
-    // settlement ground: packed dirt and cobbled plazas
     for (const s of SETTLEMENTS) {
-      this.forRadius(s.x, s.z, s.r * 1.1, (k, px, pz, d) => {
-        const n = this.n3.noise(px * 0.03, pz * 0.03) * 0.25;
-        const g = 1 - smoothstep(s.r * 0.35, s.r * 1.05, d + n * s.r * 0.4);
+      const plan = s.plan;
+      this.forRadius(s.x, s.z, s.r * 1.6, (k, px, pz, d) => {
         const o = k * 4;
-        this.splat[o + 1] = Math.max(this.splat[o + 1], Math.round(255 * g * 0.85));
-        if (d < s.r * 0.22 && s.type !== 'hamlet') this.splat[o] = Math.max(this.splat[o], Math.round(255 * (1 - smoothstep(s.r * 0.17, s.r * 0.22, d))));
-        this.splat[o + 3] = Math.round(this.splat[o + 3] * smoothstep(s.r * 0.8, s.r * 1.6, d));
+        this.splat[o + 3] = Math.round(this.splat[o + 3] * smoothstep(s.r * 1.05, s.r * 1.6, d));
+        if (d > s.r * 1.1) return;
+        // cobbled market plaza
+        const pd = Math.hypot(px - plan.plaza.x, pz - plan.plaza.z);
+        if (pd < plan.plaza.r + 2) {
+          const v = 1 - smoothstep(plan.plaza.r - 1, plan.plaza.r + 2, pd);
+          this.splat[o] = Math.max(this.splat[o], Math.round(255 * v));
+          if (s.type !== 'hamlet') this.splat[o + 1] = Math.max(this.splat[o + 1], Math.round(255 * v));
+        }
+        // castle courtyard
+        if (plan.keep) {
+          const kd = Math.hypot(px - plan.keep.x, pz - plan.keep.z);
+          if (kd < plan.keep.r + 2) {
+            const v = 1 - smoothstep(plan.keep.r - 2, plan.keep.r + 2, kd);
+            this.splat[o + 1] = Math.max(this.splat[o + 1], Math.round(255 * v * 0.8));
+          }
+        }
+        // just inside the walls, a worn track
+        if (plan.walled && d > s.r - 6 && d < s.r + 3) this.splat[o + 1] = Math.max(this.splat[o + 1], 150);
       });
+      // trodden yards in front of doors
+      for (const p of plan.plots) {
+        const c = Math.cos(p.rot), sn = Math.sin(p.rot);
+        const fx = p.x + (p.d / 2 + 1.2) * sn, fz = p.z + (p.d / 2 + 1.2) * c;
+        this.forRadius(fx, fz, 2.4, (k, px, pz, d) => {
+          const o = k * 4;
+          this.splat[o + 1] = Math.max(this.splat[o + 1], Math.round(255 * (1 - d / 2.4) * 0.5));
+        });
+      }
     }
     for (const s of this.sites) {
       if (s.type === 'peak') continue;
@@ -822,7 +1084,11 @@ export class World {
 
   buildLocationList() {
     this.locations = [];
-    for (const s of SETTLEMENTS) this.locations.push({ id: s.id, name: s.name, type: s.type, x: s.x, z: s.z, y: s.y, r: s.r, desc: s.desc, ref: s });
+    for (const s of SETTLEMENTS) {
+      this.locations.push({ id: s.id, name: s.name, type: s.type, x: s.x, z: s.z, y: s.y, r: s.r, desc: s.desc, ref: s });
+      const k = s.plan && s.plan.keep;
+      if (k && k.kind === 'castle') this.locations.push({ id: `${s.id}_keep`, name: k.name, type: 'castle', x: k.x, z: k.z, y: s.y, r: k.r, desc: `The lord's seat of ${s.name}.` });
+    }
     for (const s of this.sites) this.locations.push({ id: s.id, name: s.name, type: s.type, x: s.x, z: s.z, y: this.height(s.x, s.z), r: 20, ref: s });
     this.locations.push({ id: 'mirrormere', name: this.lake.name, type: 'lake', x: this.lake.x, z: this.lake.z, y: this.lake.level, r: this.lake.r });
     for (const l of this.locations) l.discovered = false;

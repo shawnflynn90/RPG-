@@ -51,6 +51,34 @@ function canvasTex(size, paint, { repeat = true, srgb = true, aniso = 8 } = {}) 
 
 const mix = (a, b, t) => a + (b - a) * t;
 
+// Tangent-space normal map from a texture's luminance (treated as height). Tileable.
+export function normalFromTexture(tex, strength = 2) {
+  const src = tex.userData.canvas;
+  const S = src.width;
+  const sd = src.getContext('2d').getImageData(0, 0, S, S).data;
+  const L = new Float32Array(S * S);
+  for (let i = 0; i < S * S; i++) L[i] = (sd[i * 4] * 0.3 + sd[i * 4 + 1] * 0.59 + sd[i * 4 + 2] * 0.11) / 255;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(S, S);
+  const at = (x, y) => L[((y + S) % S) * S + ((x + S) % S)];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const dx = (at(x + 1, y - 1) + 2 * at(x + 1, y) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2 * at(x - 1, y) - at(x - 1, y + 1)) * strength;
+    const dy = (at(x - 1, y + 1) + 2 * at(x, y + 1) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2 * at(x, y - 1) - at(x + 1, y - 1)) * strength;
+    const l = Math.hypot(dx, dy, 1);
+    const o = (y * S + x) * 4;
+    img.data[o] = (-dx / l * 0.5 + 0.5) * 255; img.data[o + 1] = (dy / l * 0.5 + 0.5) * 255; img.data[o + 2] = (1 / l * 0.5 + 0.5) * 255; img.data[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.NoColorSpace;
+  t.anisotropy = 8;
+  t.needsUpdate = true;
+  return t;
+}
+
 export function makeTerrainTextures() {
   const S = 512;
   const grass = canvasTex(S, (u, v, c) => {
@@ -89,7 +117,7 @@ export function makeTerrainTextures() {
   });
   const cobble = canvasTex(S, (u, v, c) => {
     // voronoi-ish cobbles
-    const cells = 14;
+    const cells = 18;
     const x = u * cells, y = v * cells;
     const xi = Math.floor(x), yi = Math.floor(y);
     let d1 = 9, d2 = 9, id = 0;
@@ -102,9 +130,10 @@ export function makeTerrainTextures() {
     }
     const edge = d2 - d1;
     const n = tfbm(u, v, 32, 3, 43);
-    let t = 0.45 + id * 0.35 + n * 0.2;
-    if (edge < 0.08) t *= 0.35 + edge * 6;
-    c[0] = mix(50, 168, t); c[1] = mix(48, 160, t); c[2] = mix(44, 150, t);
+    let t = 0.5 + id * 0.3 + n * 0.2 - d1 * 0.35;
+    if (edge < 0.1) t *= 0.3 + edge * 5;
+    const warm = hash2(Math.floor(x), Math.floor(y), 44);
+    c[0] = mix(58, 184, t) + warm * 10; c[1] = mix(54, 174, t) + warm * 4; c[2] = mix(48, 160, t);
   });
   const sand = canvasTex(S, (u, v, c) => {
     const n = tfbm(u, v, 16, 4, 50);
@@ -126,7 +155,10 @@ export function makeTerrainTextures() {
     c[0] = mix(48, 112, t); c[1] = mix(40, 92, t); c[2] = mix(24, 52, t);
     if (moss > 0.55) { const k = (moss - 0.55) * 2; c[0] = mix(c[0], 60, k); c[1] = mix(c[1], 92, k); c[2] = mix(c[2], 34, k); }
   });
-  return { grass, rock, dirt, road, cobble, sand, snow, forest };
+  const out = { grass, rock, dirt, road, cobble, sand, snow, forest };
+  const str = { grass: 1.2, rock: 4, dirt: 2, road: 2.5, cobble: 5, sand: 1.5, snow: 1.2, forest: 2 };
+  for (const k of Object.keys(str)) out[k + 'N'] = normalFromTexture(out[k], str[k]);
+  return out;
 }
 
 // ---------- building / prop textures ----------
@@ -159,8 +191,8 @@ export function makeBuildingTextures() {
     const n = tfbm(u, v, 16, 4, 112);
     let t = 0.45 + id * 0.3 + (n - 0.5) * 0.5;
     const mortar = fx < 0.04 || fx > 0.96 || fy < 0.07 || fy > 0.93;
-    if (mortar) { t = 0.35 + n * 0.15; }
-    c[0] = mix(52, 176, t); c[1] = mix(50, 168, t); c[2] = mix(46, 152, t);
+    if (mortar) { t = 0.28 + n * 0.15; }
+    c[0] = mix(78, 214, t); c[1] = mix(74, 204, t); c[2] = mix(66, 188, t);
     const moss = tfbm(u, v, 8, 3, 113);
     if (moss > 0.62 && v > 0.5) { c[0] -= 18; c[1] += 4; c[2] -= 22; }
   });
@@ -221,7 +253,10 @@ export function makeBuildingTextures() {
     const t = n * 0.6 + ridge * 0.4;
     c[0] = mix(50, 130, t); c[1] = mix(40, 108, t); c[2] = mix(30, 84, t);
   });
-  return { timber, stone, planks, thatch, shingles, slate, cloth, bark };
+  const out = { timber, stone, planks, thatch, shingles, slate, cloth, bark };
+  const str = { timber: 2.5, stone: 5, planks: 3, thatch: 3, shingles: 4, slate: 4, cloth: 1, bark: 5 };
+  for (const k of Object.keys(str)) out[k + 'N'] = normalFromTexture(out[k], str[k]);
+  return out;
 }
 
 // small radial glow sprite
@@ -241,3 +276,98 @@ export function makeGlowTexture() {
 }
 
 export function makeRng(seed) { return mulberry32(seed); }
+
+// ---------- foliage: alpha-tested leaf and needle cards ----------
+// Each texture keeps a small opaque patch in its bottom-left corner (uv 0..0.06) used to shade inner crown volumes.
+function foliageCanvas(S, draw, patch) {
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const ctx = c.getContext('2d');
+  draw(ctx, S);
+  ctx.fillStyle = patch;
+  ctx.fillRect(0, S - 34, 34, 34);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  t.userData.canvas = c;
+  return t;
+}
+
+function leafCluster(ctx, S, rnd, { count, len, wid, hue, sat, light, spread, twig = '#4a3826', elong = 1 }) {
+  const cx = S * 0.55, cy = S * 0.45;
+  ctx.lineCap = 'round';
+  // twigs
+  ctx.strokeStyle = twig;
+  for (let k = 0; k < 7; k++) {
+    const a = rnd() * Math.PI * 2, l = S * (0.2 + rnd() * 0.25);
+    ctx.lineWidth = 2 + rnd() * 2;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.quadraticCurveTo(cx + Math.cos(a + 0.3) * l * 0.5, cy + Math.sin(a + 0.3) * l * 0.5, cx + Math.cos(a) * l, cy + Math.sin(a) * l); ctx.stroke();
+  }
+  for (let i = 0; i < count; i++) {
+    const r = Math.sqrt(rnd()) * S * spread;
+    const a = rnd() * Math.PI * 2;
+    const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r * 0.95;
+    const rot = a + (rnd() - 0.5) * 1.4;
+    const L = len * (0.7 + rnd() * 0.6), W = wid * (0.7 + rnd() * 0.5);
+    const shade = light + (rnd() - 0.5) * 16 - (r / (S * spread)) * -6;
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(rot);
+    ctx.fillStyle = `hsl(${hue + (rnd() - 0.5) * 14}, ${sat + (rnd() - 0.5) * 12}%, ${shade}%)`;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(L * 0.5, -W * elong, L, 0);
+    ctx.quadraticCurveTo(L * 0.5, W * elong, 0, 0);
+    ctx.fill();
+    ctx.strokeStyle = `hsla(${hue}, ${sat}%, ${shade + 12}%, 0.5)`;
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(1, 0); ctx.lineTo(L * 0.9, 0); ctx.stroke();
+    ctx.restore();
+  }
+}
+
+export function makeFoliageTextures() {
+  const rnd = mulberry32(777);
+  const S = 512;
+  const oak = foliageCanvas(S, (ctx) => leafCluster(ctx, S, rnd, { count: 520, len: 34, wid: 12, hue: 92, sat: 40, light: 34, spread: 0.44 }), '#2d4a1c');
+  const birch = foliageCanvas(S, (ctx) => leafCluster(ctx, S, rnd, { count: 460, len: 24, wid: 10, hue: 76, sat: 48, light: 42, spread: 0.44, twig: '#5a4a3a' }), '#4a6a28');
+  const bush = foliageCanvas(S, (ctx) => leafCluster(ctx, S, rnd, { count: 520, len: 22, wid: 9, hue: 100, sat: 36, light: 31, spread: 0.45 }), '#263f1a');
+  const needles = foliageCanvas(S, (ctx) => {
+    // a drooping fir branch: stem along the texture's vertical axis, twigs either side, dense needles
+    ctx.lineCap = 'round';
+    const stem = (x0, y0, x1, y1, w) => { ctx.strokeStyle = '#3e2e20'; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); };
+    const cx = S * 0.55;
+    stem(cx, S * 0.97, cx, S * 0.06, 5);
+    for (let k = 0; k < 15; k++) {
+      const y = S * (0.92 - k * 0.058);
+      const reach = S * 0.42 * (1 - k / 18);
+      for (const side of [-1, 1]) {
+        const ex = cx + side * reach, ey = y - S * 0.07;
+        stem(cx, y, ex, ey, 2.5);
+        const n = 38;
+        for (let i = 0; i < n; i++) {
+          const t = i / n;
+          const px = cx + (ex - cx) * t, py = y + (ey - y) * t;
+          for (const s2 of [-1, 1]) {
+            const a = Math.atan2(ey - y, ex - cx) + s2 * (0.8 + rnd() * 0.5);
+            const l = 10 + rnd() * 9 * (1 - t * 0.4);
+            ctx.strokeStyle = `hsl(${105 + rnd() * 30}, ${30 + rnd() * 15}%, ${24 + rnd() * 16}%)`;
+            ctx.lineWidth = 2.2;
+            ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); ctx.stroke();
+          }
+        }
+      }
+    }
+  }, '#1d3320');
+  const fern = foliageCanvas(256, (ctx) => {
+    ctx.strokeStyle = '#3a5a22'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(128, 250); ctx.lineTo(128, 10); ctx.stroke();
+    for (let k = 0; k < 22; k++) {
+      const y = 240 - k * 10.5, l = 100 * Math.sin((k / 22) * Math.PI) + 10;
+      for (const sd of [-1, 1]) {
+        ctx.fillStyle = `hsl(${92 + rnd() * 12}, 45%, ${24 + rnd() * 10}%)`;
+        ctx.beginPath(); ctx.moveTo(128, y); ctx.quadraticCurveTo(128 + sd * l * 0.5, y - 12, 128 + sd * l, y - 6); ctx.quadraticCurveTo(128 + sd * l * 0.5, y + 2, 128, y + 3); ctx.fill();
+      }
+    }
+  }, '#2a4a1a');
+  return { oak, birch, bush, needles, fern };
+}

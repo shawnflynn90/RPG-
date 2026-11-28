@@ -6,7 +6,7 @@ import { HALF, CELL, WORLD_SIZE, LAKE } from './worldData.js';
 const CHUNK = 512;
 const CHUNKS = WORLD_SIZE / CHUNK; // 12
 const LOD_SEGS = [128, 64, 32, 16, 8];
-const LOD_DIST = [180, 650, 1500, 2800];
+const LOD_DIST = [260, 950, 2100, 3700];
 
 export class Terrain {
   constructor(world, textures, scene) {
@@ -42,6 +42,8 @@ export class Terrain {
       tGrass: { value: tx.grass }, tRock: { value: tx.rock }, tDirt: { value: tx.dirt }, tRoad: { value: tx.road },
       tCobble: { value: tx.cobble }, tSand: { value: tx.sand }, tSnow: { value: tx.snow }, tForest: { value: tx.forest },
       tSplat: { value: this.splatTex },
+      tGrassN: { value: tx.grassN }, tRockN: { value: tx.rockN }, tDirtN: { value: tx.dirtN }, tRoadN: { value: tx.roadN },
+      tCobbleN: { value: tx.cobbleN }, tSandN: { value: tx.sandN }, tSnowN: { value: tx.snowN }, tForestN: { value: tx.forestN },
       uHalf: { value: HALF }, uSize: { value: WORLD_SIZE + CELL },
       uLake: { value: new THREE.Vector4(LAKE.x, LAKE.z, LAKE.r, LAKE.level) },
       uSnowWet: { value: 0 },
@@ -57,6 +59,22 @@ export class Terrain {
 varying vec3 vWPos;
 varying vec3 vWNrm;
 uniform sampler2D tGrass, tRock, tDirt, tRoad, tCobble, tSand, tSnow, tForest, tSplat;
+uniform sampler2D tGrassN, tRockN, tDirtN, tRoadN, tCobbleN, tSandN, tSnowN, tForestN;
+vec3 terrNOff = vec3(0.0);
+vec3 sampleN(sampler2D t, vec2 p, float s) {
+  vec2 a = texture2D(t, p * s).xy * 2.0 - 1.0;
+  vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p * s * 0.37 + 0.31;
+  vec2 b = mat2(0.8, 0.6, -0.6, 0.8) * (texture2D(t, q).xy * 2.0 - 1.0);
+  vec2 n = mix(a, b, 0.42);
+  return vec3(n.x, 0.0, -n.y);
+}
+vec3 triNOff(sampler2D t, vec3 p, vec3 n, float s) {
+  vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y + w.z);
+  vec2 a = texture2D(t, p.zy * s).xy * 2.0 - 1.0;
+  vec2 b = texture2D(t, p.xz * s).xy * 2.0 - 1.0;
+  vec2 c = texture2D(t, p.xy * s).xy * 2.0 - 1.0;
+  return vec3(0.0, -a.y, a.x) * w.x + vec3(b.x, 0.0, -b.y) * w.y + vec3(c.x, -c.y, 0.0) * w.z;
+}
 uniform float uHalf, uSize;
 uniform vec4 uLake;
 float terrRough = 0.95;
@@ -88,33 +106,38 @@ float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.y
   grass *= mix(vec3(0.92, 1.06, 0.86), vec3(1.18, 1.05, 0.72), smoothstep(0.35, 0.75, macro2));
   grass *= 0.88 + 0.24 * macro;
   vec3 col = grass;
+  terrNOff = sampleN(tGrassN, P.xz, 0.21);
 
   // forest floor
   float fm = smoothstep(0.3, 0.85, sp.a + (macro - 0.5) * 0.35);
   col = mix(col, sampleAT(tForest, P.xz, 0.27), fm);
+  terrNOff = mix(terrNOff, sampleN(tForestN, P.xz, 0.27), fm);
 
   // farmland: furrows with crops
   if (sp.b > 0.01) {
     float dirSel = step(0.5, fract(floor(P.x / 70.0) * 0.37 + floor(P.z / 70.0) * 0.61));
     float coord = mix(P.x, P.z, dirSel);
     float furrow = smoothstep(0.2, 0.8, abs(fract(coord / 1.4) - 0.5) * 2.0);
-    vec3 soil = sampleAT(tDirt, P.xz, 0.3) * vec3(0.78, 0.7, 0.62);
+    vec3 soil = sampleAT(tDirt, P.xz, 0.3) * vec3(0.55, 0.47, 0.4);
     float cropType = fract(sin(dot(floor(P.xz / 60.0), vec2(12.9898, 78.233))) * 43758.5453);
-    vec3 crop = cropType < 0.4 ? vec3(0.78, 0.66, 0.3) : (cropType < 0.75 ? vec3(0.45, 0.55, 0.22) : vec3(0.62, 0.6, 0.3));
+    vec3 crop = cropType < 0.4 ? vec3(0.62, 0.52, 0.24) : (cropType < 0.75 ? vec3(0.3, 0.42, 0.14) : vec3(0.48, 0.46, 0.22));
     crop *= 0.8 + 0.4 * texture2D(tGrass, P.xz * 0.5).g;
     vec3 field = mix(soil, crop, furrow * 0.85);
     col = mix(col, field, smoothstep(0.2, 0.7, sp.b));
+    terrNOff = mix(terrNOff, sampleN(tDirtN, P.xz, 0.3) * (1.0 - furrow * 0.6), smoothstep(0.2, 0.7, sp.b));
   }
 
   // dirt: river banks, verges, settlements
   float dm = smoothstep(0.15, 0.75, sp.g + (texture2D(tDirt, P.xz * 0.05).r - 0.5) * 0.5);
   col = mix(col, sampleAT(tDirt, P.xz, 0.25), dm);
+  terrNOff = mix(terrNOff, sampleN(tDirtN, P.xz, 0.25), dm);
 
   // road (cobbled in towns)
   float rn = texture2D(tGrass, P.xz * 0.11).r;
   float rm = smoothstep(0.35, 0.6, sp.r + (rn - 0.5) * 0.35);
-  vec3 roadCol = mix(sampleAT(tRoad, P.xz, 0.22), texture2D(tCobble, P.xz * 0.16).rgb, smoothstep(0.55, 0.8, sp.g));
+  vec3 roadCol = mix(sampleAT(tRoad, P.xz, 0.22), texture2D(tCobble, P.xz * 0.3).rgb, smoothstep(0.55, 0.8, sp.g));
   col = mix(col, roadCol, rm);
+  terrNOff = mix(terrNOff, mix(sampleN(tRoadN, P.xz, 0.22), vec3(1.0, 0.0, -1.0) * (texture2D(tCobbleN, P.xz * 0.3).xyy * 2.0 - 1.0), smoothstep(0.55, 0.8, sp.g)), rm);
   terrRough = mix(terrRough, 0.85, rm);
 
   // sand: sea beaches and lake shore
@@ -124,19 +147,22 @@ float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.y
   if (dl < uLake.z + 300.0) sandM = max(sandM, (1.0 - smoothstep(uLake.w + 0.6, uLake.w + 1.8, P.y)) * 0.85);
   sandM *= 1.0 - rm;
   col = mix(col, sampleAT(tSand, P.xz, 0.2), sandM);
+  terrNOff = mix(terrNOff, sampleN(tSandN, P.xz, 0.2), sandM);
 
   // rock on steep slopes and high ground
   float hiRock = smoothstep(260.0, 520.0, P.y) * 0.35;
   float rockM = smoothstep(0.30, 0.52, slope + (macro - 0.5) * 0.25 + hiRock);
-  vec3 rock = tri(tRock, P, Nw, 0.07) * mix(vec3(1.0), vec3(0.92, 0.95, 1.02), macro);
+  vec3 rock = tri(tRock, P, Nw, 0.07) * mix(vec3(0.82, 0.76, 0.68), vec3(0.74, 0.74, 0.76), macro);
   rock = mix(rock, tri(tRock, P, Nw, 0.013), 0.35);
   col = mix(col, rock, rockM * (1.0 - rm));
+  terrNOff = mix(terrNOff, triNOff(tRockN, P, Nw, 0.07) * 1.6, rockM * (1.0 - rm));
 
   // snow above the snow line (lower in the far north)
   float snowLine = mix(440.0, 265.0, smoothstep(-1300.0, -2500.0, P.z)) - 40.0 * smoothstep(-1900.0, -2700.0, P.x) + (macro - 0.5) * 70.0;
   float snowM = smoothstep(snowLine - 25.0, snowLine + 25.0, P.y) * (1.0 - smoothstep(0.55, 0.9, slope));
-  snowM = max(snowM, smoothstep(snowLine + 80.0, snowLine + 220.0, P.y) * 0.75);
+  snowM = max(snowM, smoothstep(snowLine + 80.0, snowLine + 220.0, P.y) * 0.55 * (1.0 - smoothstep(0.75, 1.0, slope)));
   col = mix(col, sampleAT(tSnow, P.xz, 0.08), snowM);
+  terrNOff = mix(terrNOff, sampleN(tSnowN, P.xz, 0.08) * 0.6, snowM);
   terrRough = mix(terrRough, 0.55, snowM);
 
   // wet darkening at the waterline
@@ -145,7 +171,12 @@ float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.y
   diffuseColor.rgb *= col;
 }
 `)
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = terrRough;');
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = terrRough;')
+        .replace('#include <normal_fragment_maps>', `{
+  float fadeN = 1.0 - smoothstep(60.0, 400.0, length(vWPos - cameraPosition));
+  vec3 nw = normalize(normalize(vWNrm) + terrNOff * 0.9 * fadeN);
+  normal = normalize((viewMatrix * vec4(nw, 0.0)).xyz);
+}`);
     };
     return mat;
   }

@@ -6,12 +6,12 @@ import { HEIGHT_GLSL } from './Water.js';
 
 function clumpGeometry() {
   const pos = [], tip = [], idx = [];
-  const blades = 5;
+  const blades = 7;
   let v = 0;
   for (let b = 0; b < blades; b++) {
     const a = (b / blades) * Math.PI + Math.random() * 0.4;
-    const ox = (Math.random() - 0.5) * 0.35, oz = (Math.random() - 0.5) * 0.35;
-    const h = 0.45 + Math.random() * 0.4, w = 0.07;
+    const ox = (Math.random() - 0.5) * 0.45, oz = (Math.random() - 0.5) * 0.45;
+    const h = 0.32 + Math.random() * 0.42, w = 0.045;
     const lean = (Math.random() - 0.5) * 0.5;
     const ca = Math.cos(a), sa = Math.sin(a);
     const segs = 3;
@@ -67,8 +67,9 @@ export class Grass {
     const n = Math.ceil((radius * 2) / spacing);
     const offs = [];
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const x = (i - n / 2) * spacing, z = (j - n / 2) * spacing;
-      if (x * x + z * z < radius * radius) offs.push(x, z);
+      const oi = i - Math.floor(n / 2), oj = j - Math.floor(n / 2);
+      const x = oi * spacing, z = oj * spacing;
+      if (x * x + z * z < radius * radius) offs.push(oi, oj); // integer cell offsets
     }
     const geo = clumpGeometry();
     geo.setAttribute('aOffset', new THREE.InstancedBufferAttribute(new Float32Array(offs), 2));
@@ -92,12 +93,14 @@ uniform vec4 uLake;
 attribute vec2 aOffset;
 attribute float aTip;
 varying vec3 vGrassCol;
-float gh(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float gh(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 `)
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
         .replace('#include <begin_vertex>', `
-vec2 cellP = floor(uCenter / uSpacing) * uSpacing + aOffset;
-float r1 = gh(cellP), r2 = gh(cellP + 17.3), r3 = gh(cellP - 9.1);
+vec2 cellI = floor(uCenter / uSpacing) + aOffset;      // exact integer cell index
+vec2 cellP = cellI * uSpacing;
+vec2 hk = mod(cellI, 4096.0);
+float r1 = gh(hk), r2 = gh(hk + 17.31), r3 = gh(hk - 9.13);
 vec2 wp = cellP + (vec2(r1, r2) - 0.5) * uSpacing * 1.3;
 float H = terrainH(wp);
 vec4 sp = texture2D(tSplat, (wp + uHalf) / uSize);
@@ -128,11 +131,11 @@ transformed.z += wv * aTip * aTip * 0.12 * scl;
 transformed += vec3(wp.x, H - 0.03, wp.y);
 // colour: dark roots, sunlit tips, dry patches and the odd wildflower
 float dry = smoothstep(0.35, 0.75, gh(floor(wp / 40.0)) * 0.6 + sp.b * 0.4);
-vec3 root = vec3(0.13, 0.19, 0.06);
-vec3 tipC = mix(vec3(0.33, 0.46, 0.13), vec3(0.56, 0.5, 0.2), dry * 0.7);
+vec3 root = vec3(0.09, 0.15, 0.04);
+vec3 tipC = mix(vec3(0.25, 0.39, 0.09), vec3(0.46, 0.43, 0.17), dry * 0.6);
 tipC = mix(tipC, vec3(0.2, 0.28, 0.1), sp.a * 0.6);
 vGrassCol = mix(root, tipC, smoothstep(0.0, 1.0, aTip));
-float flower = gh(cellP * 1.7);
+float flower = gh(hk * 1.7 + 3.1);
 if (flower > 0.975 && aTip > 0.9 && sp.a < 0.4 && sp.b < 0.1) vGrassCol = flower > 0.99 ? vec3(0.9, 0.85, 0.95) : (flower > 0.983 ? vec3(0.95, 0.8, 0.15) : vec3(0.55, 0.3, 0.75));
 `);
       shader.fragmentShader = shader.fragmentShader
