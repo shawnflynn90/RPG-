@@ -65,7 +65,7 @@ export class Bandits {
         id: `${c.id}b${k}`, bandit: true, camp: c.id, name: chief ? c.chief : `${pick(NAMES)} the bandit`, job: chief ? 'chief' : 'bandit',
         female: Math.random() < 0.3, skin: k % 5, shirt: 6, hair: k % 6, age: 'adult', traits: ['gruff'], memory: [],
         x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r, face: a + Math.PI, hp: chief ? 140 : 55, maxHp: chief ? 140 : 55,
-        dmg: chief ? 15 : 9, state: 'idle', pose: k % 3 ? 'sit' : 'stand', t: Math.random() * 5, home: { x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r }, atkT: 0, windup: 0, aware: 0,
+        dmg: chief ? 15 : 9, state: 'idle', pose: k % 3 ? 'sitGround' : 'stand', t: Math.random() * 5, home: { x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r }, atkT: 0, windup: 0, aware: 0,
       };
       b.y = g.world.height(b.x, b.z);
       g.people.makeBody(b);
@@ -136,7 +136,7 @@ export class Bandits {
       b.t -= dt;
       if (b.t <= 0) {
         b.t = 4 + Math.random() * 8;
-        if (b.pose === 'sit' || Math.random() < 0.4) { b.pose = b.pose === 'sit' ? 'stand' : 'sit'; b.face = Math.atan2(c.x - b.x, c.z - b.z); }
+        if (b.pose === 'sitGround' || Math.random() < 0.4) { b.pose = b.pose === 'sitGround' ? 'stand' : 'sitGround'; b.face = Math.atan2(c.x - b.x, c.z - b.z); }
         else b.face += (Math.random() - 0.5) * 2;
       }
       b.moving = false;
@@ -192,7 +192,7 @@ export class Bandits {
     let best = null, bt = maxDist;
     for (const b of this.list) {
       if (!b.body) continue;
-      const cy = b.y + (b.dead ? 0.25 : b.pose === 'sit' ? 1.0 : 1.2);
+      const cy = b.y + (b.dead ? 0.25 : b.pose === 'sitGround' ? 0.7 : 1.2);
       const ox = origin.x - b.x, oy = origin.y - cy, oz = origin.z - b.z;
       const bb = ox * dir.x + oy * dir.y + oz * dir.z, cc = ox * ox + oy * oy + oz * oz - 0.2025;
       const disc = bb * bb - cc;

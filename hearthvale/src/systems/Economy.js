@@ -198,7 +198,7 @@ export class Business {
     const fx = Math.sin(c.rot), fz = Math.cos(c.rot);
     if (n.role === 'cook') {
       const st = this.near(c, 12, (p) => p.def.fire && p.def.station !== 'furnace' && p.owner === 'player');
-      if (st) return { x: st.x + Math.sin(st.rot) * 1.1, z: st.z + Math.cos(st.rot) * 1.1, y: st.y, pose: 'work', face: st.rot + Math.PI, key: 'cook' };
+      if (st) return { x: st.x + Math.sin(st.rot) * 1.1, z: st.z + Math.cos(st.rot) * 1.1, y: st.y, pose: 'chore', face: st.rot + Math.PI, key: 'cook' };
     }
     if (n.role === 'farmhand') {
       const plots = [...this.game.farming.plots.values()].filter((pl) => pl.owner === 'player' && Math.hypot(pl.x - c.x, pl.z - c.z) < 50);

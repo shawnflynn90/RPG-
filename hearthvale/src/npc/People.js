@@ -67,12 +67,15 @@ export function bodyParts(n, townIdx) {
   const armL = mk(3, (g) => { g.box(0.12, 0.5, 0.13, { y: -0.25, color: shirt }); g.box(0.1, 0.12, 0.1, { y: -0.56, color: skin }); });
   const armR = mk(4, (g) => {
     g.box(0.12, 0.5, 0.13, { y: -0.25, color: shirt }); g.box(0.1, 0.12, 0.1, { y: -0.56, color: skin });
-    if (guard) { g.cyl(0.02, 0.02, 2.0, 6, { y: -0.3, z: -0.05, color: C.darkWood }); g.cone(0.04, 0.22, 4, { y: 0.8, z: -0.05, color: [0.7, 0.72, 0.76] }); }
-    else if (bandit) { g.cyl(0.018, 0.018, 0.14, 6, { y: -0.6, z: -0.08, rx: 1.5, color: [0.35, 0.22, 0.12] }); g.box(0.02, 0.06, 0.7, { y: -0.6, z: -0.5, color: [0.72, 0.74, 0.78] }); g.box(0.03, 0.03, 0.16, { y: -0.6, z: -0.15, rx: 0, ry: 1.57, color: [0.5, 0.42, 0.3] }); }
+    if (bandit) { g.cyl(0.018, 0.018, 0.14, 6, { y: -0.6, z: -0.08, rx: 1.5, color: [0.35, 0.22, 0.12] }); g.box(0.02, 0.06, 0.7, { y: -0.6, z: -0.5, color: [0.72, 0.74, 0.78] }); g.box(0.03, 0.03, 0.16, { y: -0.6, z: -0.15, rx: 0, ry: 1.57, color: [0.5, 0.42, 0.3] }); }
     else if (n.job === 'woodcutter') { g.cyl(0.018, 0.018, 0.7, 6, { y: -0.55, z: -0.1, rx: 1.5, color: C.wood }); g.box(0.03, 0.12, 0.14, { y: -0.58, z: -0.44, color: [0.5, 0.52, 0.56] }); }
     else if (n.job === 'smith') { g.cyl(0.016, 0.016, 0.35, 6, { y: -0.6, z: -0.1, rx: 1.5, color: C.wood }); g.box(0.07, 0.07, 0.13, { y: -0.6, z: -0.28, color: [0.4, 0.4, 0.42] }); }
   });
-  return { torso, leg, armL, armR };
+  // the guard's spear is its own piece, gripped at the hand, so it can stay upright or be levelled
+  const spear = guard ? mk(5, (g) => { g.cyl(0.02, 0.02, 2.0, 6, { y: 0.26, color: C.darkWood }); g.cone(0.04, 0.22, 4, { y: 1.36, color: [0.7, 0.72, 0.76] }); }) : null;
+  // a hoe for the people who work the fields, in their hands only while they're at it
+  const hoe = n.job === 'farmer' || n.job === 'labourer' ? mk(6, (g) => { g.cyl(0.018, 0.018, 1.3, 6, { y: -0.4, color: C.wood }); g.box(0.17, 0.15, 0.025, { y: -1.07, z: -0.02, color: [0.5, 0.5, 0.53] }); }) : null;
+  return { torso, leg, armL, armR, spear, hoe };
 }
 
 export class People {
@@ -103,7 +106,11 @@ export class People {
     grp.scale.setScalar(s * (0.95 + (n.hair % 3) * 0.04));
     grp.userData.npc = n;
     torso.userData.npc = n;
-    n.body = { grp, hips, torso, legs, arms, phase: Math.random() * 6 };
+    let spear = null;
+    if (P.spear) { spear = new THREE.Mesh(P.spear, this.game.mat); spear.position.set(0, -0.56, -0.05); arms[1].add(spear); }
+    let hoe = null;
+    if (P.hoe) { hoe = new THREE.Mesh(P.hoe, this.game.mat); hoe.position.set(0, -0.56, -0.02); hoe.rotation.x = 0.9; hoe.visible = false; arms[1].add(hoe); }
+    n.body = { grp, hips, torso, legs, arms, spear, hoe, phase: Math.random() * 6 };
     if (n.hp === undefined) n.hp = n.maxHp = n.job === 'guard' ? 90 : n.age === 'child' ? 20 : 45;
     this.game.scene.add(grp);
   }
@@ -112,9 +119,12 @@ export class People {
     if (!n.body) return;
     this.game.scene.remove(n.body.grp);
     n.body.torso.geometry.dispose(); n.body.legs[0].geometry.dispose(); n.body.arms[0].geometry.dispose(); n.body.arms[1].geometry.dispose();
+    n.body.spear?.geometry.dispose(); n.body.hoe?.geometry.dispose();
     n.body = null;
   }
 
+  // Bodies face -z, so a limb swung forward has a positive x rotation and leaning forward is a negative one.
+  // A lean tilts the hips group, which carries the legs, so the legs are turned back by the same amount.
   pose(n, dt) {
     const b = n.body;
     if (!b) return;
@@ -128,33 +138,74 @@ export class People {
     if (moving) { leg = Math.sin(b.phase) * (n.run ? 0.8 : 0.5); arm = -leg * 0.8; }
     b.legs[0].rotation.set(leg, 0, 0); b.legs[1].rotation.set(-leg, 0, 0);
     b.arms[0].rotation.set(arm, 0, 0.05); b.arms[1].rotation.set(-arm, 0, -0.05);
+    const lean = (a, drop = 0) => {
+      b.hips.rotation.x = -a; b.hips.position.y = 0.86 - drop;
+      b.legs[0].rotation.x += a; b.legs[1].rotation.x += a;
+    };
+    const act = n.plan?.act;
     if (n.down) {
       b.hips.rotation.set(-Math.PI / 2, 0, 0.3);
       b.hips.position.set(0, 0.15, 0.4);
       b.arms[0].rotation.z = 0.6; b.arms[1].rotation.z = -0.6;
     } else if (n.pose === 'sit') {
       b.hips.position.y = 0.48;
-      b.legs[0].rotation.x = b.legs[1].rotation.x = -1.45;
-      b.arms[0].rotation.x = b.arms[1].rotation.x = -0.4;
+      b.legs[0].rotation.x = b.legs[1].rotation.x = 1.45;
+      b.arms[0].rotation.x = b.arms[1].rotation.x = 0.45;
+    } else if (n.pose === 'sitGround') {
+      b.hips.position.y = 0.2;
+      b.legs[0].rotation.x = 1.5; b.legs[1].rotation.x = 1.35;
+      b.arms[0].rotation.x = 0.3; b.arms[1].rotation.x = 0.7 + Math.sin(b.phase * 0.8) * 0.15;
     } else if (n.pose === 'sleep') {
-      b.hips.rotation.x = -Math.PI / 2;
-      b.hips.position.set(0, 0.62, 0.35);
+      // on their back, same spot in the bed
+      b.grp.rotation.y += Math.PI;
+      b.hips.rotation.x = Math.PI / 2;
+      b.hips.position.set(0, 0.62, -0.35);
+    } else if (n.pose === 'work' && act === 'chop') {
+      // an overhead swing that comes down hard, then a pause to pull the blade free
+      const c = (b.phase * 0.55) % 1;
+      const up = c < 0.6 ? c / 0.6 : 1 - (c - 0.6) / 0.12;
+      const sw = 0.5 + Math.max(0, up) * 2.1;
+      b.arms[0].rotation.x = b.arms[1].rotation.x = sw;
+      b.arms[0].rotation.z = 0.25; b.arms[1].rotation.z = -0.25;
+      lean(0.12 + (c >= 0.6 && c < 0.72 ? 0.18 : 0));
+      b.legs[0].rotation.x += 0.2; b.legs[1].rotation.x -= 0.15;
+    } else if (n.pose === 'work' && act === 'garden') {
+      // bent over a flowerbed, hands busy near the ground
+      const s = Math.sin(b.phase * 2.4);
+      lean(0.85, 0.1);
+      b.arms[0].rotation.x = 0.35 + s * 0.25; b.arms[1].rotation.x = 0.35 - s * 0.25;
+      b.legs[0].rotation.x += 0.15; b.legs[1].rotation.x -= 0.15;
     } else if (n.pose === 'work') {
+      // hoeing: lean in, both hands on the handle, chop down and draw back
       const s = Math.sin(b.phase * 2.2);
-      b.arms[0].rotation.x = b.arms[1].rotation.x = -1.2 - s * 0.6;
-      b.hips.rotation.x = 0.25;
+      lean(0.3 + s * 0.08, 0.04);
+      b.arms[0].rotation.x = 0.75 + s * 0.45; b.arms[1].rotation.x = 0.6 + s * 0.45;
+      b.arms[0].rotation.z = 0.22; b.arms[1].rotation.z = -0.22;
+      b.legs[0].rotation.x += 0.25; b.legs[1].rotation.x -= 0.2;
+    } else if (n.pose === 'chore') {
+      // sweeping, tidying, stirring a pot
+      const s = Math.sin(b.phase * 1.6);
+      lean(0.12);
+      b.arms[0].rotation.x = 0.55 + s * 0.3; b.arms[1].rotation.x = 0.45 - s * 0.3;
+      b.arms[0].rotation.z = 0.15; b.arms[1].rotation.z = -0.15;
     } else if (n.pose === 'talk') {
-      b.arms[1].rotation.x = -0.5 + Math.sin(b.phase * 1.5) * 0.25;
+      b.arms[1].rotation.x = 0.45 + Math.sin(b.phase * 1.5) * 0.25;
     } else if (n.pose === 'shop') {
-      b.arms[0].rotation.x = b.arms[1].rotation.x = -0.5;
+      b.arms[0].rotation.x = b.arms[1].rotation.x = 0.5;
     } else if (n.pose === 'fight') {
       // fists up, or the guard's spear levelled; the swing comes down when they strike
       const w = n.windup > 0 ? 1 - n.windup / 0.45 : 0;
-      b.arms[0].rotation.x = -1.3;
-      b.arms[1].rotation.x = n.job === 'guard' ? -1.5 + w * 0.6 : -2.2 + w * 1.8;
+      b.arms[0].rotation.x = 1.3;
+      b.arms[1].rotation.x = n.job === 'guard' ? 1.2 + w * 0.35 : 2.4 - w * 1.9;
     } else if (n.pose === 'cower') {
-      b.arms[0].rotation.set(-2.2, 0, 0.6); b.arms[1].rotation.set(-2.2, 0, -0.6);
-      b.hips.position.y = 0.6; b.legs[0].rotation.x = b.legs[1].rotation.x = -0.9;
+      b.arms[0].rotation.set(2.4, 0, 0.6); b.arms[1].rotation.set(2.4, 0, -0.6);
+      b.hips.position.y = 0.6; b.legs[0].rotation.x = b.legs[1].rotation.x = 0.9;
+    }
+    if (b.hoe) b.hoe.visible = n.pose === 'work' && act === 'hoe' && !n.moving && !n.down;
+    if (b.spear) {
+      // held upright whatever the arm does, levelled at you in a fight
+      const ax = b.arms[1].rotation.x + b.hips.rotation.x;
+      b.spear.rotation.x = n.pose === 'fight' && !n.down ? -Math.PI / 2 - ax : -ax;
     }
     b.grp.visible = !n.hidden && Math.abs(n.x - this.game.player.pos.x) + Math.abs(n.z - this.game.player.pos.z) < 150;
   }
@@ -171,11 +222,17 @@ export class People {
     }
     if (n.age === 'child') {
       if (hour >= 20 || hour < 7.5) return h ? { key: 'sleep', house: h, ...h.idle, pose: 'stand', hidden: true } : { key: 'sleep', ...this.plazaSpot(t, r(3)), hidden: true };
-      if (hour < 9 && h) { const s = h.seats[1 % h.seats.length]; return { key: 'home', house: h, x: s.x, z: s.z, y: s.y, pose: 'sit', face: Math.atan2(-h.u[0], -h.u[1]), seat: true }; }
-      // playing: running about the square and the streets
-      const slot = Math.floor(hour * 6 + r(4) * 10);
-      const spot = slot % 3 ? this.plazaSpot(t, ((slot * 37) % 100) / 100) : this.streetSpot(t, r(slot) * 0.999, r(slot + 3));
-      return { key: `play${slot}`, ...spot, pose: 'stand', face: r(slot) * 6, run: true };
+      if (hour < 9 && h && h.kind === 'home') return this.choreAt(n, h, 0, 'play');
+      // playing: at home, in their own front yard, or running about the square with the others
+      const slot = Math.floor(hour + this.hash01(n, 2) * 5);
+      const k = this.hash01(n, slot + 11);
+      if (h && h.kind === 'home' && k < 0.3) return this.choreAt(n, h, slot, 'play');
+      if (h && h.kind === 'home' && k < 0.7) {
+        const y = h.H(h.w * G * (0.2 + 0.6 * r(slot)), -1.2 - r(slot + 1) * 1.2);
+        return { key: `yard${slot}`, x: y.x, z: y.z, pose: 'stand', face: r(slot) * 6, run: true };
+      }
+      const spot = slot % 4 ? this.plazaSpot(t, ((slot * 37) % 100) / 100) : this.streetSpot(t, r(slot) * 0.999, r(slot + 3));
+      return { key: `play${slot}`, ...spot, pose: 'stand', face: r(slot) * 6, run: this.hash01(n, slot) < 0.6 };
     }
     if (n.job === 'stablemaster' && n.stables && hour >= 7 && hour < 19) {
       const k = n.stables.keeper;
@@ -192,7 +249,15 @@ export class People {
       }
       return { key: 'sleep', ...this.plazaSpot(t, r(3)), pose: 'stand', hidden: true };
     }
-    const working = hour >= 8 && hour < (late ? 23 : 18) && !(hour >= 12 && hour < 13 && !n.shop);
+    // everyone keeps their own hours, so the streets don't fill all at once
+    const keeper = n.shop || n.stall;
+    const start = keeper ? 8 : 7.5 + this.hash01(n, 31) * 1.5, end = late ? 23 : keeper ? 18 : 17 + this.hash01(n, 32) * 2;
+    const lunchAt = 11.5 + this.hash01(n, 33) * 1.5;
+    const atLunch = hour >= lunchAt && hour < lunchAt + 1 && !n.shop;
+    // out in the fields or the woods, they eat where they are
+    const afield = /^(farm|out|picnic)/.test(n.planKey || '');
+    if (atLunch && afield && hour >= start && hour < end) return { key: 'picnic', x: n.x, z: n.z, pose: 'sitGround', face: n.face };
+    const working = hour >= start && hour < end && !atLunch;
     if (working) {
       if (n.stall) {
         const st = n.stall, c = Math.cos(st.rot), s = Math.sin(st.rot);
@@ -202,36 +267,126 @@ export class People {
         const w = n.work.work;
         return { key: 'work', house: n.work, x: w.x, z: w.z, y: w.y, pose: n.work.kind === 'hall' ? 'sit' : 'shop', face: Math.atan2(n.work.face[0], n.work.face[1]), seat: n.work.kind === 'hall' };
       }
-      const slot = Math.floor(hour * 1.5 + r(4) * 7);
-      if (n.job === 'farmer' && info.fields.length) {
-        const f = info.fields[(slot + n.id.length) % info.fields.length];
+      // activities last a couple of hours, and people change over at different times
+      const slot = Math.floor(hour / 3 + this.hash01(n, 1) * 3);
+      const farmhand = n.job === 'farmer' || (n.job === 'labourer' && r(slot + 3) < 0.5);
+      if (farmhand && info.fields.length) {
+        const base = h ? h.door.street : t;
+        const near = [...info.fields].sort((a, b) => Math.hypot(a.x - base.x, a.z - base.z) - Math.hypot(b.x - base.x, b.z - base.z));
+        const f = near[Math.floor(this.hash01(n, 3) * Math.min(2, near.length) + (slot % 2 ? 0 : 0))];
         const a = (r(slot) - 0.5) * f.w * 1.8, b = (r(slot + 1) - 0.5) * f.d * 1.8;
-        return { key: `farm${slot}`, x: f.x + f.u[0] * a + f.v[0] * b, z: f.z + f.u[1] * a + f.v[1] * b, pose: 'work', face: r(slot + 2) * 6 };
+        return { key: `farm${slot}`, x: f.x + f.u[0] * a + f.v[0] * b, z: f.z + f.u[1] * a + f.v[1] * b, pose: 'work', act: 'hoe', face: r(slot + 2) * 6 };
       }
       if (n.job === 'woodcutter' || n.job === 'fisher') {
         const arm = t.arms[slot % t.arms.length];
         const e = (4 + t.L + 6) * G;
-        return { key: `out${slot}`, x: t.x + DIRS[arm][0] * e + (r(slot) - 0.5) * 20, z: t.z + DIRS[arm][1] * e + (r(slot + 1) - 0.5) * 20, pose: n.job === 'woodcutter' ? 'work' : 'stand', face: r(slot) * 6 };
+        return { key: `out${slot}`, x: t.x + DIRS[arm][0] * e + (r(slot) - 0.5) * 20, z: t.z + DIRS[arm][1] * e + (r(slot + 1) - 0.5) * 20, pose: n.job === 'woodcutter' ? 'work' : 'stand', act: 'chop', face: r(slot) * 6 };
       }
-      if (h && h.kind === 'home' && r(slot + 9) < 0.3) {
-        // tending the garden out front
-        const g = h.H(h.w * 1.5 + (r(slot) - 0.5) * 3, -1.5);
-        return { key: `garden${slot}`, x: g.x, z: g.z, pose: 'work', face: Math.atan2(h.inward[0], h.inward[1]) };
-      }
-      return { key: `wander${slot}`, ...this.streetSpot(t, r(slot) * 0.999, r(slot + 5)), pose: 'stand', face: r(slot) * 6 };
+      return this.errand(n, h, info, slot, r);
     }
-    // lunch, evenings, mornings
+    // lunch, evenings, mornings: a seat at the tavern if they have one, otherwise home
     const tav = info.houses.find((x) => x.kind === 'tavern');
-    if ((hour >= 18 || (hour >= 12 && hour < 13)) && tav && r(5) < 0.55) {
-      const seat = tav.seats[Math.floor(r(6) * tav.seats.length)];
-      return { key: 'tavern', house: tav, x: seat.x, z: seat.z, y: seat.y, pose: 'sit', face: Math.atan2(seat.faceIn[0], seat.faceIn[1]), seat: true };
+    const lunch = atLunch;
+    if ((hour >= 18 || lunch) && tav) {
+      const k = this.tavernSeat(n, info, tav, lunch);
+      if (k >= 0) {
+        const seat = tav.seats[k];
+        return { key: 'tavern', house: tav, x: seat.x, z: seat.z, y: seat.y, pose: 'sit', face: Math.atan2(seat.faceIn[0], seat.faceIn[1]), seat: true };
+      }
     }
-    if (h && h.kind === 'home' && (hour < 9 || hour >= 19)) {
-      const k = (h.residents || []).indexOf(n);
-      const s = h.seats[k % h.seats.length];
-      return { key: 'home', house: h, x: s.x, z: s.z, y: s.y, pose: 'sit', face: k % 2 ? Math.atan2(-h.u[0], -h.u[1]) : Math.atan2(h.u[0], h.u[1]), seat: true };
+    if (h && h.kind !== 'home') {
+      // shopkeepers live over the shop: an evening tidying up downstairs
+      const sp = h.work || h.idle;
+      return { key: 'shopHome', house: h, x: sp.x, z: sp.z, y: sp.y ?? h.y, pose: 'chore', face: Math.atan2(h.face[0], h.face[1]) };
+    }
+    if (h && h.kind === 'home') {
+      // a few step out for an evening stroll or a chat by the well
+      if (((hour >= 18 && hour < 20.5) || lunch) && this.hash01(n, lunch ? 99 : 98) < (lunch ? 0.2 : 0.1)) return { key: `plaza${lunch ? 'L' : 'E'}`, ...this.plazaSpot(t, r(7 + Math.floor(hour))), pose: 'talk', face: r(8) * 6 };
+      const k = (h.residents || []).filter((x) => x.age !== 'child').indexOf(n);
+      if (k >= 0 && k < h.seats.length && (lunch || hour < 9 || hour >= 18.5 || r(Math.floor(hour * 2)) < 0.5)) {
+        const s2 = h.seats[k];
+        return { key: 'home', house: h, x: s2.x, z: s2.z, y: s2.y, pose: 'sit', face: k % 2 ? Math.atan2(-h.u[0], -h.u[1]) : Math.atan2(h.u[0], h.u[1]), seat: true };
+      }
+      return this.choreAt(n, h, Math.floor(hour * 2), 'chore');
     }
     return { key: `plaza${Math.floor(hour)}`, ...this.plazaSpot(t, r(7 + Math.floor(hour))), pose: 'stand', face: r(8) * 6 };
+  }
+
+  // a spot inside their own home: at the stove, tidying the shelf, sweeping by the door
+  choreAt(n, h, slot, kind) {
+    const W = h.w * G, u = h.u, inw = h.inward;
+    const spots = [
+      { p: h.H(0.95, 4.0), f: inw },
+      { p: h.H(W - 1.05, 3.0), f: u },
+      { p: h.H(1.5, 1.6), f: [-u[0], -u[1]] },
+      { p: h.H(W / 2 + 0.4, 4.2), f: inw },
+    ];
+    const k = Math.max(0, (h.residents || []).indexOf(n));
+    const sp = spots[(k + slot) % spots.length];
+    const pose = kind === 'play' ? 'stand' : 'chore';
+    return { key: `${kind}In${(k + slot) % spots.length}`, house: h, x: sp.p.x, z: sp.p.z, y: h.y, pose, face: Math.atan2(sp.f[0], sp.f[1]) };
+  }
+
+  // the working day for someone with no workshop: housework, the garden, shopping, the market, a stroll
+  errand(n, h, info, slot, r) {
+    const t = info.town;
+    const home = h && h.kind === 'home';
+    const k = r(slot + 9);
+    if (home && k < 0.2) return this.choreAt(n, h, slot, 'chore');
+    if (home && k < 0.3) {
+      const g = h.H(h.w * 1.5 + (r(slot) - 0.5) * 3, -1.5);
+      return { key: `garden${slot}`, x: g.x, z: g.z, pose: 'work', act: 'garden', face: Math.atan2(h.inward[0], h.inward[1]) };
+    }
+    if (k < 0.42) {
+      // buying something: in front of the counter, facing the shopkeeper
+      const shops = info.houses.filter((x) => x.work && x.kind !== 'hall' && x.kind !== 'tavern' && !x.forSale && x.residents?.length);
+      if (shops.length) {
+        const base = h ? h.door.street : t;
+        shops.sort((a, b) => Math.hypot(a.door.street.x - base.x, a.door.street.z - base.z) - Math.hypot(b.door.street.x - base.x, b.door.street.z - base.z));
+        const s = shops[Math.floor(this.hash01(n, slot + 2) * Math.min(3, shops.length))];
+        const side = (r(slot + 4) - 0.5) * 1.6;
+        const x = s.work.x - s.inward[0] * 1.7 + s.u[0] * side, z = s.work.z - s.inward[1] * 1.7 + s.u[1] * side;
+        return { key: `shop${slot}`, house: s, x, z, y: s.y, pose: 'talk', face: Math.atan2(s.inward[0], s.inward[1]) };
+      }
+    }
+    if (k < 0.5 && info.stalls.length) {
+      // at a market stall, spread round the front of it
+      const base = h ? h.door.street : t;
+      const stalls = [...info.stalls].sort((a, b) => Math.hypot(a.x - base.x, a.z - base.z) - Math.hypot(b.x - base.x, b.z - base.z));
+      const st = stalls[Math.floor(this.hash01(n, slot + 5) * Math.min(2, stalls.length))];
+      const c = Math.cos(st.rot), sn = Math.sin(st.rot), side = (this.hash01(n, slot + 6) - 0.5) * 2.6, back = 1.3 + this.hash01(n, slot + 7) * 0.9;
+      return { key: `market${slot}`, x: st.x + sn * back + c * side, z: st.z + c * back - sn * side, pose: 'talk', face: st.rot + Math.PI };
+    }
+    if (home && k < 0.58) {
+      // out front, watching the street go by
+      const d = h.door.out;
+      const off = ((h.residents || []).indexOf(n) % 2 ? 1 : -1) * 0.9;
+      return { key: `porch${slot}`, x: d.x + h.u[0] * off, z: d.z + h.u[1] * off, pose: 'stand', face: Math.atan2(-h.inward[0], -h.inward[1]) };
+    }
+    // out and about: chatting in the square or along the street
+    if (this.hash01(n, slot + 8) < 0.38) return { key: `square${slot}`, ...this.plazaSpot(t, this.hash01(n, slot + 9)), pose: 'talk', face: this.hash01(n, slot + 10) * 6.28 };
+    const mine = h ? this.armOf(t, h.door.street.x, h.door.street.z) : null;
+    const armK = mine && mine.arm >= 0 ? (t.arms.indexOf(mine.arm) + 0.5) / t.arms.length : this.hash01(n, slot);
+    return { key: `wander${slot}`, ...this.streetSpot(t, armK, this.hash01(n, slot + 5)), pose: 'stand', face: this.hash01(n, slot + 6) * 6.28 };
+  }
+
+  hash01(n, k) {
+    let x = 2166136261 ^ (k * 2654435761);
+    for (let i = 0; i < n.id.length; i++) { x ^= n.id.charCodeAt(i); x = Math.imul(x, 16777619); }
+    x ^= x >>> 13; x = Math.imul(x, 0x5bd1e995); x ^= x >>> 15;
+    return (x >>> 0) / 4294967296;
+  }
+
+  // the tavern has so many seats; regulars get them in turn, nobody shares
+  tavernSeat(n, info, tav, lunch) {
+    if (!info.tavernSeats) {
+      const hash = (p, k) => { let x = k; for (const ch of p.id) x = (x * 31 + ch.charCodeAt(0)) % 9973; return x; };
+      const adults = info.people.filter((p) => p.age !== 'child' && p.job !== 'guard' && p.job !== 'innkeeper' && p.job !== 'server' && !p.stall);
+      const pickN = (k, m) => new Map([...adults].sort((a, b) => hash(a, k) - hash(b, k)).slice(0, m).map((p, i) => [p, i]));
+      info.tavernSeats = { lunch: pickN(7, Math.ceil(tav.seats.length / 2)), eve: pickN(3, tav.seats.length) };
+    }
+    const m = lunch ? info.tavernSeats.lunch : info.tavernSeats.eve;
+    return m.has(n) ? m.get(n) : -1;
   }
 
   // guards walk a beat round the square and out to the ends of the streets, in day and night shifts
@@ -274,6 +429,10 @@ export class People {
   }
 
   route(n, t, from, fromHouse, to, toHouse) {
+    // a few steps across a field or the square: straight there
+    if (!fromHouse && !toHouse && Math.hypot(to.x - from.x, to.z - from.z) < 30) return [{ x: to.x, z: to.z, y: to.y }];
+    // from one room to another in the same house: no need to go out into the street
+    if (fromHouse && fromHouse === toHouse) return [{ x: to.x, z: to.z, y: to.y }];
     const pts = [];
     if (fromHouse) pts.push({ ...fromHouse.door.in, door: fromHouse }, { ...fromHouse.door.out, door: fromHouse });
     const viaFrom = fromHouse?.via ? [...fromHouse.via].reverse() : [];
@@ -317,6 +476,94 @@ export class People {
     }
     for (const n of this.active) this.step(n, dt, hour);
     this.updateVisitors(dt);
+    this.separate(dt);
+  }
+
+  // ---------- bodies in each other's way ----------
+  // People are solid: nobody walks through anybody. Those settled in place (seated, behind a counter,
+  // in a bed, talking to you) hold their ground and others are nudged round them, the player included.
+  isFixed(n) { return !n.moving && (n.pose === 'sit' || n.pose === 'sitGround' || n.pose === 'sleep' || n.pose === 'shop' || n === this.talking); }
+  radius(n) { return n.age === 'child' ? 0.22 : 0.3; }
+
+  separate(dt) {
+    const list = [];
+    for (const n of this.active) if (n.body && !n.hidden && !n.down) list.push(n);
+    for (const v of this.visitors) if (v.body && !v.hidden) list.push(v);
+    const grid = new Map();
+    const K = (cx, cz) => cx * 100003 + cz;
+    list.forEach((n, i) => {
+      n._si = i;
+      const k = K(Math.floor(n.x), Math.floor(n.z));
+      let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(n);
+    });
+    this.grid = grid;
+    const col = this.game.collision;
+    const shove = (n, dx, dz) => {
+      const tmp = { x: n.x + dx, z: n.z + dz };
+      col.resolve(tmp, 0.25, n.y + 0.1, n.y + 1.7, n.y + 0.5);
+      n.x = tmp.x; n.z = tmp.z;
+    };
+    for (const n of list) {
+      const cx = Math.floor(n.x), cz = Math.floor(n.z), rn = this.radius(n), fn = this.isFixed(n);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+        const a = grid.get(K(cx + i, cz + j));
+        if (!a) continue;
+        for (const m of a) {
+          if (m._si <= n._si || Math.abs(m.y - n.y) > 1.2) continue;
+          let dx = m.x - n.x, dz = m.z - n.z, d = Math.hypot(dx, dz);
+          const over = rn + this.radius(m) - d;
+          if (over <= 0) continue;
+          if (d < 1e-4) { const a2 = (n._si * 2.4) % 6.283; dx = Math.cos(a2); dz = Math.sin(a2); d = 1; }
+          const ux = dx / d, uz = dz / d, fm = this.isFixed(m);
+          if (fn && fm) continue;
+          const sn = fm ? 1 : fn ? 0 : 0.5, sm = 1 - sn;
+          const k = Math.min(over, 3 * dt + over * 0.5);
+          if (sn) shove(n, -ux * k * sn, -uz * k * sn);
+          if (sm) shove(m, ux * k * sm, uz * k * sm);
+        }
+      }
+    }
+    // the player: walk into a person standing still and you stop; someone walking steps round you
+    const P = this.game.player;
+    if (P.riding) return;
+    const px = P.pos.x, pz = P.pos.z;
+    this.near(px, pz, (n) => {
+      if (Math.abs(n.y - P.pos.y) > 1.4) return;
+      const dx = n.x - px, dz = n.z - pz, d = Math.hypot(dx, dz) || 1e-4;
+      const over = 0.32 + this.radius(n) - d;
+      if (over <= 0) return;
+      if (n.moving && !n.hostile) shove(n, dx / d * over, dz / d * over);
+      else { P.pos.x -= dx / d * over; P.pos.z -= dz / d * over; }
+    });
+  }
+
+  near(x, z, fn) {
+    if (!this.grid) return;
+    const cx = Math.floor(x), cz = Math.floor(z);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const a = this.grid.get((cx + i) * 100003 + cz + j);
+      if (a) for (const m of a) fn(m);
+    }
+  }
+
+  // walking: step aside for anyone in the way, to the right unless they are already on that side
+  steer(n, ux, uz) {
+    const rx0 = -uz, rz0 = ux; // to the right of the way they're walking
+    let sx = 0, sz = 0;
+    const look = (ox, oz, r) => {
+      const rx = ox - n.x, rz = oz - n.z, ahead = rx * ux + rz * uz;
+      if (ahead <= 0 || ahead > 1.8) return;
+      const side = rx * rx0 + rz * rz0;
+      if (Math.abs(side) > r + 0.35) return;
+      const w = (1 - ahead / 1.8) * 1.3 * (side > 0.05 ? -1 : 1);
+      sx += rx0 * w; sz += rz0 * w;
+    };
+    this.near(n.x, n.z, (m) => { if (m !== n && Math.abs(m.y - n.y) < 1.2) look(m.x, m.z, this.radius(m)); });
+    const P = this.game.player.pos;
+    if (Math.abs(P.y - n.y) < 1.4) look(P.x, P.z, 0.32);
+    if (!sx && !sz) return [ux, uz];
+    const vx = ux + sx, vz = uz + sz, l = Math.hypot(vx, vz) || 1;
+    return [vx / l, vz / l];
   }
 
   activate(info, hour) {
@@ -363,7 +610,7 @@ export class People {
       this.pose(n, dt);
       return;
     }
-    if (n === this.talking) { n.moving = false; n.pose = n.plan?.seat ? 'sit' : 'talk'; this.pose(n, dt); return; }
+    if (n === this.talking) { n.moving = false; n.pose = n.plan?.seat ? 'sit' : n.plan?.pose === 'sitGround' ? 'sitGround' : 'talk'; this.pose(n, dt); return; }
     if (n.hostile || n.pursue) { this.fight(n, dt); this.pose(n, dt); return; }
     if (n.fleeT > 0) {
       n.fleeT -= dt;
@@ -403,8 +650,16 @@ export class People {
         n.path.shift();
         if (!n.path.length) this.arrive(n);
       } else {
-        const m = Math.min(d, (n.run ? 3.2 : 1.45) * dt);
-        n.x += dx / d * m; n.z += dz / d * m;
+        // caught on a doorframe or a crowd for too long: they find their way through
+        if (n._wp !== tg) { n._wp = tg; n._wpT = 0; n._wpD = d; }
+        n._wpT += dt;
+        if (d < n._wpD - 0.4) { n._wpD = d; n._wpT = 0; }
+        if (n._wpT > 6) { n.x = tg.x; n.z = tg.z; if (tg.y !== undefined) n.y = tg.y; n._wpT = 0; this.pose(n, dt); return; }
+        // nearly there but someone is standing on the spot: this will do
+        if (n.path.length === 1 && d < 1.0) { let taken = false; this.near(tg.x, tg.z, (m) => { if (m !== n && Math.hypot(m.x - tg.x, m.z - tg.z) < 0.55 && (!m.moving || Math.hypot(m.x - n.x, m.z - n.z) < 0.9)) taken = true; }); if (taken) { n.path.shift(); this.arrive(n); this.pose(n, dt); return; } }
+        const m = Math.min(d, (n.run ? 3.4 : 1.9) * dt);
+        const [vx, vz] = tg.door || d < 0.6 ? [dx / d, dz / d] : this.steer(n, dx / d, dz / d);
+        n.x += vx * m; n.z += vz * m;
         n.face = Math.atan2(dx, dz);
         if (tg.y !== undefined) n.y += (tg.y - n.y) * Math.min(1, m / Math.max(0.3, d));
         else if (!n.inside) n.y = this.groundY(n.x, n.z, n.y);
@@ -443,7 +698,7 @@ export class People {
       this.say(n, pick(['Careful where you point that!', 'Whoa, easy with the sword!', 'Put that away, you\'re scaring folk.']));
       return;
     }
-    if (d < 3.5 && n.pose !== 'sit' && n.pose !== 'work') {
+    if (d < 3.5 && n.pose !== 'sit' && n.pose !== 'sitGround' && n.pose !== 'work') {
       const want = Math.atan2(P.x - n.x, P.z - n.z);
       let diff = ((want - n.face + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
       n.face += diff * Math.min(1, dt * 4);
@@ -630,7 +885,7 @@ export class People {
     let best = null, bt = maxDist;
     const test = (n) => {
       if (!n.body || n.hidden) return;
-      const cy = n.y + (n.down ? 0.25 : n.pose === 'sleep' ? 0.7 : n.pose === 'sit' ? 1.0 : 1.2);
+      const cy = n.y + (n.down ? 0.25 : n.pose === 'sleep' ? 0.7 : n.pose === 'sitGround' ? 0.7 : n.pose === 'sit' ? 1.0 : 1.2);
       const ox = origin.x - n.x, oy = origin.y - cy, oz = origin.z - n.z;
       const r = 0.45;
       const b = ox * dir.x + oy * dir.y + oz * dir.z, c = ox * ox + oy * oy + oz * oz - r * r;
