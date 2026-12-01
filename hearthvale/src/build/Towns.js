@@ -119,6 +119,45 @@ export class Towns {
     const sale = homes.slice(-Math.min(homes.length > 6 ? 2 : 1, homes.length));
     for (const h of sale) { h.forSale = true; h.price = h.w * 120 + h.floors * 100; }
 
+    // ---- back lanes: a second row of houses behind the first, in the bigger places ----
+    if (t.kind !== 'hamlet') {
+      const r2 = new RNG(t.idx * 31 + 7);
+      for (const a of t.arms) {
+        const [dx, dz] = DIRS[a];
+        const u = [dx, dz], v = [-dz, dx];
+        const end = (4 + t.L) * G;
+        for (const s of [1, -1]) {
+          let A = 10 * G;
+          while (A < end - 2 * G + 0.1) {
+            const w = r2.next() < 0.55 ? 2 : 3;
+            if (A + w * G > end + 0.1) break;
+            const floors = r2.next() < 0.35 ? 2 : 1;
+            const h = this.house(t, info, { u, v, s, A, w, floors, kind: 'home', roofStyle, y0, id: `${t.id}h${hn++}`, off: 6 * G, extra: true });
+            info.houses.push(h);
+            this.houses.push(h);
+            this.yard(h, decorAt, A === 10 * G);
+            A += (w + 1) * G;
+          }
+        }
+        const e = (4 + t.L) * G;
+        decor('lamppost', t.x + dx * e + v[0] * 13.5, t.z + dz * e + v[1] * 13.5, 0);
+        decor('lamppost', t.x + dx * e - v[0] * 13.5, t.z + dz * e - v[1] * 13.5, 0);
+      }
+      // ---- stables and a paddock at the end of one street ----
+      const a = t.arms[t.arms.length - 1];
+      const [dx, dz] = DIRS[a], u = [dx, dz], v = [-dz, dx];
+      const P = (al, ac) => ({ x: t.x + u[0] * al + v[0] * ac, z: t.z + u[1] * al + v[1] * ac });
+      const a0 = (4 + t.L + 2) * G, a1 = a0 + 4 * G, c0 = 2.5 * G, c1 = c0 + 3 * G;
+      const alongRot = Math.atan2(-u[1], u[0]), acrossRot = Math.atan2(-v[1], v[0]);
+      const ground = (p) => this.game.world.height(p.x, p.z);
+      const fence = (p, rot) => B.add({ type: 'picket', decor: true, x: p.x, z: p.z, y: ground(p) - 0.05, rot, i: Math.floor(p.x / G), j: Math.floor(p.z / G) }, { owner: t.id, town: t.id, quiet: true });
+      for (let k = 0; k < 4; k++) { fence(P(a0 + (k + 0.5) * G, c1), alongRot); if (k !== 0) fence(P(a0 + (k + 0.5) * G, c0), alongRot); }
+      for (let k = 0; k < 3; k++) { fence(P(a0, c0 + (k + 0.5) * G), acrossRot); fence(P(a1, c0 + (k + 0.5) * G), acrossRot); }
+      const trough = P(a1 - 1.2, c1 - 1.0);
+      B.add({ type: 'trough', decor: true, x: trough.x, z: trough.z, y: ground(trough), rot: alongRot, i: Math.floor(trough.x / G), j: Math.floor(trough.z / G) }, { owner: t.id, town: t.id, quiet: true });
+      info.stables = { center: P((a0 + a1) / 2, (c0 + c1) / 2), gate: P(a0 + 0.5 * G, c0 - 1.2), half: [2 * G - 0.8, 1.5 * G - 0.8], u, v, keeper: P(a0 + 0.5 * G, c0 - 1.6) };
+    }
+
     // ---- fields outside the town along the first street ----
     const fa = t.arms[0];
     const [fdx, fdz] = DIRS[fa];
@@ -128,6 +167,7 @@ export class Towns {
       info.fields.push({ x: t.x + fdx * along + fv[0] * across, z: t.z + fdz * along + fv[1] * across, w: 5, d: 4, u: [fdx, fdz], v: fv, crop: s > 0 ? 'wheat' : 'carrot' });
     }
     this.populate(t, info, rng);
+    this.populateMore(t, info);
   }
 
   // build one house out of pieces
@@ -137,7 +177,8 @@ export class Towns {
     const style = o.roofStyle;
     const L = (a, c) => ({ x: t.x + u[0] * a + v[0] * c, z: t.z + u[1] * a + v[1] * c });
     // house-local: hu along the street from the plot start, hv from the front wall inward
-    const H = (hu, hv) => L(A + hu, s * (2 * G + hv));
+    const off = o.off ?? 2 * G; // how far the front wall stands from the middle of the street
+    const H = (hu, hv) => L(A + hu, s * (off + hv));
     const opts = { owner: t.id, house: id, town: t.id, quiet: true };
     const yF = y0 + 0.35;
     const cellAt = (hu, hv) => { const p = H(hu, hv); return [Math.floor(p.x / G), Math.floor(p.z / G)]; };
@@ -204,7 +245,13 @@ export class Towns {
       H, door: { out: doorOut, in: doorIn, street: H((doorCell + 0.5) * G, -2.6 * 1) }, beds: [], seats: [], work: null,
       owner: null, inward,
       center: H(w * G / 2, G),
+      extra: !!o.extra,
     };
+    // houses on a back lane are reached from the end of the main street, along the lane
+    if (o.extra) {
+      const lane = s * (off - 1.6 * G);
+      h.via = [L((4 + t.L + 1) * G, lane), L(A + (doorCell + 0.5) * G, lane)];
+    }
     B.houses.set(id, h);
     this.slots(h);
     return h;
@@ -252,7 +299,7 @@ export class Towns {
   }
 
   // ---------- furniture: real, movable objects ----------
-  furnishTown(t, info) {
+  furnishTown(t, info, only = null) {
     const P = this.game.props;
     const yF = t.level + 0.35;
     const put = (type, p, face, y = yF, extra = {}) => P.spawn(type, p.x, y, p.z, Math.atan2(face[0], face[1]), { rest: true, town: t.id, ...extra });
@@ -272,7 +319,7 @@ export class Towns {
       }
       return sh;
     };
-    for (const h of info.houses) {
+    for (const h of only || info.houses) {
       const toFront = [-h.inward[0], -h.inward[1]], toBack = h.inward, toEnd = h.u, toStart = [-h.u[0], -h.u[1]];
       const W = h.w * G;
       const up = h.floors > 1 ? 3 : 0;
@@ -367,6 +414,12 @@ export class Towns {
         }
       }
     }
+    if (only) return;
+    // hay by the stables
+    if (info.stables) {
+      const st = info.stables;
+      for (let k = 0; k < 3; k++) P.spawn('haybale', st.gate.x + st.u[0] * (1.5 + k * 1.1) - st.v[0] * 1.5, this.game.world.height(st.gate.x, st.gate.z), st.gate.z + st.u[1] * (1.5 + k * 1.1) - st.v[1] * 1.5, Math.atan2(st.u[0], st.u[1]), { rest: true, town: t.id });
+    }
     // goods on the market stalls
     const goods = [['apple', 'carrot', 'potato', 'berries'], ['bread', 'egg', 'wheat_seeds', 'carrot_seeds'], ['raw_fish', 'raw_fish', 'mushroom', 'apple']];
     for (const st of info.stalls) {
@@ -418,5 +471,49 @@ export class Towns {
       const v = mk('vendor', homes[k % Math.max(1, homes.length)] || null, null);
       v.stall = st; v.shop = ['produce', 'grocer', 'fishmonger'][st.k % 3];
     });
+    info.nextId = n;
+  }
+
+  // the people of the back lanes, the stablemaster, and the town's children
+  populateMore(t, info) {
+    const rng = new RNG(t.idx * 53 + 11);
+    const name = (last) => `${FIRST[rng.int(0, FIRST.length - 1)]} ${last || LAST[rng.int(0, LAST.length - 1)]}`;
+    const traits = ['cheerful', 'gruff', 'chatty', 'shy', 'curious', 'stern', 'kind', 'nosy', 'proud', 'gentle', 'witty', 'lazy', 'hard-working', 'superstitious'];
+    let n = info.nextId;
+    const mk = (job, home, extra = {}) => {
+      const p = {
+        id: `${t.id}p${n++}`, name: name(extra.last), female: rng.next() < 0.5, job, town: t.id, home, work: null, traits: [traits[rng.int(0, traits.length - 1)], traits[rng.int(0, traits.length - 1)]].filter((v, i, a) => a.indexOf(v) === i),
+        skin: extra.skin ?? rng.int(0, 4), shirt: rng.int(0, 7), hair: rng.int(0, 5), age: extra.age || (rng.next() < 0.15 ? 'old' : 'adult'), memory: [], disposition: 0,
+      };
+      info.people.push(p); this.people.push(p);
+      if (home) (home.residents = home.residents || []).push(p);
+      return p;
+    };
+    const jobs = ['farmer', 'woodcutter', 'fisher', 'labourer', 'townsfolk', 'townsfolk', 'labourer'];
+    for (const h of info.houses) {
+      if (!h.extra) continue;
+      const a = mk(jobs[rng.int(0, jobs.length - 1)], h);
+      if (rng.next() < 0.7) mk(rng.next() < 0.5 ? 'townsfolk' : jobs[rng.int(0, jobs.length - 1)], h, { last: a.name.split(' ')[1] });
+    }
+    if (info.stables) {
+      const home = info.houses.find((h) => h.extra && h.kind === 'home') || info.houses.find((h) => h.kind === 'home' && !h.forSale);
+      const sm = mk('stablemaster', home);
+      sm.stables = info.stables;
+    }
+    // families: children live with their parents
+    for (const h of info.houses) {
+      if (h.kind !== 'home' || h.forSale || !h.residents?.length || rng.next() > 0.45) continue;
+      const parent = h.residents[0];
+      const kids = 1 + (rng.next() < 0.35 ? 1 : 0);
+      for (let k = 0; k < kids; k++) mk('child', h, { age: 'child', last: parent.name.split(' ')[1], skin: parent.skin });
+    }
+  }
+
+  // furnish houses that have no furniture yet (new houses in an older save)
+  furnishMissing() {
+    for (const info of this.byTown.values()) {
+      const missing = info.houses.filter((h) => h.extra && !this.game.props.list.some((p) => p.town === info.town.id && p.type === 'bed' && Math.hypot(p.x - h.center.x, p.z - h.center.z) < h.w * 1.6 + 1));
+      if (missing.length) this.furnishTown(info.town, info, missing);
+    }
   }
 }

@@ -198,6 +198,10 @@ function decorGeo(g, type) {
       g.ico(0.09, { x, y: 0.2, z, sy: 0.6, color: C.leaf2 });
       g.ico(0.05, { x, y: 0.38, z, color: [[0.92, 0.3, 0.35], [0.95, 0.85, 0.3], [0.65, 0.42, 0.85], [0.98, 0.98, 0.95]][k % 4] });
     }
+  } else if (type === 'trough') {
+    g.box(1.8, 0.5, 0.6, { y: 0.25, color: C.wood });
+    g.box(1.65, 0.02, 0.45, { y: 0.45, color: [0.3, 0.45, 0.55], vary: 0 });
+    for (const x of [-0.8, 0.8]) g.box(0.1, 0.5, 0.65, { x, y: 0.25, color: C.darkWood });
   } else if (type === 'anvil') {
     g.box(0.4, 0.5, 0.35, { y: 0.25, color: C.darkWood });
     g.box(0.6, 0.18, 0.24, { y: 0.6, color: C.iron });
@@ -205,7 +209,7 @@ function decorGeo(g, type) {
   }
 }
 
-export const DECOR = { picket: { box: [1.5, 0.08], h: 1.0 }, flowerbed: { none: true }, well: { r: 1.05, h: 0.9 }, stall: { box: [1.3, 0.6], h: 0.94 }, lamppost: { r: 0.12, h: 3, light: [0.42, 2.6] }, board: { box: [0.95, 0.1], h: 2.2 }, anvil: { box: [0.3, 0.17], h: 0.69 } };
+export const DECOR = { trough: { box: [0.9, 0.3], h: 0.5 }, picket: { box: [1.5, 0.08], h: 1.0 }, flowerbed: { none: true }, well: { r: 1.05, h: 0.9 }, stall: { box: [1.3, 0.6], h: 0.94 }, lamppost: { r: 0.12, h: 3, light: [0.42, 2.6] }, board: { box: [0.95, 0.1], h: 2.2 }, anvil: { box: [0.3, 0.17], h: 0.69 } };
 
 // ---------------- the building manager ----------------
 export class Building {

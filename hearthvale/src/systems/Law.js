@@ -166,7 +166,7 @@ export class Law {
 
   brave(n) {
     if (n.job === 'guard') return true;
-    if (n.age === 'old') return false;
+    if (n.age === 'old' || n.age === 'child') return false;
     return ['smith', 'woodcutter', 'labourer', 'farmer', 'carpenter', 'innkeeper'].includes(n.job) || n.traits.includes('gruff') || n.traits.includes('proud') || n.traits.includes('stern');
   }
 

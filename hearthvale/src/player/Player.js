@@ -63,6 +63,7 @@ export class Player {
     this.pitch -= my * this.sens * (this.invertY ? -1 : 1);
     this.pitch = clamp(this.pitch, -1.5, 1.5);
     const ax = input.axis();
+    if (this.riding) { this.ride(dt, input, ax); return; }
 
     // sitting on a chair: any movement stands you up
     if (this.sitting) {
@@ -183,6 +184,59 @@ export class Player {
     this.eye = lerp(this.eye, this.crouch ? EYE_CROUCH : this.swimming ? 1.45 : EYE, 1 - Math.exp(-10 * dt));
     this.applyCamera(hs, sprinting, dt, true);
     this.updateViewModel(dt, hs, sprinting);
+  }
+
+  // ---------- on horseback ----------
+  mount(h) {
+    this.riding = h;
+    this.crouch = false;
+    this.sitting = null;
+    h.state = 'idle'; h.speed = 0;
+    this.yaw = h.heading + Math.PI;
+    this.game.audio.tone(220, 0.2, 0.08, 'triangle');
+  }
+
+  dismount() {
+    const h = this.riding;
+    if (!h) return;
+    this.riding = null;
+    h.speed = 0; h.state = 'idle'; h.t = 6;
+    const rx = Math.cos(h.heading), rz = -Math.sin(h.heading);
+    for (const side of [1, -1]) {
+      const x = h.x + rx * side * 1.3, z = h.z + rz * side * 1.3;
+      const tmp = new THREE.Vector3(x, 0, z);
+      if (!this.game.collision.resolve(tmp, 0.3, h.y + 0.2, h.y + 1.8, h.y + 0.5)) { this.place(x, z, this.yaw); return; }
+    }
+    this.place(h.x - Math.sin(h.heading) * 2, h.z - Math.cos(h.heading) * 2, this.yaw);
+  }
+
+  ride(dt, input, ax) {
+    const g = this.game, h = this.riding;
+    const gallop = input.down('ShiftLeft') || input.down('ShiftRight') || input.down('Sprint');
+    const target = ax.y > 0.2 ? (gallop ? 13 * g.alchemy.speedMult() : 6) : ax.y < -0.2 ? -2 : 0;
+    h.speed += (target - h.speed) * Math.min(1, dt * (Math.abs(target) > Math.abs(h.speed) ? 1.4 : 3));
+    // the horse turns toward where you look; A and D rein it round
+    this.yaw -= ax.x * 1.7 * dt;
+    const want = this.yaw + Math.PI;
+    const diff = ((want - h.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    const rate = (Math.abs(h.speed) > 7 ? 1.7 : 2.6) * dt;
+    h.heading += Math.max(-rate, Math.min(rate, diff));
+    if ((input.hit('Space') || input.hit('Jump')) && h.onGround) { h.vy = 6.8; h.onGround = false; }
+    if (g.horses.move(h, dt)) h.speed *= 0.6;
+    this.pos.set(h.x - Math.sin(h.heading) * 0.2, h.y + 1.05, h.z - Math.cos(h.heading) * 0.2);
+    this.vel.set(Math.sin(h.heading) * h.speed, h.vy, Math.cos(h.heading) * h.speed);
+    this.onGround = h.onGround;
+    this.eye = lerp(this.eye, 1.8, 1 - Math.exp(-6 * dt));
+    // hoofbeats
+    const sp = Math.abs(h.speed);
+    this.bobPhase += dt * (sp > 7 ? 2.6 : 1.8) * Math.PI * Math.min(1, sp / 2);
+    this.bobAmt = lerp(this.bobAmt, Math.min(1, sp / 6), 1 - Math.exp(-6 * dt));
+    const step = Math.floor(this.bobPhase / Math.PI);
+    if (sp > 0.6 && step !== this.lastStepPhase) g.audio.footstep('dirt', 0.9 + Math.min(0.6, sp / 15));
+    this.lastStepPhase = step;
+    this.vitals(dt, false);
+    this.applyCamera(sp, false, dt, true);
+    this.updateViewModel(dt, 0, false);
   }
 
   vitals(dt, sprinting) {

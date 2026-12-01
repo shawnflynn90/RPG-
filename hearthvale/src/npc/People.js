@@ -85,12 +85,12 @@ export class People {
     hips.add(torso);
     const legs = [-0.1, 0.1].map((x) => { const l = new THREE.Mesh(P.leg, this.game.mat); l.position.set(x, 0, 0); l.castShadow = true; hips.add(l); return l; });
     const arms = [[-0.28, P.armL], [0.28, P.armR]].map(([x, geo]) => { const a = new THREE.Mesh(geo, this.game.mat); a.position.set(x, 0.52, 0); hips.add(a); return a; });
-    const s = n.age === 'old' ? 0.95 : 1;
+    const s = n.age === 'old' ? 0.95 : n.age === 'child' ? 0.62 : 1;
     grp.scale.setScalar(s * (0.95 + (n.hair % 3) * 0.04));
     grp.userData.npc = n;
     torso.userData.npc = n;
     n.body = { grp, hips, torso, legs, arms, phase: Math.random() * 6 };
-    if (n.hp === undefined) n.hp = n.maxHp = n.job === 'guard' ? 90 : 45;
+    if (n.hp === undefined) n.hp = n.maxHp = n.job === 'guard' ? 90 : n.age === 'child' ? 20 : 45;
     this.game.scene.add(grp);
   }
 
@@ -150,6 +150,23 @@ export class People {
     const h = n.home, t = info.town;
     const r = (k) => ((n.id.length * 31 + n.name.charCodeAt(0) * 7 + n.name.charCodeAt(2) * 3 + k * 13) % 100) / 100;
     if (n.job === 'guard') return this.guardPlan(n, hour, info, r);
+    // working for the player
+    if (n.workplace && hour >= 8 && hour < 19) {
+      const w = this.game.business.workSpot(n, hour);
+      if (w) return { key: `shift${w.key || ''}`, ...w, shift: true };
+    }
+    if (n.age === 'child') {
+      if (hour >= 20 || hour < 7.5) return h ? { key: 'sleep', house: h, ...h.idle, pose: 'stand', hidden: true } : { key: 'sleep', ...this.plazaSpot(t, r(3)), hidden: true };
+      if (hour < 9 && h) { const s = h.seats[1 % h.seats.length]; return { key: 'home', house: h, x: s.x, z: s.z, y: s.y, pose: 'sit', face: Math.atan2(-h.u[0], -h.u[1]), seat: true }; }
+      // playing: running about the square and the streets
+      const slot = Math.floor(hour * 6 + r(4) * 10);
+      const spot = slot % 3 ? this.plazaSpot(t, ((slot * 37) % 100) / 100) : this.streetSpot(t, r(slot) * 0.999, r(slot + 3));
+      return { key: `play${slot}`, ...spot, pose: 'stand', face: r(slot) * 6, run: true };
+    }
+    if (n.job === 'stablemaster' && n.stables && hour >= 7 && hour < 19) {
+      const k = n.stables.keeper;
+      return { key: 'stables', x: k.x, z: k.z, pose: 'shop', face: Math.atan2(-n.stables.v[0], -n.stables.v[1]) };
+    }
     const late = n.job === 'innkeeper' || n.job === 'server';
     const sleepFrom = late ? 23.5 : 21.5 + r(1) * 1.5, wake = late ? 7.5 : 5.8 + r(2);
     if ((hour >= sleepFrom || hour < wake) && !(n.wokenT > 0)) {
@@ -245,9 +262,12 @@ export class People {
   route(n, t, from, fromHouse, to, toHouse) {
     const pts = [];
     if (fromHouse) pts.push({ ...fromHouse.door.in, door: fromHouse }, { ...fromHouse.door.out, door: fromHouse });
-    const A = fromHouse ? fromHouse.door.street : from, Bp = toHouse ? toHouse.door.street : to;
+    const viaFrom = fromHouse?.via ? [...fromHouse.via].reverse() : [];
+    const viaTo = toHouse?.via || [];
+    const A = fromHouse ? (viaFrom.length ? viaFrom[viaFrom.length - 1] : fromHouse.door.street) : from;
+    const Bp = toHouse ? (viaTo.length ? viaTo[0] : toHouse.door.street) : to;
     const sa = this.armOf(t, A.x, A.z), sb = this.armOf(t, Bp.x, Bp.z);
-    if (fromHouse) pts.push(fromHouse.door.street);
+    if (fromHouse) pts.push(fromHouse.door.street, ...viaFrom);
     if (sa.arm >= 0) pts.push(sa.pt);
     if (sa.arm !== sb.arm) {
       // step round the well
@@ -258,7 +278,7 @@ export class People {
       pts.push({ x: t.x + ox / l * 4, z: t.z + oz / l * 4 });
     }
     if (sb.arm >= 0) pts.push(sb.pt);
-    if (toHouse) pts.push(toHouse.door.street, { ...toHouse.door.out, door: toHouse }, { ...toHouse.door.in, door: toHouse, y: toHouse.y });
+    if (toHouse) pts.push(...viaTo, toHouse.door.street, { ...toHouse.door.out, door: toHouse }, { ...toHouse.door.in, door: toHouse, y: toHouse.y });
     pts.push({ x: to.x, z: to.z, y: to.y });
     return pts;
   }
@@ -273,6 +293,14 @@ export class People {
       else if (info.active && d > 480) this.deactivate(info);
     }
     this.commentT -= dt;
+    for (const n of this.game.business.staffList()) {
+      const info = this.towns.get(n.town);
+      const onShift = hour >= 8 && hour < 19 && n.workplace;
+      const near = n.workplace && Math.hypot(n.workplace.x - pp.x, n.workplace.z - pp.z) < 200;
+      if (!info.active && onShift && near && !this.active.has(n)) { n.solo = true; this.place(n, this.plan(n, hour, info)); n.onShift = true; this.makeBody(n); this.active.add(n); }
+      else if (n.solo && (!onShift || !near) && !info.active) { n.solo = false; this.dropBody(n); this.active.delete(n); }
+      else if (n.solo && info.active) n.solo = false;
+    }
     for (const n of this.active) this.step(n, dt, hour);
     this.updateVisitors(dt);
   }
@@ -280,6 +308,7 @@ export class People {
   activate(info, hour) {
     info.active = true;
     for (const n of info.people) {
+      if (this.active.has(n)) { n.solo = false; continue; }
       n.hostile = false; n.pursue = false; n.down = 0; n.fleeT = 0;
       const p = this.plan(n, hour, info);
       this.place(n, p);
@@ -290,7 +319,7 @@ export class People {
 
   deactivate(info) {
     info.active = false;
-    for (const n of info.people) { this.dropBody(n); this.active.delete(n); n.hp = n.maxHp; }
+    for (const n of info.people) { if (n.solo) continue; this.dropBody(n); this.active.delete(n); n.hp = n.maxHp; }
   }
 
   place(n, p) {
@@ -338,22 +367,29 @@ export class People {
       if (p.key !== n.planKey) {
         n.planKey = p.key;
         n.plan = p;
-        n.path = this.route(n, info.town, { x: n.x, z: n.z }, n.inside, p, p.house || null);
-        n.inside = null;
-        n.hidden = false;
+        const far = Math.hypot(p.x - n.x, p.z - n.z) > (p.shift || n.onShift ? 30 : 70);
+        if (p.shift) {
+          // at work for the player: walk over if it's close, otherwise they simply turn up
+          if (far) { this.place(n, p); this.arrive(n); } else { n.path = [{ x: p.x, z: p.z, y: p.y }]; n.hidden = false; n.inside = null; }
+          n.onShift = true;
+        } else {
+          if (n.onShift && far) { this.place(n, p); this.arrive(n); }
+          else { n.path = this.route(n, info.town, { x: n.x, z: n.z }, n.inside, p, p.house || null); n.hidden = false; n.inside = null; }
+          n.onShift = false;
+        }
       }
     }
     if (n.path.length) {
       const tg = n.path[0];
       const dx = tg.x - n.x, dz = tg.z - n.z, d = Math.hypot(dx, dz);
-      n.run = false;
+      n.run = !!n.plan?.run;
       if (tg.door && d < 2.2) this.openDoor(tg.door, n);
       if (d < 0.25) {
         if (tg.y !== undefined) n.y = tg.y;
         n.path.shift();
         if (!n.path.length) this.arrive(n);
       } else {
-        const m = Math.min(d, 1.45 * dt);
+        const m = Math.min(d, (n.run ? 3.2 : 1.45) * dt);
         n.x += dx / d * m; n.z += dz / d * m;
         n.face = Math.atan2(dx, dz);
         if (tg.y !== undefined) n.y += (tg.y - n.y) * Math.min(1, m / Math.max(0.3, d));

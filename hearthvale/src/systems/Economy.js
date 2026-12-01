@@ -1,6 +1,13 @@
 // Money: what the merchants sell and buy, the jobs posted on town notice boards, and the shops you run
 // yourself (put a counter somewhere, stock it, open up, and customers come).
-import { ITEMS } from '../items/Items.js';
+import { ITEMS, recipesAt } from '../items/Items.js';
+
+// people you can hire for your shops
+export const ROLES = {
+  shopkeeper: { name: 'Shopkeeper', wage: 12, desc: 'Opens up and minds the counter, restocks it from your chests and barrels nearby, and brings in more customers' },
+  cook: { name: 'Cook', wage: 15, desc: 'Cooks at your stove, oven or campfire nearby with ingredients (and firewood) from your chests, and puts the dishes on the counter' },
+  farmhand: { name: 'Farmhand', wage: 10, desc: 'Harvests and replants your crops near the shop and stores what they pick in your chests' },
+};
 
 export const SHOP_STOCK = {
   store: ['clay_jar', 'candle', 'mug', 'book', 'bread', 'apple', 'potato', 'carrot', 'wheat_seeds', 'carrot_seeds', 'firewood', 'plank', 'stick', 'stone', 'rope', 'torch', 'lantern', 'fishing_rod', 'hoe', 'chest', 'barrel', 'crate', 'chair', 'table', 'bed', 'rug', 'flowers', 'counter', 'sign'],
@@ -10,6 +17,7 @@ export const SHOP_STOCK = {
   innkeeper: ['stew', 'roast_meat', 'cooked_fish', 'bread', 'mushroom_soup', 'fish_chowder', 'apple_pie', 'ale', 'cider'],
   server: ['stew', 'roast_meat', 'bread', 'ale'],
   reeve: [],
+  stablemaster: ['carrot', 'apple', 'haybale', 'rope'],
   apothecary: ['potion_heal', 'potion_stamina', 'potion_swift', 'potion_nightsight', 'chamomile', 'moss', 'river_mint', 'mountain_sage', 'glowcap', 'snowbell', 'bloodroot', 'quartz', 'alchemy_table', 'clay_jar', 'candle'],
   produce: ['apple', 'carrot', 'potato', 'berries', 'herbs', 'wheat_seeds', 'carrot_seeds', 'sapling', 'pine_cone'],
   grocer: ['bread', 'egg', 'flour', 'potato', 'wheat', 'mushroom'],
@@ -27,9 +35,10 @@ const BUYS = {
   grocer: (d) => d.cat === 'food' || d.cat === 'crop' || d.cat === 'dish',
   fishmonger: (d) => ['raw_fish', 'cooked_fish', 'raw_meat', 'hide', 'leather'].includes(d.id),
   reeve: () => false,
+  stablemaster: (d) => ['carrot', 'apple', 'wheat', 'haybale', 'rope', 'leather'].includes(d.id),
   apothecary: (d) => d.cat === 'reagent' || d.cat === 'potion' || ['herbs', 'mushroom', 'berries'].includes(d.id),
 };
-const SHOP_OF_JOB = { herbalist: 'apothecary', shopkeeper: 'store', smith: 'smith', baker: 'baker', carpenter: 'carpenter', innkeeper: 'innkeeper', server: 'server', reeve: 'reeve' };
+const SHOP_OF_JOB = { stablemaster: 'stablemaster', herbalist: 'apothecary', shopkeeper: 'store', smith: 'smith', baker: 'baker', carpenter: 'carpenter', innkeeper: 'innkeeper', server: 'server', reeve: 'reeve' };
 
 export const buyPrice = (id) => Math.max(1, Math.ceil(ITEMS[id].value * 1.3));
 export const sellPrice = (id) => Math.max(1, Math.floor(ITEMS[id].value * 0.55));
@@ -137,6 +146,155 @@ export class Business {
   constructor(game) {
     this.game = game;
     this.t = 0;
+    this.staff = [];
+    this.workT = 0;
+  }
+
+  // ---------- staff ----------
+  staffList() { return this.staff; }
+
+  syncStaff() {
+    const g = this.game;
+    for (const n of this.staff) { n.workplace = null; n.role = null; }
+    this.staff = [];
+    for (const shop of this.shops()) {
+      const list = shop.counter.data.staff || [];
+      shop.counter.data.staff = list.filter((w) => {
+        const n = g.towns.people.find((p) => p.id === w.npc);
+        if (!n) return false;
+        n.workplace = shop.counter; n.role = w.role; n.wage = w.wage;
+        this.staff.push(n);
+        return true;
+      });
+    }
+  }
+
+  canHire(n) {
+    return !n.visitor && !n.workplace && n.age !== 'child' && !['guard', 'reeve', 'innkeeper', 'server', 'smith', 'baker', 'carpenter', 'shopkeeper', 'herbalist', 'vendor', 'stablemaster'].includes(n.job);
+  }
+
+  hire(n, counter, role) {
+    const g = this.game;
+    const d = counter.data;
+    d.staff = d.staff || [];
+    d.staff.push({ npc: n.id, role, wage: ROLES[role].wage, since: g.sky.day });
+    g.minds.feel(n, { trust: 1 }, `The newcomer hired me as a ${ROLES[role].name.toLowerCase()} at ${d.shop.name}.`);
+    this.syncStaff();
+    n.planKey = null;
+  }
+
+  dismiss(n, quit) {
+    const g = this.game;
+    for (const shop of this.shops()) shop.counter.data.staff = (shop.counter.data.staff || []).filter((w) => w.npc !== n.id);
+    if (!quit) g.minds.feel(n, { anger: 1, trust: -1 }, 'The newcomer let me go from their shop.');
+    n.workplace = null; n.planKey = null;
+    this.syncStaff();
+  }
+
+  // where someone stands while working
+  workSpot(n, hour) {
+    const c = n.workplace;
+    if (!c || c.held) return null;
+    const fx = Math.sin(c.rot), fz = Math.cos(c.rot);
+    if (n.role === 'cook') {
+      const st = this.near(c, 12, (p) => p.def.fire && p.def.station !== 'furnace' && p.owner === 'player');
+      if (st) return { x: st.x + Math.sin(st.rot) * 1.1, z: st.z + Math.cos(st.rot) * 1.1, y: st.y, pose: 'work', face: st.rot + Math.PI, key: 'cook' };
+    }
+    if (n.role === 'farmhand') {
+      const plots = [...this.game.farming.plots.values()].filter((pl) => pl.owner === 'player' && Math.hypot(pl.x - c.x, pl.z - c.z) < 50);
+      if (plots.length) { const pl = plots[Math.floor(hour * 2) % plots.length]; return { x: pl.x + 0.8, z: pl.z, y: pl.y, pose: 'work', face: -Math.PI / 2, key: `farm${Math.floor(hour * 2)}` }; }
+    }
+    return { x: c.x - fx * 0.85, z: c.z - fz * 0.85, y: c.y, pose: 'shop', face: c.rot, key: 'counter' };
+  }
+
+  near(c, r, test) {
+    let best = null, bd = r;
+    this.game.props.near(c.x, c.z, r, (p) => { if (p === c || p.held || !test(p)) return; const d = Math.hypot(p.x - c.x, p.z - c.z); if (d < bd) { bd = d; best = p; } });
+    return best;
+  }
+
+  stores(c) {
+    const out = [];
+    this.game.props.near(c.x, c.z, 12, (p) => { if (p !== c && p.def.container && p.owner === 'player' && p.type !== 'counter') { p.data = p.data || {}; p.data.items = p.data.items || {}; out.push(p.data.items); } });
+    return out;
+  }
+
+  takeFrom(stores, id, n) {
+    let have = 0;
+    for (const s of stores) have += s[id] || 0;
+    if (have < n) return false;
+    for (const s of stores) { const k = Math.min(n, s[id] || 0); s[id] -= k; if (!s[id]) delete s[id]; n -= k; if (!n) break; }
+    return true;
+  }
+
+  // one hour of work by everyone on the payroll
+  workHour(hour) {
+    const g = this.game;
+    for (const shop of this.shops()) {
+      const staff = shop.counter.data.staff || [];
+      if (!staff.length) continue;
+      const stores = this.stores(shop.counter);
+      const order = { farmhand: 0, cook: 1, shopkeeper: 2 };
+      const hasCook = staff.some((w) => w.role === 'cook');
+      for (const w of [...staff].sort((a, b) => order[a.role] - order[b.role])) {
+        if (w.role === 'shopkeeper') {
+          shop.info.open = true;
+          let count = this.stockCount(shop.items);
+          for (const s of stores) for (const id of Object.keys(s)) {
+            const d = ITEMS[id];
+            if (!d || d.cat === 'tool' || d.cat === 'quest' || id === 'firewood' || count >= 30) continue;
+            // with a cook on staff, leave the ingredients for the kitchen
+            if (hasCook && !['dish', 'potion', 'goods'].includes(d.cat)) continue;
+            const k = Math.min(s[id], 30 - count);
+            shop.items[id] = (shop.items[id] || 0) + k; s[id] -= k; if (!s[id]) delete s[id]; count += k;
+          }
+        } else if (w.role === 'cook') {
+          const st = this.near(shop.counter, 12, (p) => p.def.fire && p.def.station !== 'furnace' && p.owner === 'player');
+          if (!st) continue;
+          st.data = st.data || {};
+          if (!(st.data.fuel > 0) && this.takeFrom(stores, 'firewood', 1)) g.stations.addFuel(st, 1);
+          if (!(st.data.fuel > 0)) continue;
+          const recipes = recipesAt(st.def.station).filter((r) => (r.lvl || 1) <= 3).sort((a, b) => ITEMS[b.out].value - ITEMS[a.out].value);
+          for (let k = 0; k < 2; k++) {
+            const r = recipes.find((rc) => Object.entries(rc.in).every(([id, n]) => stores.reduce((a, s) => a + (s[id] || 0), 0) >= n));
+            if (!r) break;
+            for (const [id, n] of Object.entries(r.in)) this.takeFrom(stores, id, n);
+            shop.items[r.out] = (shop.items[r.out] || 0) + r.n;
+            st.data.fuel = Math.max(0, st.data.fuel - 0.5);
+            st.data.lit = 20;
+          }
+        } else if (w.role === 'farmhand') {
+          const c = shop.counter;
+          for (const pl of g.farming.plots.values()) {
+            if (pl.owner !== 'player' || Math.hypot(pl.x - c.x, pl.z - c.z) > 50) continue;
+            if (pl.crop && g.farming.stage(pl, g.now()) >= 1) {
+              const crop = pl.crop;
+              const out = g.farming.harvest(pl);
+              const box = stores[0] || shop.items;
+              for (const [id, n] of out) box[id] = (box[id] || 0) + n;
+              g.farming.plant(pl, crop, g.now());
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // wages are paid each morning, from the shop's till first
+  payday() {
+    const g = this.game;
+    for (const shop of this.shops()) {
+      for (const w of [...(shop.counter.data.staff || [])]) {
+        const n = g.towns.people.find((p) => p.id === w.npc);
+        let owe = w.wage;
+        const fromTill = Math.min(owe, shop.info.till); shop.info.till -= fromTill; owe -= fromTill;
+        if (owe > 0 && g.gold >= owe) { g.gold -= owe; owe = 0; }
+        if (owe > 0) {
+          if (n) { g.minds.feel(n, { anger: 3, trust: -3 }, 'The newcomer could not pay my wages, so I quit.'); this.dismiss(n, true); }
+          g.ui.toast(`${n?.name || 'A worker'} quit: you couldn't pay their wage.`);
+        } else if (n) g.minds.feel(n, { trust: 0.3 });
+      }
+    }
   }
 
   // every counter you own is a shop
@@ -174,10 +332,13 @@ export class Business {
   update(dt, hour) {
     const g = this.game;
     const gameHours = dt * 24 / (g.sky.minutesPerDay * 60);
+    this.workT += gameHours;
+    while (this.workT >= 1) { this.workT -= 1; if (hour >= 8 && hour < 19) this.workHour(hour); }
     for (const shop of this.shops()) {
       const s = shop.info;
       if (!s.open || hour < 7 || hour > 21 || !this.stockCount(shop.items)) continue;
-      const rate = 2.2 * this.appeal(shop) * Math.max(0.15, 1.6 - s.markup * 0.6) * (g.skills.level('trading') >= 5 ? 1.25 : 1); // customers per game hour
+      const keeper = (shop.counter.data.staff || []).some((w) => w.role === 'shopkeeper') ? 1.4 : 1;
+      const rate = keeper * 2.2 * this.appeal(shop) * Math.max(0.15, 1.6 - s.markup * 0.6) * (g.skills.level('trading') >= 5 ? 1.25 : 1); // customers per game hour
       if (Math.random() < rate * gameHours) {
         const c = shop.counter;
         const pp = g.player.pos;

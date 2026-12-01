@@ -22,6 +22,8 @@ import { Quests } from './systems/Quests.js';
 import { Detail } from './world/Detail.js';
 import { Alchemy, REAGENTS, EFFECTS } from './systems/Alchemy.js';
 import { Minds } from './npc/Minds.js';
+import { Horses, HORSE_PRICE, COATS } from './npc/Horses.js';
+import { ROLES } from './systems/Economy.js';
 import { People } from './npc/People.js';
 import { Animals } from './npc/Animals.js';
 import { Talk } from './npc/Talk.js';
@@ -120,6 +122,7 @@ class Game {
     this.stations = new Stations(this);
     this.people = new People(this);
     this.animals = new Animals(this);
+    this.horses = new Horses(this);
     this.talk = new Talk(this);
     this.skills = new Skills(this);
     this.law = new Law(this);
@@ -180,6 +183,7 @@ class Game {
       setTimeout(() => this.ui.toast('Your Ideas list (top left) has a few suggestions. Press H to hide it.'), 4500);
     } else this.applySave(save);
     if (!this.quests.list.length) this.quests.assign();
+    this.business.syncStaff();
     for (const info of this.towns.byTown.values()) {
       const herb = info.people.find((n) => n.job === 'herbalist');
       if (herb && !this.quests.list.some((q) => q.giver === herb.id)) this.quests.offer(info.town.idx === 0 ? 'glowcaps' : 'remedy', info);
@@ -208,7 +212,7 @@ class Game {
       props: this.props.serialize(), nature: this.nature.serialize(), farming: this.farming.serialize(), building: this.building.serialize(),
       economy: this.economy.serialize(), npcs, stats: this.stats, goals: [...this.goals], visited: [...this.visited],
       skills: this.skills.serialize(), law: this.law.serialize(), quests: this.quests.serialize(), gear: this.gear || {},
-      alchemy: this.alchemy.serialize(), rumors: this.minds.rumors,
+      alchemy: this.alchemy.serialize(), rumors: this.minds.rumors, horses: this.horses.serialize(),
     };
     const ok = store.set(SAVE_KEY, JSON.stringify(data));
     if (!ok) this.ui.toast('Could not save (browser storage is unavailable or full).');
@@ -226,6 +230,8 @@ class Game {
     if (this.economy.contracts.size === 0) this.economy.newDay(this.sky.day);
     for (const n of this.towns.people) { const m = s.npcs?.[n.id]; if (m) { n.memory = m[0]; n.disposition = m[1]; n.anger = m[2] || 0; n.fear = m[3] || 0; n.heard = m[4] || []; n.lastMet = m[5]; } }
     this.alchemy.load(s.alchemy);
+    this.horses.load(s.horses);
+    this.towns.furnishMissing();
     this.minds.rumors = s.rumors || {};
     this.gold = s.gold; this.inv.items = s.inv || {}; this.tool = s.tool || null;
     this.stats = s.stats || {}; this.goals = new Set(s.goals || []); this.visited = new Set(s.visited || []);
@@ -341,6 +347,7 @@ class Game {
         <div><b>R</b> rotate what you carry or build</div><div><b>Right click</b> eat / plant / remove a building piece</div>
         <div><b>1–7, wheel</b> switch tool</div><div><b>Tab</b> backpack and crafting</div>
         <div><b>B</b> build menu (needs a hammer)</div><div><b>X</b> take down a piece you built</div>
+        <div><b>E on your horse</b> ride · <b>V</b> whistle for it</div>
         <div><b>M</b> map and travel</div><div><b>J</b> quests · <b>K</b> skills</div>
         <div><b>Right click (sword)</b> block</div><div><b>H</b> show or hide ideas · <b>Esc</b> pause</div></div>
         <h3>Things to do</h3>
@@ -356,6 +363,8 @@ class Game {
         <p class="note"><b>People:</b> everyone has moods. Anger and fear rise with what you do (or what they see you do) and fade with time; trust grows with help, kind words and gifts ("Give a gift" when talking). News spreads through a town. If someone is angry enough to fight, or frightened of you, press E to talk them down: apologise, pay them off, threaten them or goad them.</p>
         <p class="note"><b>Alchemy:</b> plants grow in their own places: chamomile in sunny meadows, bloodroot at forest edges, glowcaps deep in dark woods (they glow at night), hearthmoss on the forest floor, river mint on shores, mountain sage on rocky slopes, snowbells up near the snow. Wolves give fangs, hens feathers, high rocks quartz. Every ingredient has two hidden properties: taste one to learn the first, then brew two or three at an alchemy table and any property they share becomes a potion. Growth tonic is poured on crops (E while carrying it).</p>
         <p class="note"><b>Wild animals:</b> deer and rabbits run; boars fight back; wolves hunt in packs in the forests at night. Hold right click with a sword to block. A torch lights your way.</p>
+        <p class="note"><b>Horses:</b> buy one from the stablemaster at the paddock outside town, or win over a wild horse on the open meadows by holding an apple or carrot and feeding it three times. E to ride, Shift to gallop, Space to jump, V to whistle it over.</p>
+        <p class="note"><b>Staff:</b> ask townsfolk "Would you work for me?" to hire a shopkeeper (opens up, restocks your counter from nearby chests, draws more customers), a cook (cooks at your stove or oven with ingredients and firewood from nearby chests) or a farmhand (harvests and replants your crops nearby). Wages are paid each morning from the till, then your purse.</p>
         <p class="note"><b>Sleep</b> in a bed to skip the night and to make it your home.</p>`,
       actions: {},
     });
@@ -592,6 +601,8 @@ class Game {
     if (nr) hits.push({ kind: 'nature', t: nr.t, obj: nr.obj, point: o.clone().addScaledVector(dir, nr.t) });
     const ar = this.animals.raycast(o, dir, reach + 0.6);
     if (ar) hits.push({ kind: 'animal', t: ar.t, animal: ar.animal });
+    const hr = this.horses.raycast(o, dir, reach + 0.6);
+    if (hr) hits.push({ kind: 'horse', t: hr.t, horse: hr.horse });
     const npc = this.people.raycast(o, dir, reach);
     if (npc) hits.push({ kind: 'npc', t: npc.t, npc: npc.npc });
     const tr = this.terrain.raycast(o, dir, Math.max(reach + 4, 7.5));
@@ -632,6 +643,16 @@ class Game {
       }
     }
     if (hit('KeyR', 'Rotate')) { if (this.held) this.holdRot += Math.PI / 4; else this.buildRot = (this.buildRot + 1) % 4; }
+    if (hit('KeyV', 'Whistle')) this.horses.call();
+    if (P.riding) {
+      const isT = inp.isTouch, h = P.riding;
+      this.ui.prompt(`<span class="k">${isT ? 'Use' : 'E'}</span>Dismount ${esc(h.name)} · <span class="k">${isT ? 'Run' : 'Shift'}</span>Gallop · <span class="k">${isT ? 'Jump' : 'Space'}</span>Jump`);
+      this.ui.crosshair(false);
+      this.building.showGhost(null);
+      if (hit('KeyE', 'Use') || hit('KeyF', 'Grab')) { P.dismount(); return; }
+      if (inp.clicked && this.tool && this.tool !== 'fishing_rod' && this.tool !== 'hammer') P.startSwing();
+      return;
+    }
 
     const building = this.tool === 'hammer' && !this.held;
     const a = this.aim(building ? 7 : 3.4);
@@ -647,7 +668,8 @@ class Game {
       const hp = this.held;
       if (hp.town && hp.origin && !hp.stolen && Math.hypot(hp.x - hp.origin.x, hp.z - hp.origin.z) > 14) this.noteTaking(hp);
       const spot = this.placeSpot(a);
-      const into = a && a.kind === 'prop' && this.acceptsHeld(a.prop);
+      let into = a && a.kind === 'prop' && this.acceptsHeld(a.prop);
+      if (a && a.kind === 'horse' && ['apple', 'carrot'].includes(this.held.type)) into = { label: `Feed ${a.horse.wild ? 'the wild horse' : a.horse.name}`, fn: () => this.horses.feed(a.horse) };
       if (into) { this.holdGhost.visible = false; prompt = K(use, into.label); }
       else if (spot) {
         if (this.holdGhost.geometry !== this.held.mesh.geometry) this.holdGhost.geometry = this.held.mesh.geometry;
@@ -760,6 +782,13 @@ class Game {
         add('F', `Carry ${d.name.toLowerCase()}`, () => this.pickUp(p));
         if (p.type === 'log' && tool === 'axe') add('Click', 'Split into firewood', () => {});
         if (d.food && !use) add('Right click', 'Eat', () => { this.noteTaking(p); this.props.remove(p); this.eatEffects(d); });
+        break;
+      }
+      case 'horse': {
+        const h = a.horse;
+        if (h.owned) { add('E', `Ride ${esc(h.name)}`, () => this.player.mount(h)); add('F', 'Pat', () => { this.audio.tone(180, 0.2, 0.06, 'triangle'); this.ui.toast(`${h.name} snorts happily.`); }); }
+        else if (h.wild) add('E', 'A wild horse <small>(hold an apple or carrot to win it over)</small>', () => {});
+        else add('E', `A ${COATS[h.coat].name} horse for sale <small>(ask the stablemaster)</small>`, () => {});
         break;
       }
       case 'door': add('E', a.door.target ? 'Close door' : 'Open door', () => this.building.toggleDoor(a.door, this.player.pos.x, this.player.pos.z)); break;
@@ -1176,6 +1205,7 @@ class Game {
         return `<div class="field"><input id="shop-name" type="text" maxlength="40" value="${esc(s.name)}" /><button class="btn" data-act="name">Rename</button><button class="btn primary" data-act="open">${s.open ? 'Close shop' : 'Open shop'}</button></div>
         <div><span class="stat">Till: <b>${s.till}g</b></span><span class="stat">Sold: <b>${s.sold}</b></span><span class="stat">Prices: <b>${Math.round(s.markup * 100)}%</b> of value</span><span class="stat">Draw: <b>${appeal.toFixed(2)}</b></span></div>
         <div class="dlg-opts"><button class="btn" data-act="collect" ${s.till ? '' : 'disabled'}>Collect ${s.till}g</button><button class="btn" data-act="price" data-arg="-0.1">Cheaper</button><button class="btn" data-act="price" data-arg="0.1">Dearer</button></div>
+        <h3>Staff</h3>${(d.staff || []).length ? d.staff.map((w) => { const n = this.towns.people.find((q) => q.id === w.npc); return `<div class="row"><span class="name">${esc(n?.name || 'Worker')}<small>${esc(ROLES[w.role].name)} · ${w.wage}g a day</small></span><span class="btns"><button class="btn" data-act="letgo" data-arg="${w.npc}">Let go</button></span></div>`; }).join('') : '<p class="note">No one works here yet. Talk to townsfolk and ask "Would you work for me?" to hire a shopkeeper, a cook or a farmhand. Wages are paid each morning, from the till first.</p>'}
         <p class="note">Customers buy what is stocked here. Cooked dishes sell best. More customers come if you're in or near a town or road, keep your prices fair, have seats nearby (chairs, stools, benches), a shop sign, and a little decoration. Sales continue while you're away.</p>
         <div class="cols"><div><h3>For sale</h3>${Object.keys(items).length ? Object.entries(items).map(([id, n]) => `<div class="row"><span class="name">${esc(ITEMS[id].name)} ×${n}<small>${Math.max(1, Math.round(ITEMS[id].value * s.markup))}g each</small></span><span class="btns"><button class="btn" data-act="take" data-arg="${id}">Take back</button></span></div>`).join('') : '<p class="note">Nothing stocked.</p>'}</div>
         <div><h3>Your pack</h3>${this.inv.list().filter((id) => !ITEMS[id].bulky && ITEMS[id].cat !== 'tool').map((id) => `<div class="row"><span class="name">${esc(ITEMS[id].name)} ×${this.inv.count(id)}</span><span class="btns"><button class="btn" data-act="put" data-arg="${id}">Stock 1</button><button class="btn" data-act="putall" data-arg="${id}">All</button></span></div>`).join('') || '<p class="note">Nothing to stock.</p>'}</div></div>`;
@@ -1184,6 +1214,7 @@ class Game {
         name: () => { const v = document.getElementById('shop-name').value.trim(); if (v) s.name = v.slice(0, 40); },
         open: () => { s.open = !s.open; if (s.open) this.goal('shop'); },
         collect: () => { this.gold += s.till; s.till = 0; this.audio.coins(); },
+        letgo: (id) => { const n = this.towns.people.find((q) => q.id === id); if (n) this.business.dismiss(n); },
         price: (v) => { s.markup = Math.max(0.6, Math.min(2.5, +(s.markup + +v).toFixed(2))); },
         take: (id) => this.moveOut(items, id, 1),
         put: (id) => { this.inv.take(id); items[id] = (items[id] || 0) + 1; },
@@ -1323,6 +1354,7 @@ class Game {
   }
 
   newDay() {
+    this.business.payday();
     this.nature.newDay(this.sky.day);
     this.farming.newDay(this.now());
     this.economy.newDay(this.sky.day);
@@ -1468,6 +1500,7 @@ class Game {
       this.props.update(dt, P.pos);
       this.people.update(dt, hour);
       this.animals.update(dt, P.pos);
+      this.horses.update(dt, P.pos);
       this.stations.update(dt);
       this.business.update(dt, hour);
       this.law.update(dt);

@@ -94,6 +94,10 @@ export class Minds {
     const daysSince = n.lastMet !== undefined ? this.now() - n.lastMet : null;
     n.lastMet = this.now();
     if (n.plan?.pose === 'sleep' || n.wokenT > 0) return pick(['*yawns* Wha— do you know what hour it is?', 'Mmph... can\'t it wait till morning?', 'You woke me. This had better be good.']);
+    if (n.age === 'child') {
+      if (m === 'afraid' || m === 'nervous' || m === 'furious') return pick(['Waaah! Mum! MUM!', 'G-go away! I\'ll tell the guard!', 'Leave me alone!']);
+      return pick(['Hiya!', 'Are you an adventurer?', 'Wanna see a frog I caught?', 'Hello, mister!', 'Can I ride your horse?', 'You talk funny.']);
+    }
     if (n.job === 'guard') {
       if ((g.law.bounty[n.town] || 0) > 0) return pick(['You\'ve a fine to settle, and I\'ve a mind to collect it.', 'Criminal. Pay what you owe.']);
       if (m === 'friend' || m === 'warm') return pick(['Citizen. Good to see an honest face.', 'All quiet, thanks to folk like you.']);
@@ -134,6 +138,7 @@ export class Minds {
     if (n.plan?.key === 'tavern' && m !== 'afraid' && m !== 'furious') extras.push(pick(['Pull up a stool.', 'Buy you a drink?', 'Good ale tonight.']));
     else if (n.plan?.key === 'work' || n.plan?.key === 'stall') extras.push(({ smith: 'Busy day at the forge.', baker: 'Bread\'s fresh this morning.', innkeeper: 'Food, drink, or a bed?', shopkeeper: 'Have a look around.', herbalist: 'Mind the jars.', carpenter: 'Sawdust everywhere, sorry.', vendor: 'Best in the valley, this.', reeve: 'More papers, always more papers.' })[n.job] || '');
     else if (n.plan?.key?.startsWith('farm')) extras.push('Hard work, the fields.');
+    if (n.workplace) extras.push(pick([`Work's going well at ${n.workplace.data?.shop?.name || 'the shop'}.`, 'Thanks again for the job.', 'Busy day at the shop.']));
     const shop = g.business.shops().find((s) => s.info.sold > 8);
     if (shop && (m === 'warm' || m === 'friend') && Math.random() < 0.3) extras.push(`I had a lovely meal at ${shop.info.name}.`);
     const ex = extras.filter(Boolean);

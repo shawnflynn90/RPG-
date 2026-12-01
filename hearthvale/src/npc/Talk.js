@@ -3,8 +3,10 @@
 // you. Everywhere else a small scripted conversation answers instead.
 import { esc } from '../ui/UI.js';
 import { ITEMS } from '../items/Items.js';
+import { ROLES } from '../systems/Economy.js';
+import { HORSE_PRICE } from './Horses.js';
 
-const JOB = { guard: 'town guard', shopkeeper: 'shopkeeper of the general store', smith: 'blacksmith', baker: 'baker', carpenter: 'carpenter', innkeeper: 'innkeeper of the tavern', server: 'server at the tavern', reeve: 'reeve (the town official who keeps the records and sells empty houses)', farmer: 'farmer', woodcutter: 'woodcutter', fisher: 'fisher', labourer: 'labourer', townsfolk: 'townsperson', vendor: 'market vendor', customer: 'customer' };
+const JOB = { stablemaster: 'stablemaster who keeps the town\'s horses (sells them for 260 gold)', child: 'child', herbalist: 'herbalist who runs the apothecary', guard: 'town guard', shopkeeper: 'shopkeeper of the general store', smith: 'blacksmith', baker: 'baker', carpenter: 'carpenter', innkeeper: 'innkeeper of the tavern', server: 'server at the tavern', reeve: 'reeve (the town official who keeps the records and sells empty houses)', farmer: 'farmer', woodcutter: 'woodcutter', fisher: 'fisher', labourer: 'labourer', townsfolk: 'townsperson', vendor: 'market vendor', customer: 'customer' };
 const DIRS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 const dirTo = (fx, fz, tx, tz) => DIRS[Math.round(((Math.atan2(tx - fx, -(tz - fz)) * 180 / Math.PI + 360) % 360) / 45) % 8];
 
@@ -44,7 +46,7 @@ export class Talk {
     const mem = n.memory.length ? n.memory.slice(-8).map((m) => `- ${m}`).join('\n') : '- You have never met this newcomer before.';
     const disp = `Right now you feel ${g.minds.moodWords(n)}. Let this colour everything you say: an angry person is curt or hostile, a frightened one nervous, a friend warm. Do not suddenly become friendly unless the newcomer earns it in this conversation.`;
     const doing = n.plan?.pose === 'sleep' ? 'you were asleep and have just been woken' : n.plan?.key === 'work' || n.plan?.key === 'stall' ? 'working' : n.plan?.key === 'tavern' ? 'relaxing in the tavern' : n.plan?.key === 'home' ? 'at home' : 'going about your day';
-    return `You are role-playing ${n.name}, ${n.female ? 'a woman' : 'a man'}${n.age === 'old' ? ' getting on in years' : ''}, the ${JOB[n.job] || n.job} in ${f.t.name}, a ${f.t.label.toLowerCase()} in the peaceful medieval valley of Hearthvale.
+    return `You are role-playing ${n.name}, ${n.age === 'child' ? (n.female ? 'a little girl of about eight' : 'a little boy of about eight') : n.female ? 'a woman' : 'a man'}${n.age === 'old' ? ' getting on in years' : ''}, the ${JOB[n.job] || n.job} in ${f.t.name}, a ${f.t.label.toLowerCase()} in the peaceful medieval valley of Hearthvale.
 Personality: ${n.traits.join(', ') || 'ordinary'}.
 It is ${g.sky.timeString()} on day ${g.sky.day + 1}; you are ${doing}.
 ${f.t.name} has: ${f.shops.join(', ') || 'no shops'}; a market square with a well and stalls; a notice board where people post paid jobs.
@@ -109,7 +111,7 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
         <div class="dlg-log" id="dlg-log">${this.log.map((l) => (l.me ? `<p class="me">“${esc(l.text)}”</p>` : `<p><b>${esc(l.who)}:</b> ${esc(l.text)}</p>`)).join('')}${this.busy ? '<p class="me">…</p>' : ''}</div>
         <div class="dlg-opts">${this.options.map((o, i) => `<button class="btn" data-act="opt" data-arg="${i}" ${this.busy ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div>
         <div class="field"><input id="dlg-input" type="text" maxlength="200" placeholder="Say anything…" autocomplete="off" /><button class="btn primary" data-act="say">Say</button></div>
-        <div class="dlg-opts">${this.questButtons(n)}${trader ? '<button class="btn" data-act="trade">Trade</button>' : ''}${n.job === 'reeve' ? '<button class="btn" data-act="houses">Houses for sale</button>' : ''}${n.job === 'innkeeper' ? '<button class="btn" data-act="room">Rent a bed (10g)</button>' : ''}${n.visitor ? '' : '<button class="btn" data-act="gift">Give a gift</button>'}<button class="btn" data-act="board">Jobs board</button><button class="btn" data-act="bye">Goodbye</button></div>`,
+        <div class="dlg-opts">${this.questButtons(n)}${trader ? '<button class="btn" data-act="trade">Trade</button>' : ''}${n.job === 'reeve' ? '<button class="btn" data-act="houses">Houses for sale</button>' : ''}${n.job === 'innkeeper' ? '<button class="btn" data-act="room">Rent a bed (10g)</button>' : ''}${n.job === 'stablemaster' ? `<button class="btn primary" data-act="horse">Buy a horse (${HORSE_PRICE}g)</button>` : ''}${g.business.canHire(n) && g.business.shops().length ? '<button class="btn" data-act="hire">Would you work for me?</button>' : ''}${n.workplace ? '<button class="btn" data-act="fire">You\'re let go</button>' : ''}${n.visitor ? '' : '<button class="btn" data-act="gift">Give a gift</button>'}<button class="btn" data-act="board">Jobs board</button><button class="btn" data-act="bye">Goodbye</button></div>`,
       after: (body) => {
         const inp = body.querySelector('#dlg-input');
         if (this.draft) inp.value = this.draft;
@@ -130,6 +132,14 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
         board: () => { g.ui.closePanel(); g.openBoard(this.town(n)); },
         bye: () => g.ui.closePanel(),
         gift: () => { g.ui.closePanel(); this.giftPanel(n); },
+        horse: () => {
+          const st = n.stables || this.game.towns.byTown.get(n.town)?.stables;
+          const e = st ? g.horses.buy(st) : 'No horses here';
+          if (!e) this.log.push({ who: n.name, text: 'She\'s a fine animal. Treat her well, feed her an apple now and then.' });
+          return e;
+        },
+        hire: () => { g.ui.closePanel(); this.hirePanel(n); },
+        fire: () => { g.business.dismiss(n); this.log.push({ me: true, text: 'I won\'t need you at the shop any more.' }, { who: n.name, text: ['Oh. Right. Well, thanks for the work.', 'Hmph. Fine. Your loss.'][Math.floor(Math.random() * 2)] }); },
         qhear: (id) => { const q = g.quests.list.find((x) => x.id === id); this.log.push({ who: n.name, text: q.text }); this.pendingOffer = q; },
         qaccept: (id) => { const q = g.quests.list.find((x) => x.id === id); g.quests.accept(q); this.log.push({ me: true, text: 'I\'ll do it.' }, { who: n.name, text: 'Thank you! Come back when it\'s done.' }); n.disposition = (n.disposition || 0) + 0.5; this.pendingOffer = null; },
         qdecline: () => { this.log.push({ me: true, text: 'Sorry, not right now.' }, { who: n.name, text: 'Ah well. If you change your mind, you know where to find me.' }); this.pendingOffer = null; },
@@ -173,6 +183,29 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
         close: () => g.ui.closePanel(),
       },
       onClose: () => { if (g.people.talking === n) g.people.talking = null; this.npc = null; },
+    });
+  }
+
+  // offer someone a job at one of your shops
+  hirePanel(n) {
+    const g = this.game, B = g.business;
+    const mood = g.minds.mood(n);
+    let said = '';
+    const shops = B.shops();
+    g.people.talking = n;
+    g.ui.open({
+      id: 'hire', title: `Hire ${n.name}`, sub: `${(JOB[n.job] || n.job)} · paid each morning, from the shop's till first`,
+      body: () => `${said ? `<p class="note" style="font-size:16px"><b>${esc(n.name)}:</b> ${esc(said)}</p>` : ''}${n.workplace ? '' : shops.map((sh, si) => Object.entries(ROLES).map(([k, r]) => `<div class="row"><span class="name">${esc(r.name)} at ${esc(sh.info.name)}<small>${esc(r.desc)}</small></span><span class="btns"><button class="btn primary" data-act="hire" data-arg="${si}:${k}">${r.wage}g a day</button></span></div>`).join('')).join('')}`,
+      actions: {
+        hire: (arg) => {
+          const [si, role] = arg.split(':');
+          if (['cold', 'furious', 'afraid', 'annoyed', 'hostile'].includes(mood) || (n.disposition || 0) < -1) { said = ['Work for you? Not likely.', 'I\'d sooner starve.', 'No. I don\'t trust you.'][Math.floor(Math.random() * 3)]; return null; }
+          B.hire(n, shops[+si].counter, role);
+          said = [`A ${ROLES[role].name.toLowerCase()}? I\'ll do it. I\'ll be there in working hours, eight till seven.`, 'Steady work and a wage? Deal!', 'I could use the coin. You\'ve got yourself a worker.'][Math.floor(Math.random() * 3)];
+          return null;
+        },
+      },
+      onClose: () => { if (g.people.talking === n) g.people.talking = null; },
     });
   }
 
@@ -244,6 +277,7 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
       if (Math.random() < 0.5) { g.minds.feel(n, { anger: -2, trust: 0.5 }); return say('...Hmph. Alright. Just don\'t let it happen again.', ['Thank you.', 'It won\'t.']); }
       return say('Words are cheap.', ['What can I do to make it right?', 'Fine. Goodbye.']);
     }
+    if (n.age === 'child') return say(['Wanna play tag? You\'re it!', 'Mum says I shouldn\'t talk to strangers.', 'Have you got any sweets?', 'I saw a wolf once! It was THIS big.', 'When I grow up I\'m going to be a knight!'][Math.floor(Math.random() * 5)], ['Run along now.', 'A knight, eh?', 'Goodbye.']);
     if (mood === 'furious' || mood === 'cold') return say(['I\'ve nothing to say to you.', 'Leave me be.', 'Go away.'][Math.floor(Math.random() * 3)], ['I\'m sorry.', 'Goodbye.']);
     if (mood === 'afraid' || mood === 'nervous') return say(['P-please, just... what do you want?', 'I don\'t want trouble...'][Math.floor(Math.random() * 2)], ['I won\'t hurt you.', 'Goodbye.']);
     const offer = this.game.quests.forNpc(n).find((q) => q.state === 'offered');

@@ -83,6 +83,14 @@ On a phone or tablet, drag the left side of the screen to move and the right sid
   squares up to you, press E to talk them down: apologise, pay them off, threaten them or goad them, and how it goes
   depends on who they are. Frightened people can be reassured, paid, or robbed. Beaten fighters yield; guards call for
   backup.
+- **Horses.** Buy one from the stablemaster at the paddock outside each town and village, or win over a wild horse out on
+  the open meadows by holding out an apple or a carrot and feeding it three times. Ride with E, gallop with Shift, jump
+  with Space, and whistle (V) to call your horse to you. Your horses are saved where you leave them.
+- **Staff for your shops.** Ask a townsperson "Would you work for me?" and hire them as a shopkeeper (opens up, keeps
+  the counter stocked from your chests nearby and brings in more customers), a cook (cooks at your stove, oven or
+  campfire with ingredients and firewood from your chests and puts the dishes on the counter) or a farmhand (harvests
+  and replants your crops near the shop). They turn up from eight till seven and go home at night. Wages are paid each
+  morning from the shop's till, then your purse; a worker you can't pay quits.
 - **Townsfolk with sense.** They own their houses, fenced front yards and fields. Dig up or build on someone's yard and
   they warn you, then come at you. Walk off with their things, hit someone or barge into a home at night and witnesses
   shout for the guard; brave folk fight back, others run. Guards track down anyone with an unpaid fine: pay, spend a
@@ -93,8 +101,8 @@ On a phone or tablet, drag the left side of the screen to move and the right sid
   (for a bigger pack). Carry a torch at night.
 - **More to make.** An anvil forges tools; a brewing keg turns wheat, apples and berries into ale, cider and wine;
   herbs make a healing tea; omelettes, soups, stews, pies and fish pie.
-- **Towns and people.** 13 towns, villages and hamlets of timber-framed houses, shops, taverns and market squares, home
-  to almost 300 people with homes, jobs and daily routines: work, lunch, evenings in the tavern, bed. Every building can
+- **Towns and people.** 13 towns, villages and hamlets of timber-framed houses along main streets and back lanes, with
+  shops, taverns, apothecaries, stables and market squares, home to over 600 people (families with children included) with homes, jobs and daily routines: work, lunch, evenings in the tavern, bed. Every building can
   be entered and everything inside can be moved (people notice if you walk off with their things). Talk to anyone: when
   the game runs as a Claude artifact, replies are written live by Claude from who they are and what they remember of you;
   elsewhere a scripted conversation answers.
@@ -140,6 +148,7 @@ hearthvale/
     npc/
       People.js            Townsfolk routines, walking routes, customers
       Animals.js           Deer, rabbits, hens, boars and wolves
+      Horses.js            Horses: buying, taming, riding, calling
       Minds.js             Moods, greetings, gossip, gifts and confrontations
       Talk.js              Conversations (Claude or scripted)
     player/Player.js       Movement, hunger, sitting, the hands and tools you see
