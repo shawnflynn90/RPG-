@@ -44,7 +44,7 @@ On a phone or tablet, drag the left side of the screen to move and the right sid
 ## What you can do
 
 - **Touch everything.** Every loose object is a real object: logs, planks, food, tools, chairs, tables, beds, barrels,
-  stoves, shop counters. Pick it up, carry it, set it down exactly where you look, stack it, throw it, or pack it away.
+  stoves, shop counters, and the jars, books, candles and mugs on everyone's shelves. Pick it up, carry it, set it down exactly where you look, stack it, throw it, or pack it away.
   Big things don't fit in the backpack, so you carry them in your arms.
 - **Wood and stone.** Fell a tree with the axe and it topples, dropping logs where it lands. Split a log into firewood
   with the axe, or saw it into planks at a workbench. Mine rocks and boulders with a pickaxe; iron ore hides in the hills.
@@ -70,6 +70,19 @@ On a phone or tablet, drag the left side of the screen to move and the right sid
 - **Quests.** People with a "!" over their heads need a hand: firewood for an old neighbour, flour for the baker,
   wolves raiding the flocks, a lost locket in the woods, letters to carry to other towns, a feast for the tavern, an
   apprenticeship with the smith. Rewards are gold, experience and goodwill; new favours turn up as you finish old ones.
+- **Alchemy.** Ingredients grow in their own places: chamomile in sunny meadows, bloodroot at forest edges, glowcaps
+  deep in dark woods (they glow at night), hearthmoss on the forest floor, river mint on shores, mountain sage on rocky
+  slopes, snowbells up by the snow line; wolves give fangs, hens feathers, high rocks quartz. Each ingredient hides two
+  properties. Taste one to learn the first; brew two or three at an alchemy table and whatever they share becomes a
+  potion (healing, stamina, swiftness, strength, nightsight, fortune, packmule, growth tonic for crops). Your notebook
+  fills in as you learn. Towns have an apothecary who buys, sells and has errands for you.
+- **Townsfolk with feelings.** Everyone carries anger, fear and trust that rise with what you do or what they see, and
+  fade with time. Their mood shapes how they greet you (no more cheerful hellos from someone you just punched), what
+  they mutter as you pass, whether they'll trade, and whether they keep their distance or come at you later. News
+  travels: a town hears about a fight, or about a good deed, within the hour. Give gifts to win people over. If someone
+  squares up to you, press E to talk them down: apologise, pay them off, threaten them or goad them, and how it goes
+  depends on who they are. Frightened people can be reassured, paid, or robbed. Beaten fighters yield; guards call for
+  backup.
 - **Townsfolk with sense.** They own their houses, fenced front yards and fields. Dig up or build on someone's yard and
   they warn you, then come at you. Walk off with their things, hit someone or barge into a home at night and witnesses
   shout for the guard; brave folk fight back, others run. Guards track down anyone with an unpaid fine: pay, spend a
@@ -123,9 +136,11 @@ hearthvale/
       Skills.js            Experience, levels and what they do
       Law.js               Property, crime, witnesses, guards, fines, reputation
       Quests.js            Favours from townsfolk
+      Alchemy.js           Ingredient properties, brewing and potion effects
     npc/
       People.js            Townsfolk routines, walking routes, customers
-      Animals.js           Deer, rabbits and hens
+      Animals.js           Deer, rabbits, hens, boars and wolves
+      Minds.js             Moods, greetings, gossip, gifts and confrontations
       Talk.js              Conversations (Claude or scripted)
     player/Player.js       Movement, hunger, sitting, the hands and tools you see
     audio/Audio.js         Synthesised sound and music

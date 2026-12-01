@@ -73,12 +73,22 @@ export class Props {
       // only furniture-sized things stop you walking; small ones you just step over
       if (p.def.hy < 0.45 && !p.def.bulky) c.noBlock = true;
       p.col = c;
+      // shelves: things can sit on every board, not just on top
+      if (p.def.boards) {
+        c.noStand = true;
+        p.cols = p.def.boards.map((by) => {
+          const b = this.game.collision.addBox(p.x, p.z, p.def.hx - 0.03, p.def.hz - 0.01, p.rot, p.y + by - 0.04, p.y + by, 'prop');
+          b.noBlock = true; b.noCeil = true; b.prop = p;
+          return b;
+        });
+      }
     }
     this.sync(p);
   }
 
   unsettle(p, keepFlag) {
     if (p.col) { this.game.collision.remove(p.col); p.col = null; }
+    if (p.cols) { for (const c of p.cols) this.game.collision.remove(c); p.cols = null; }
     if (!keepFlag) p.resting = false;
   }
 
@@ -91,7 +101,7 @@ export class Props {
   wakeAround(x, y, z, r) {
     for (const q of this.list) {
       if (!q.resting || q.held) continue;
-      if (Math.abs(q.x - x) < r + q.def.hx && Math.abs(q.z - z) < r + q.def.hz && q.y >= y - 0.3 && q.y < y + 4) this.wake(q);
+      if (Math.abs(q.x - x) < r + q.def.hx && Math.abs(q.z - z) < r + q.def.hz && q.y >= y - 2 && q.y < y + 4) this.wake(q);
     }
   }
 

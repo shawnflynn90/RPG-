@@ -23,6 +23,14 @@ export const NATURE = {
   stump: { name: 'Stump', tool: 'axe', hp: 2, drops: [['firewood', 1]], r: 0.4 },
   mushroom: { name: 'Mushrooms', tool: null, hp: 1, drops: [], r: 0, pick: ['mushroom', 2, 2] },
   herb: { name: 'Wild herbs', tool: null, hp: 1, drops: [], r: 0, pick: ['herbs', 2, 1] },
+  // alchemy plants, each in its own kind of place
+  chamomile: { name: 'Chamomile', tool: null, hp: 1, drops: [], r: 0, pick: ['chamomile', 2, 1], where: 'Sunny meadows' },
+  bloodroot: { name: 'Bloodroot', tool: null, hp: 1, drops: [], r: 0, pick: ['bloodroot', 1, 2], where: 'Forest edges' },
+  glowcap: { name: 'Glowcaps', tool: null, hp: 1, drops: [], r: 0, pick: ['glowcap', 2, 2], where: 'Deep, dark forest (they glow at night)' },
+  moss: { name: 'Hearthmoss', tool: null, hp: 1, drops: [], r: 0, pick: ['moss', 2, 1], where: 'Forest floor' },
+  snowbell: { name: 'Snowbells', tool: null, hp: 1, drops: [], r: 0, pick: ['snowbell', 1, 2], where: 'High mountains, near the snow' },
+  mountain_sage: { name: 'Mountain sage', tool: null, hp: 1, drops: [], r: 0, pick: ['mountain_sage', 2, 2], where: 'Rocky mountain slopes' },
+  river_mint: { name: 'River mint', tool: null, hp: 1, drops: [], r: 0, pick: ['river_mint', 2, 1], where: 'Lake and sea shores' },
   sapling: { name: 'Sapling', tool: 'axe', hp: 1, drops: [['sapling', 1]], r: 0 },
 };
 
@@ -91,6 +99,14 @@ function makeModels() {
   g = new Geo(15);
   for (let i = 0; i < 9; i++) { const a = i * 0.7, r = 0.05 + (i % 3) * 0.06; g.cyl(0.006, 0.01, 0.3, 3, { x: Math.cos(a) * r, y: 0.15, z: Math.sin(a) * r, rz: Math.cos(a) * 0.2, rx: Math.sin(a) * 0.2, color: [0.3, 0.5, 0.2] }); g.ico(0.05, { x: Math.cos(a) * r * 1.3, y: 0.3, z: Math.sin(a) * r * 1.3, sy: 0.6, color: i % 3 ? [0.4, 0.66, 0.28] : [0.85, 0.85, 0.95] }); }
   M.herb = g.build();
+  const tuft = (seed, f) => { const q = new Geo(seed); f(q); return q.build(); };
+  M.chamomile = tuft(20, (q) => { for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.05 + (i % 3) * 0.07, x = Math.cos(a) * r, z = Math.sin(a) * r; q.cyl(0.005, 0.006, 0.3, 3, { x, y: 0.15, z, color: C.green }); q.cyl(0.035, 0.035, 0.01, 8, { x, y: 0.3, z, color: [0.98, 0.98, 0.95] }); q.cyl(0.014, 0.014, 0.02, 6, { x, y: 0.31, z, color: [0.98, 0.8, 0.2] }); } });
+  M.bloodroot = tuft(21, (q) => { for (let i = 0; i < 5; i++) { const a = i * 1.3, x = Math.cos(a) * 0.1, z = Math.sin(a) * 0.1; q.ico(0.09, { x, y: 0.12, z, sy: 0.4, color: [0.3, 0.48, 0.2] }); q.cyl(0.004, 0.004, 0.32, 3, { x: x * 0.5, y: 0.16, z: z * 0.5, color: [0.5, 0.2, 0.15] }); q.ico(0.035, { x: x * 0.5, y: 0.33, z: z * 0.5, color: [0.75, 0.12, 0.12] }); } });
+  M.glowcap = tuft(22, (q) => { for (let i = 0; i < 5; i++) { const a = i * 1.7, r = 0.06 + (i % 2) * 0.08, x = Math.cos(a) * r, z = Math.sin(a) * r, s = 0.7 + (i % 3) * 0.3; q.cyl(0.015 * s, 0.02 * s, 0.14 * s, 6, { x, y: 0.07 * s, z, color: [0.7, 0.95, 1.0] }); q.sphere(0.06 * s, { x, y: 0.14 * s, z, sy: 0.5, color: [0.3, 0.85, 1.0] }); } });
+  M.moss = tuft(23, (q) => { for (let i = 0; i < 8; i++) q.ico(0.12, { x: Math.cos(i * 0.8) * 0.15, y: 0.02, z: Math.sin(i * 1.3) * 0.15, sy: 0.25, color: i % 2 ? [0.3, 0.5, 0.2] : [0.36, 0.56, 0.22] }); });
+  M.snowbell = tuft(24, (q) => { for (let i = 0; i < 6; i++) { const a = i * 1.05, x = Math.cos(a) * 0.08, z = Math.sin(a) * 0.08; q.cyl(0.004, 0.005, 0.25, 3, { x, y: 0.12, z, color: [0.35, 0.55, 0.45] }); q.cone(0.03, 0.05, 6, { x, y: 0.24, z, rx: Math.PI, color: [0.88, 0.94, 1.0] }); } });
+  M.mountain_sage = tuft(25, (q) => { for (let i = 0; i < 7; i++) q.ico(0.1, { x: Math.cos(i * 0.9) * 0.12, y: 0.1, z: Math.sin(i * 0.9) * 0.12, sy: 0.7, color: [0.55, 0.66, 0.55] }); q.ico(0.08, { y: 0.2, color: [0.6, 0.7, 0.6] }); });
+  M.river_mint = tuft(26, (q) => { for (let i = 0; i < 7; i++) { const a = i * 0.9, x = Math.cos(a) * 0.1, z = Math.sin(a) * 0.1; q.cyl(0.005, 0.006, 0.28, 3, { x, y: 0.14, z, color: [0.25, 0.45, 0.2] }); q.ico(0.05, { x, y: 0.24, z, sy: 0.5, color: [0.3, 0.72, 0.4] }); q.ico(0.04, { x, y: 0.14, z, sy: 0.5, color: [0.28, 0.66, 0.38] }); } });
   g = new Geo(11); g.cyl(0.03, 0.05, 0.9, 5, { y: 0.45, color: C.bark }); g.ico(0.35, { y: 1.0, color: C.leaf2 }); M.sapling = g.build();
 
   // distant silhouettes
@@ -114,9 +130,10 @@ export class Nature {
     this.center = null;
     this.dirty = true;
     this.farR = FAR_R;
-    const cap = { oak: 3500, pine: 3500, birch: 2500, apple: 600, apple_bare: 600, bush: 1500, bush_bare: 1500, rock: 1500, boulder: 600, iron: 400, stump: 1500, mushroom: 1200, herb: 900, sapling: 300, far_round: 22000, far_pine: 22000, far_rock: 5000 };
+    const cap = { oak: 3500, pine: 3500, birch: 2500, apple: 600, apple_bare: 600, bush: 1500, bush_bare: 1500, rock: 1500, boulder: 600, iron: 400, stump: 1500, mushroom: 1200, herb: 900, chamomile: 900, bloodroot: 600, glowcap: 600, moss: 800, snowbell: 500, mountain_sage: 600, river_mint: 700, sapling: 300, far_round: 22000, far_pine: 22000, far_rock: 5000 };
     for (const k in cap) {
-      const m = new THREE.InstancedMesh(this.models[k], mat, cap[k]);
+      // glowcaps shine in the dark: drawn without lighting
+      const m = new THREE.InstancedMesh(this.models[k], k === 'glowcap' ? new THREE.MeshBasicMaterial({ vertexColors: true }) : mat, cap[k]);
       m.count = 0; m.castShadow = !k.startsWith('far') && k !== 'mushroom'; m.receiveShadow = false;
       m.frustumCulled = false;
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -143,11 +160,11 @@ export class Nature {
       const rd = w.roadInfo(x, z);
       if (rd && rd.d < 6) continue;
       const h = w.height(x, z);
-      if (h < 1.6) continue;
+      if (h < 0.6) continue;
       const fm = w.forestMask(x, z), mm = w.mountainMask(x, z);
       const sl = w.slope(x, z);
       let type = null;
-      const pTree = 0.035 + fm * 0.62 - (h > 190 ? 0.6 : 0) - (sl > 0.8 ? 0.5 : 0);
+      const pTree = 0.035 + fm * 0.62 - (h > 190 ? 0.6 : 0) - (sl > 0.8 ? 0.5 : 0) - (h < 1.6 ? 1 : 0);
       const pick = r3;
       if (pick < pTree) {
         const pineish = clamp((h - 55) / 70, 0, 1) * 0.85 + (fm > 0.6 ? 0.25 : 0) + w.n4.noise(x / 500, z / 500) * 0.3;
@@ -165,6 +182,17 @@ export class Nature {
         } else if (q < pr + 0.035 && h < 160) type = 'bush';
         else if (q < pr + 0.035 + fm * 0.05) type = 'mushroom';
         else if (q < pr + 0.05 + fm * 0.05 && h < 140) type = 'herb';
+        else {
+          // alchemy plants: each likes its own place
+          const q2 = hash2(x | 0, z | 0, 606);
+          if (h > 0.6 && h < 3.2 && q2 < 0.35) type = 'river_mint';
+          else if (h > 185 && q2 < 0.22) type = 'snowbell';
+          else if (mm > 0.25 && h > 80 && h < 200 && sl > 0.25 && q2 < 0.12) type = 'mountain_sage';
+          else if (fm > 0.68 && q2 < 0.07) type = 'glowcap';
+          else if (fm > 0.45 && q2 < 0.06) type = 'moss';
+          else if (fm > 0.28 && fm < 0.6 && q2 < 0.035) type = 'bloodroot';
+          else if (fm < 0.3 && h < 110 && q2 < 0.035) type = 'chamomile';
+        }
       }
       if (!type) continue;
       const s = type === 'rock' ? 0.7 + r1 * 0.7 : type === 'boulder' ? 0.8 + r2 * 0.5 : 0.8 + hash2(i, j, ci * 31 + cj) * 0.45;
@@ -206,7 +234,7 @@ export class Nature {
   }
 
   variant(o) {
-    if ((o.type === 'mushroom' || o.type === 'herb') && o.picked !== undefined && this.day - o.picked < NATURE[o.type].pick[2]) return null;
+    if (!NATURE[o.type].tool && NATURE[o.type].pick && o.type !== 'apple' && o.type !== 'bush' && o.picked !== undefined && this.day - o.picked < NATURE[o.type].pick[2]) return null;
     if ((o.type === 'apple' || o.type === 'bush') && o.picked !== undefined && this.day - o.picked < NATURE[o.type].pick[2]) return o.type + '_bare';
     return o.type;
   }
@@ -345,7 +373,7 @@ export class Nature {
       let cr, y0, y1;
       if (tall) { cr = NATURE[o.type].r * o.s + 0.15; y0 = o.y; y1 = o.y + (o.type === 'apple' ? 4.5 : 3.2) * o.s; if (o.type === 'apple') cr = 1.9 * o.s; }
       else if (o.type === 'bush') { cr = 1.0 * o.s; y0 = o.y; y1 = o.y + 1.2 * o.s; }
-      else if (o.type === 'mushroom' || o.type === 'sapling' || o.type === 'herb') { cr = 0.4; y0 = o.y; y1 = o.y + 0.6; }
+      else if (!NATURE[o.type].tool || o.type === 'sapling') { cr = 0.4; y0 = o.y; y1 = o.y + 0.6; }
       else if (o.type === 'stump') { cr = 0.5 * o.s; y0 = o.y; y1 = o.y + 0.65 * o.s; }
       else { cr = NATURE[o.type].r * o.s * 1.15; y0 = o.y - 0.3; y1 = o.y + (o.type === 'boulder' ? 2.2 : 1.1) * o.s; }
       // ray vs vertical cylinder

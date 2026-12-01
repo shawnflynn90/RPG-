@@ -187,7 +187,7 @@ export class Animals {
       a.legs.forEach((l, i) => { l.rotation.x = (i % 2 === (i < 2 ? 0 : 1) ? sw : -sw); });
       a.body.rotation.x = a.windup > 0 ? -0.25 : a.state === 'graze' && (a.kind === 'deer' || a.kind === 'boar') ? 0.2 : 0;
       a.grp.visible = d < 200;
-      if (D.egg && Math.random() < dt / 240) g.props.spawn('egg', a.x, a.y + 0.2, a.z, 0, { town: a.tame?.id });
+      if (D.egg && Math.random() < dt / 240) g.props.spawn(Math.random() < 0.35 ? 'feather' : 'egg', a.x, a.y + 0.2, a.z, 0, { town: a.tame?.id });
     }
   }
 
@@ -222,6 +222,8 @@ export class Animals {
     const meat = a.def.meat + (hunt >= 3 && a.def.meat > 1 ? 1 : 0);
     for (let k = 0; k < meat; k++) g.props.pop('raw_meat', a.x, a.y + 0.6, a.z, 1.2);
     if (a.def.hide && (a.def.hide >= 1 || hunt >= 5 || Math.random() < a.def.hide + (hunt - 1) * 0.08)) g.props.pop('hide', a.x, a.y + 0.6, a.z, 1.0);
+    if (a.kind === 'wolf') for (let k = 0; k < 1 + (Math.random() < 0.4 ? 1 : 0); k++) g.props.pop('wolf_fang', a.x, a.y + 0.6, a.z, 1.0);
+    if (a.kind === 'chicken') for (let k = 0; k < 2; k++) g.props.pop('feather', a.x, a.y + 0.4, a.z, 0.8);
     g.skills.add('hunting', a.def.xp);
     if (a.def.hunter || a.kind === 'boar') g.skills.add('combat', 20);
     g.quests.event('kill', { kind: a.kind });

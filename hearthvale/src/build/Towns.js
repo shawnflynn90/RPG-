@@ -16,6 +16,17 @@ const SHOPS = {
   tavern: { title: 'Tavern', job: 'innkeeper', w: 4, floors: 2 },
   carpenter: { title: 'Carpenter', job: 'carpenter', w: 3 },
   hall: { title: 'Town Hall', job: 'reeve', w: 3 },
+  apothecary: { title: 'Apothecary', job: 'herbalist', w: 2 },
+};
+
+// what ends up on the shelves in each kind of building
+const SHELF_GOODS = {
+  home: ['clay_jar', 'book', 'candle', 'mug', 'bread', 'apple', 'clay_jar', 'potato'],
+  tavern: ['mug', 'mug', 'ale', 'cider', 'clay_jar', 'mug', 'candle', 'berry_wine'],
+  store: ['clay_jar', 'candle', 'rope', 'bread', 'potato', 'carrot', 'mug', 'apple', 'torch', 'book'],
+  bakery: ['bread', 'bread', 'flour', 'clay_jar', 'apple_pie', 'bread'],
+  hall: ['book', 'book', 'candle', 'clay_jar', 'book'],
+  apothecary: ['potion_heal', 'potion_stamina', 'chamomile', 'clay_jar', 'potion_swift', 'glowcap', 'book', 'moss', 'river_mint', 'potion_heal', 'candle', 'mountain_sage'],
 };
 
 export class Towns {
@@ -97,6 +108,11 @@ export class Towns {
     for (const h of info.houses) {
       if (!specials.length) break;
       if (h.kind === 'home' && !h.forSale) { h.kind = specials.shift(); h.title = SHOPS[h.kind].title; }
+    }
+    // towns have an apothecary in one of the smaller houses near the square
+    if (t.kind === 'city' || t.kind === 'town') {
+      const h = info.houses.find((x) => x.kind === 'home' && x.w === 2 && x.floors === 1) || info.houses.find((x) => x.kind === 'home');
+      if (h) { h.kind = 'apothecary'; h.title = SHOPS.apothecary.title; this.slots(h); }
     }
     // one or two houses stand empty, for sale
     const homes = info.houses.filter((h) => h.kind === 'home');
@@ -229,7 +245,7 @@ export class Towns {
       for (const [a, b] of [[5.5, 1.6], [8.6, 1.6], [8.6, 4.3]]) for (const d of [-0.8, 0.8]) for (const o of [-0.45, 0.45]) h.seats.push({ ...H(a + o, b + d), faceIn: d < 0 ? h.inward : front });
       h.idle = H(6.5, 3.0);
     } else {
-      h.work = { store: H(W / 2, 5.1), smithy: H(W / 2, 3.4), bakery: H(3.6, 3.4), carpenter: H(W / 2, 3.2), hall: H(W / 2, 4.3) }[h.kind] || H(W / 2, 3.5);
+      h.work = { store: H(W / 2, 5.1), smithy: H(W / 2, 3.4), bakery: H(3.6, 3.4), carpenter: H(W / 2, 3.2), hall: H(W / 2, 4.3), apothecary: H(W / 2, 3.4) }[h.kind] || H(W / 2, 3.5);
       h.beds = [H(W - 1.0, 4.9)];
       h.idle = H(1.5, 1.5);
     }
@@ -240,6 +256,22 @@ export class Towns {
     const P = this.game.props;
     const yF = t.level + 0.35;
     const put = (type, p, face, y = yF, extra = {}) => P.spawn(type, p.x, y, p.z, Math.atan2(face[0], face[1]), { rest: true, town: t.id, ...extra });
+    // a shelf with real, movable things on its boards
+    let seed = t.idx * 31;
+    const shelf = (p, face, kind) => {
+      const sh = put('shelf', p, face);
+      const pool = SHELF_GOODS[kind] || SHELF_GOODS.home;
+      const c = Math.cos(sh.rot), s = Math.sin(sh.rot);
+      for (const by of sh.def.boards) {
+        const n = 2 + (seed++ % 3);
+        for (let k = 0; k < n; k++) {
+          const it = pool[(seed++ * 7) % pool.length];
+          const lx = -0.42 + (k + 0.5) * (0.84 / n), lz = 0.02;
+          P.spawn(it, sh.x + lx * c + lz * s, sh.y + by + 0.01, sh.z - lx * s + lz * c, sh.rot + (seed % 5) * 0.3, { rest: true, town: t.id });
+        }
+      }
+      return sh;
+    };
     for (const h of info.houses) {
       const toFront = [-h.inward[0], -h.inward[1]], toBack = h.inward, toEnd = h.u, toStart = [-h.u[0], -h.u[1]];
       const W = h.w * G;
@@ -262,7 +294,7 @@ export class Towns {
           put('stove', h.H(0.75, 4.9), toEnd);
           put('barrel', h.H(0.5, 3.6), toEnd);
           put('chest', h.H(W - 0.5, 1.2), toStart);
-          put('shelf', h.H(W - 0.25, 3.0), toStart);
+          shelf(h.H(W - 0.25, 3.0), toStart, 'home');
           if (h.floors === 1) put('rug', h.H(W / 2 + 0.5, 3.0), toEnd);
           const foods = ['bread', 'apple', 'carrot', 'potato', 'egg', 'raw_fish'];
           put(foods[(h.A | 0) % foods.length], { x: tb.x, z: tb.z }, toEnd, yF + 0.8);
@@ -272,7 +304,7 @@ export class Towns {
         case 'tavern': {
           put('counter', h.H(2.0, 4.3), toFront);
           put('barrel', h.H(0.5, 5.4), toEnd); put('barrel', h.H(1.2, 5.5), toEnd);
-          put('shelf', h.H(3.2, 5.7), toFront);
+          shelf(h.H(3.2, 5.7), toFront, 'tavern');
           put('stove', h.H(0.7, 3.4), toEnd);
           for (const [a, b] of [[5.5, 1.6], [8.6, 1.6], [8.6, 4.3]]) {
             put('table', h.H(a, b), toEnd);
@@ -287,9 +319,8 @@ export class Towns {
         }
         case 'store': {
           put('counter', h.H(W / 2, 4.3), toFront);
-          put('shelf', h.H(1.0, 5.7), toFront); put('shelf', h.H(W - 1.0, 5.7), toFront);
+          shelf(h.H(1.0, 5.7), toFront, 'store'); shelf(h.H(W - 1.0, 5.7), toFront, 'store');
           put('crate', h.H(0.5, 0.6), toEnd); put('crate', h.H(0.5, 1.3), toEnd); put('barrel', h.H(W - 0.5, 0.6), toEnd);
-          for (const [k, it] of ['apple', 'bread', 'potato', 'carrot'].entries()) put(it, h.H(0.6 + k * 0.25, 5.7), toFront, yF + 0.64);
           put('lantern', h.H(W - 0.6, 3.5), toEnd);
           break;
         }
@@ -306,7 +337,7 @@ export class Towns {
           put('counter', h.H(3.6, 2.6), toFront);
           put('quern', h.H(5.2, 4.9), toFront);
           put('bread', h.H(3.3, 2.6), toFront, yF + 1.01); put('berry_pie', h.H(3.9, 2.6), toFront, yF + 1.01);
-          put('shelf', h.H(5.7, 1.5), toStart);
+          shelf(h.H(5.7, 1.5), toStart, 'bakery');
           break;
         }
         case 'carpenter': {
@@ -317,11 +348,20 @@ export class Towns {
           put('chair', h.H(W - 0.8, 1.0), toEnd); put('stool', h.H(W - 1.6, 1.0), toEnd);
           break;
         }
+        case 'apothecary': {
+          put('counter', h.H(W / 2, 2.6), toFront);
+          put('alchemy_table', h.H(1.4, 4.9), toFront);
+          shelf(h.H(W - 0.25, 4.2), toStart, 'apothecary');
+          shelf(h.H(W - 0.25, 1.4), toStart, 'apothecary');
+          put('potion_heal', h.H(W / 2 - 0.3, 2.6), toFront, yF + 1.01); put('potion_swift', h.H(W / 2 + 0.2, 2.6), toFront, yF + 1.01);
+          put('flowers', h.H(0.4, 0.5), toEnd); put('candle', h.H(W / 2 + 0.6, 2.6), toFront, yF + 1.01);
+          break;
+        }
         case 'hall': {
           put('table', h.H(W / 2, 3.4), toEnd);
           put('chair', h.H(W / 2, 4.3), toFront);
           put('bench', h.H(W / 2, 1.3), toBack);
-          put('chest', h.H(0.6, 5.4), toEnd); put('shelf', h.H(W - 0.6, 5.0), toStart);
+          put('chest', h.H(0.6, 5.4), toEnd); shelf(h.H(W - 0.6, 5.0), toStart, 'hall');
           put('flowers', h.H(0.5, 0.5), toEnd);
           break;
         }

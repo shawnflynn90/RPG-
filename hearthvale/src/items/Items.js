@@ -46,6 +46,15 @@ function fishBody(g, col, fin, y = 0) {
   for (const s of [-1, 1]) g.sphere(0.014, { x: 0.21, y: 0.07 + y, z: s * 0.045, color: C.black }); // eyes
 }
 
+function potion(name, color, value) {
+  return { name, w: 0.4, value, cat: 'potion', model: (g) => {
+    g.sphere(0.06, { y: 0.06, color: [0.85, 0.92, 0.95], vary: 0 });
+    g.sphere(0.052, { y: 0.058, sy: 0.85, color, vary: 0 });
+    g.cyl(0.018, 0.022, 0.06, 8, { y: 0.13, color: [0.85, 0.92, 0.95], vary: 0 });
+    g.cyl(0.02, 0.016, 0.025, 8, { y: 0.17, color: [0.6, 0.45, 0.3] });
+  } };
+}
+
 export const ITEMS = {
   // ----- materials -----
   log: { name: 'Log', w: 12, value: 4, cat: 'material', model: (g) => {
@@ -181,6 +190,35 @@ export const ITEMS = {
   locket: { name: 'Silver locket', w: 0.1, value: 40, cat: 'quest', model: (g) => { g.cyl(0.04, 0.04, 0.014, 12, { y: 0.007, color: [0.82, 0.84, 0.88] }); g.cyl(0.03, 0.03, 0.016, 12, { y: 0.008, color: [0.7, 0.72, 0.78] }); g.cyl(0.006, 0.006, 0.12, 4, { x: 0.08, y: 0.004, rz: H, color: [0.82, 0.84, 0.88] }); } },
   letter: { name: 'Sealed letter', w: 0.05, value: 1, cat: 'quest', model: (g) => { g.block(0.2, 0.01, 0.13, { color: [0.93, 0.89, 0.78] }); g.cyl(0.018, 0.018, 0.006, 8, { y: 0.012, color: [0.7, 0.1, 0.1] }); g.box(0.2, 0.002, 0.004, { y: 0.011, rx: 0, ry: 0.55, color: [0.8, 0.76, 0.66] }); g.box(0.2, 0.002, 0.004, { y: 0.011, ry: -0.55, color: [0.8, 0.76, 0.66] }); } },
 
+
+  // ----- odds and ends for shelves -----
+  clay_jar: { name: 'Clay jar', w: 1, value: 5, cat: 'goods', model: (g) => { g.cyl(0.07, 0.06, 0.16, 10, { y: 0.08, color: [0.7, 0.42, 0.28] }); g.cyl(0.05, 0.07, 0.03, 10, { y: 0.175, color: [0.66, 0.38, 0.25] }); g.cyl(0.055, 0.055, 0.02, 10, { y: 0.2, color: [0.85, 0.78, 0.6] }); g.cyl(0.071, 0.071, 0.02, 10, { y: 0.1, color: [0.85, 0.75, 0.55] }); } },
+  book: { name: 'Book', w: 0.6, value: 12, cat: 'goods', model: (g) => { g.block(0.24, 0.05, 0.17, { color: [0.45, 0.18, 0.15] }); g.block(0.225, 0.04, 0.16, { y: 0.005, x: 0.008, color: [0.93, 0.9, 0.8] }); g.box(0.012, 0.055, 0.17, { x: -0.115, y: 0.0275, color: [0.38, 0.14, 0.12] }); g.box(0.05, 0.002, 0.05, { y: 0.051, color: [0.85, 0.7, 0.3] }); } },
+  candle: { name: 'Candle', w: 0.3, value: 4, cat: 'goods', model: (g) => { g.cyl(0.06, 0.07, 0.02, 10, { y: 0.01, color: [0.6, 0.45, 0.25] }); g.cyl(0.025, 0.025, 0.14, 8, { y: 0.09, color: [0.95, 0.92, 0.8] }); g.cyl(0.003, 0.003, 0.02, 3, { y: 0.17, color: C.black }); g.cone(0.01, 0.03, 5, { y: 0.19, color: [1, 0.8, 0.3], vary: 0 }); } },
+  mug: { name: 'Mug', w: 0.3, value: 3, cat: 'goods', model: (g) => { g.cyl(0.045, 0.04, 0.1, 10, { y: 0.05, color: [0.55, 0.62, 0.68] }); g.prism([0, 0, 0.035, 0, 0.035, 0.07, 0, 0.07, 0, 0.055, 0.02, 0.055, 0.02, 0.015, 0, 0.015], 0.012, { x: 0.042, y: 0.015, color: [0.55, 0.62, 0.68] }); } },
+
+  // ----- alchemy: what grows where -----
+  chamomile: { name: 'Chamomile', w: 0.1, value: 4, cat: 'reagent', food: 2, model: (g) => { for (let i = 0; i < 5; i++) { const x = (i - 2) * 0.03; g.cyl(0.004, 0.004, 0.2, 3, { x, y: 0.01, z: i % 2 * 0.02, rz: H, color: C.green }); g.cyl(0.022, 0.022, 0.006, 8, { x: 0.1 + x * 0.3, y: 0.012, z: (i - 2) * 0.025, color: [0.98, 0.98, 0.95] }); g.cyl(0.009, 0.009, 0.01, 6, { x: 0.1 + x * 0.3, y: 0.016, z: (i - 2) * 0.025, color: [0.98, 0.8, 0.2] }); } } },
+  bloodroot: { name: 'Bloodroot', w: 0.15, value: 6, cat: 'reagent', model: (g) => { g.cyl(0.02, 0.012, 0.18, 6, { y: 0.02, rz: H, color: [0.6, 0.15, 0.15] }); for (let i = 0; i < 3; i++) g.cyl(0.004, 0.006, 0.08, 3, { x: -0.1, y: 0.02, z: (i - 1) * 0.02, rz: H + (i - 1) * 0.4, color: [0.5, 0.15, 0.12] }); g.ico(0.04, { x: 0.1, y: 0.03, sy: 0.5, color: [0.35, 0.5, 0.2] }); } },
+  glowcap: { name: 'Glowcap', w: 0.1, value: 9, cat: 'reagent', model: (g) => { g.cyl(0.018, 0.022, 0.09, 7, { y: 0.045, color: [0.75, 0.9, 0.95] }); g.sphere(0.06, { y: 0.095, sy: 0.5, color: [0.35, 0.85, 1.0] }); } },
+  moss: { name: 'Hearthmoss', w: 0.1, value: 4, cat: 'reagent', model: (g) => { for (let i = 0; i < 6; i++) g.ico(0.04, { x: Math.cos(i) * 0.04, y: 0.02, z: Math.sin(i * 1.7) * 0.04, sy: 0.45, color: [0.3, 0.5, 0.2] }); } },
+  snowbell: { name: 'Snowbell', w: 0.1, value: 10, cat: 'reagent', model: (g) => { g.cyl(0.004, 0.004, 0.22, 3, { y: 0.012, rz: H, color: [0.35, 0.55, 0.45] }); for (let i = 0; i < 3; i++) g.cone(0.025, 0.04, 6, { x: 0.05 + i * 0.04, y: 0.02, z: (i - 1) * 0.02, rx: Math.PI, color: [0.85, 0.92, 1.0] }); } },
+  mountain_sage: { name: 'Mountain sage', w: 0.1, value: 7, cat: 'reagent', model: (g) => { for (let i = 0; i < 7; i++) g.ico(0.03, { x: (i - 3) * 0.025, y: 0.02, z: (i % 3 - 1) * 0.025, sx: 1.6, sy: 0.4, color: [0.55, 0.65, 0.55] }); g.cyl(0.004, 0.004, 0.2, 3, { y: 0.01, rz: H, color: [0.45, 0.4, 0.3] }); } },
+  river_mint: { name: 'River mint', w: 0.1, value: 5, cat: 'reagent', food: 3, model: (g) => { g.cyl(0.004, 0.004, 0.2, 3, { y: 0.012, rz: H, color: [0.3, 0.5, 0.25] }); for (let i = 0; i < 6; i++) g.ico(0.032, { x: -0.05 + i * 0.025, y: 0.02, z: (i % 2 ? 1 : -1) * 0.025, sy: 0.35, color: [0.3, 0.72, 0.4] }); } },
+  wolf_fang: { name: 'Wolf fang', w: 0.05, value: 12, cat: 'reagent', model: (g) => g.cone(0.018, 0.08, 6, { y: 0.018, rz: -H, color: [0.95, 0.92, 0.82] }) },
+  quartz: { name: 'Quartz', w: 0.3, value: 14, cat: 'reagent', model: (g) => { for (let i = 0; i < 4; i++) g.cone(0.025, 0.11 - i * 0.015, 6, { x: (i - 1.5) * 0.03, y: 0.05, rz: (i - 1.5) * 0.3, color: [0.92, 0.88, 0.98], vary: 0.05 }); g.dodec(0.05, { y: 0.02, sy: 0.5, color: [0.55, 0.52, 0.5] }); } },
+  feather: { name: 'Feather', w: 0.01, value: 2, cat: 'reagent', model: (g) => { g.cyl(0.003, 0.003, 0.2, 3, { y: 0.005, rz: H, color: [0.9, 0.88, 0.8] }); flat(g, [-0.08, 0, 0.02, -0.03, 0.1, 0, 0.02, 0.03], 0.004, 0.002, [0.96, 0.95, 0.92]); } },
+
+  // ----- potions -----
+  potion_heal: potion('Healing draught', [0.85, 0.15, 0.2], 30),
+  potion_stamina: potion('Stamina tonic', [0.3, 0.8, 0.3], 22),
+  potion_swift: potion('Swiftness potion', [0.3, 0.75, 0.95], 34),
+  potion_strength: potion('Strength brew', [0.9, 0.5, 0.15], 34),
+  potion_nightsight: potion('Nightsight elixir', [0.55, 0.35, 0.9], 28),
+  potion_fortune: potion('Fortune elixir', [0.95, 0.8, 0.2], 40),
+  potion_burden: potion('Packmule tonic', [0.6, 0.45, 0.3], 26),
+  potion_growth: potion('Growth tonic', [0.45, 0.85, 0.2], 30),
+
   // ----- furniture & workstations (too bulky for the backpack: carry them in your arms) -----
   workbench: { name: 'Workbench', w: 30, value: 30, cat: 'station', bulky: true, station: 'workbench', model: (g) => {
     g.block(1.6, 0.1, 0.8, { y: 0.8, color: [0.66, 0.5, 0.32] });
@@ -230,6 +268,17 @@ export const ITEMS = {
     for (const x of [-0.35, 0.35]) g.block(0.08, 0.25, 0.6, { x, color: C.darkWood });
     g.cyl(0.03, 0.03, 0.1, 6, { x: 0.47, y: 0.42, rz: H, color: BRASS });
   } },
+  alchemy_table: { name: 'Alchemy table', w: 25, value: 70, cat: 'station', bulky: true, station: 'alchemy', model: (g) => {
+    g.block(1.4, 0.08, 0.7, { y: 0.78, color: [0.45, 0.32, 0.22] });
+    for (const [x, z] of [[-0.62, -0.28], [0.62, -0.28], [-0.62, 0.28], [0.62, 0.28]]) g.block(0.08, 0.78, 0.08, { x, z, color: C.darkWood });
+    g.block(1.25, 0.04, 0.55, { y: 0.22, color: C.darkWood });
+    g.cyl(0.07, 0.05, 0.08, 10, { x: -0.45, y: 0.9, z: 0.1, color: C.stone }); g.cyl(0.012, 0.012, 0.13, 5, { x: -0.43, y: 0.97, z: 0.1, rz: 0.4, color: C.stone }); // mortar and pestle
+    g.sphere(0.09, { x: 0.05, y: 0.96, z: -0.1, color: [0.75, 0.88, 0.92], vary: 0 }); g.sphere(0.08, { x: 0.05, y: 0.95, z: -0.1, sy: 0.7, color: [0.4, 0.85, 0.5], vary: 0 }); g.cyl(0.025, 0.03, 0.12, 8, { x: 0.05, y: 1.08, z: -0.1, color: [0.75, 0.88, 0.92] });
+    for (const [x, c] of [[0.35, [0.85, 0.15, 0.2]], [0.47, [0.3, 0.75, 0.95]], [0.57, [0.95, 0.8, 0.2]]]) { g.cyl(0.03, 0.035, 0.1, 8, { x, y: 0.87, z: 0.15, color: c, vary: 0 }); g.cyl(0.012, 0.012, 0.03, 6, { x, y: 0.935, z: 0.15, color: [0.6, 0.45, 0.3] }); }
+    g.block(0.22, 0.05, 0.16, { x: -0.1, y: 0.82, z: 0.18, ry: 0.3, color: [0.4, 0.2, 0.15] }); // book
+    g.cyl(0.02, 0.025, 0.12, 8, { x: -0.6, y: 0.88, z: -0.2, color: [0.95, 0.92, 0.8] }); // candle
+    g.cyl(0.03, 0.04, 0.22, 7, { x: 0.05, y: 0.33, z: 0, color: [0.3, 0.3, 0.32] }); // burner below
+  } },
   chest: { name: 'Chest', w: 15, value: 35, cat: 'furniture', bulky: true, container: 24, model: (g) => { g.block(0.9, 0.45, 0.55, { color: C.wood }); g.cyl(0.275, 0.275, 0.92, 10, { y: 0.45, rz: H, sy: 0.5, color: C.darkWood }); for (const x of [-0.3, 0.3]) { g.block(0.06, 0.46, 0.57, { x, color: C.iron }); } g.box(0.08, 0.1, 0.02, { y: 0.42, z: 0.285, color: BRASS }); } },
   barrel: { name: 'Barrel', w: 12, value: 25, cat: 'furniture', bulky: true, container: 12, model: (g) => { g.cyl(0.29, 0.26, 0.42, 12, { y: 0.21, color: C.wood }); g.cyl(0.26, 0.29, 0.42, 12, { y: 0.63, color: C.wood }); for (const y of [0.12, 0.42, 0.72]) g.cyl(0.3, 0.3, 0.04, 12, { y, color: C.iron }); g.cyl(0.25, 0.25, 0.02, 12, { y: 0.84, color: C.darkWood }); } },
   crate: { name: 'Crate', w: 6, value: 10, cat: 'furniture', bulky: true, container: 8, model: (g) => { g.block(0.58, 0.58, 0.58, { y: 0.01, color: C.plank }); for (const y of [0, 0.52]) for (const s of [-1, 1]) { g.box(0.62, 0.08, 0.06, { y: y + 0.04, z: s * 0.29, color: C.wood }); g.box(0.06, 0.08, 0.62, { y: y + 0.04, x: s * 0.29, color: C.wood }); } for (const s of [-1, 1]) g.box(0.06, 0.75, 0.02, { y: 0.3, z: s * 0.3, rz: 0.75, color: C.wood }); } },
@@ -238,7 +287,7 @@ export const ITEMS = {
   stool: { name: 'Stool', w: 3, value: 8, cat: 'furniture', bulky: true, seat: 0.5, model: (g) => { g.cyl(0.2, 0.2, 0.05, 10, { y: 0.48, color: C.wood }); for (let i = 0; i < 3; i++) g.cyl(0.022, 0.03, 0.5, 5, { x: Math.cos(i * 2.09) * 0.12, y: 0.24, z: Math.sin(i * 2.09) * 0.12, rx: Math.sin(i * 2.09) * 0.12, rz: -Math.cos(i * 2.09) * 0.12, color: C.darkWood }); } },
   table: { name: 'Table', w: 15, value: 25, cat: 'furniture', bulky: true, model: (g) => { for (let k = 0; k < 4; k++) g.block(1.6, 0.06, 0.22, { y: 0.71, z: -0.33 + k * 0.22, color: C.wood, vary: 0.08 }); for (const [x, z] of [[-0.68, -0.33], [0.68, -0.33], [-0.68, 0.33], [0.68, 0.33]]) g.block(0.09, 0.71, 0.09, { x, z, color: C.darkWood }); for (const z of [-0.33, 0.33]) g.block(1.3, 0.06, 0.04, { y: 0.6, z, color: C.darkWood }); } },
   bench: { name: 'Bench', w: 10, value: 18, cat: 'furniture', bulky: true, seat: 0.46, model: (g) => { g.block(1.6, 0.06, 0.35, { y: 0.4, color: C.wood }); for (const x of [-0.65, 0.65]) g.prism([-0.15, 0, 0.15, 0, 0.1, 0.4, -0.1, 0.4], 0.06, { x, ry: H, color: C.darkWood }); } },
-  shelf: { name: 'Shelf', w: 10, value: 20, cat: 'furniture', bulky: true, model: (g) => { g.block(1.2, 1.7, 0.03, { z: -0.165, color: C.darkWood }); for (const y of [0.05, 0.6, 1.15, 1.67]) g.block(1.2, 0.04, 0.36, { y, color: C.wood }); for (const x of [-0.58, 0.58]) g.block(0.04, 1.71, 0.36, { x, color: C.darkWood }); for (let k = 0; k < 4; k++) g.cyl(0.05, 0.05, 0.14, 8, { x: -0.4 + k * 0.12, y: 1.26, color: [[0.3, 0.45, 0.35], [0.6, 0.4, 0.25], [0.7, 0.7, 0.65], [0.4, 0.25, 0.2]][k] }); } },
+  shelf: { name: 'Shelf', w: 10, value: 20, cat: 'furniture', bulky: true, boards: [0.09, 0.64, 1.19], model: (g) => { g.block(1.2, 1.7, 0.03, { z: -0.165, color: C.darkWood }); for (const y of [0.05, 0.6, 1.15, 1.67]) g.block(1.2, 0.04, 0.36, { y, color: C.wood }); for (const x of [-0.58, 0.58]) g.block(0.04, 1.71, 0.36, { x, color: C.darkWood }); } },
   counter: { name: 'Shop counter', w: 25, value: 40, cat: 'station', bulky: true, station: 'counter', container: 30, model: (g) => { g.block(1.8, 0.95, 0.6, { color: C.wood }); g.block(1.9, 0.06, 0.7, { y: 0.95, color: C.darkWood }); for (let k = 0; k < 6; k++) g.block(0.28, 0.75, 0.02, { x: -0.75 + k * 0.3, y: 0.1, z: 0.305, color: k % 2 ? C.plank : [0.66, 0.5, 0.31] }); g.block(0.22, 0.14, 0.16, { x: 0.65, y: 1.01, color: [0.45, 0.3, 0.18] }); g.box(0.18, 0.02, 0.12, { x: 0.65, y: 1.16, color: BRASS }); } },
   sign: { name: 'Shop sign', w: 4, value: 10, cat: 'station', bulky: true, station: 'sign', model: (g) => { g.cyl(0.05, 0.06, 2.3, 7, { y: 1.15, color: C.darkWood }); g.block(0.95, 0.05, 0.05, { y: 2.05, x: 0.42, color: C.darkWood }); g.box(0.4, 0.04, 0.04, { x: 0.18, y: 1.86, rz: 0.75, color: C.darkWood }); for (const x of [0.15, 0.75]) g.cyl(0.005, 0.005, 0.15, 4, { x, y: 1.97, color: C.iron }); g.block(0.8, 0.5, 0.05, { x: 0.45, y: 1.4, color: C.plank }); g.block(0.82, 0.04, 0.06, { x: 0.45, y: 1.88, color: C.darkWood }); g.cyl(0.11, 0.11, 0.02, 10, { x: 0.45, y: 1.65, rx: H, color: BRASS }); } },
   lantern: { name: 'Lantern', w: 1.5, value: 30, cat: 'furniture', light: true, model: (g) => { g.block(0.2, 0.03, 0.2, { color: C.black }); g.block(0.15, 0.22, 0.15, { y: 0.03, color: [1.0, 0.85, 0.45], vary: 0 }); g.block(0.22, 0.03, 0.22, { y: 0.25, color: C.black }); g.cone(0.13, 0.1, 4, { y: 0.33, ry: 0.78, color: C.black }); g.cyl(0.03, 0.03, 0.015, 8, { y: 0.4, rx: H, color: C.black }); for (const [x, z] of [[-0.09, -0.09], [0.09, -0.09], [-0.09, 0.09], [0.09, 0.09]]) g.block(0.02, 0.24, 0.02, { x, y: 0.02, z, color: C.black }); } },
@@ -295,6 +344,9 @@ export const RECIPES = [
   { out: 'oven', n: 1, at: 'workbench', in: { stone: 14 }, skill: 'crafting', lvl: 4 },
   { out: 'keg', n: 1, at: 'workbench', in: { plank: 6, iron_ingot: 1 }, skill: 'crafting', lvl: 4 },
   { out: 'leather_pack', n: 1, at: 'workbench', in: { leather: 4, rope: 2 }, skill: 'crafting', lvl: 5 },
+  { out: 'alchemy_table', n: 1, at: 'workbench', in: { plank: 4, stone: 2, iron_ingot: 1 }, skill: 'crafting', lvl: 2 },
+  { out: 'clay_jar', n: 2, at: 'workbench', in: { stone: 1 }, skill: 'crafting' },
+  { out: 'candle', n: 2, at: 'workbench', in: { wheat: 1, stick: 1 }, skill: 'crafting' },
   // at an anvil
   { out: 'knife', n: 1, at: 'anvil', in: { iron_ingot: 1, stick: 1 }, skill: 'smithing' },
   { out: 'hammer', n: 1, at: 'anvil', in: { iron_ingot: 1, stick: 1 }, skill: 'smithing' },

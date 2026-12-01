@@ -20,6 +20,8 @@ import { Skills, SKILLS, xpToNext, MAX_LEVEL } from './systems/Skills.js';
 import { Law } from './systems/Law.js';
 import { Quests } from './systems/Quests.js';
 import { Detail } from './world/Detail.js';
+import { Alchemy, REAGENTS, EFFECTS } from './systems/Alchemy.js';
+import { Minds } from './npc/Minds.js';
 import { People } from './npc/People.js';
 import { Animals } from './npc/Animals.js';
 import { Talk } from './npc/Talk.js';
@@ -122,6 +124,8 @@ class Game {
     this.skills = new Skills(this);
     this.law = new Law(this);
     this.quests = new Quests(this);
+    this.minds = new Minds(this);
+    this.alchemy = new Alchemy(this);
     this.player = new Player(this);
     this.detail = new Detail(this);
     await step('Building the towns…');
@@ -176,6 +180,10 @@ class Game {
       setTimeout(() => this.ui.toast('Your Ideas list (top left) has a few suggestions. Press H to hide it.'), 4500);
     } else this.applySave(save);
     if (!this.quests.list.length) this.quests.assign();
+    for (const info of this.towns.byTown.values()) {
+      const herb = info.people.find((n) => n.job === 'herbalist');
+      if (herb && !this.quests.list.some((q) => q.giver === herb.id)) this.quests.offer(info.town.idx === 0 ? 'glowcaps' : 'remedy', info);
+    }
     this.player.setTool(this.tool);
     this.economy.day = this.sky.day;
     this.playing = true;
@@ -193,13 +201,14 @@ class Game {
     if (this.held) this.dropHeld(true);
     const p = this.player;
     const npcs = {};
-    for (const n of this.towns.people) if (n.memory.length || n.disposition) npcs[n.id] = [n.memory, n.disposition];
+    for (const n of this.towns.people) if (n.memory.length || n.disposition || n.anger || n.fear) npcs[n.id] = [n.memory, n.disposition, +(n.anger || 0).toFixed(2), +(n.fear || 0).toFixed(2), n.heard || [], n.lastMet];
     const data = {
       v: 1, player: { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, health: p.health, hunger: p.hunger, home: this.home || null },
       gold: this.gold, inv: this.inv.items, tool: this.tool, time: { day: this.sky.day, hour: this.sky.hour },
       props: this.props.serialize(), nature: this.nature.serialize(), farming: this.farming.serialize(), building: this.building.serialize(),
       economy: this.economy.serialize(), npcs, stats: this.stats, goals: [...this.goals], visited: [...this.visited],
       skills: this.skills.serialize(), law: this.law.serialize(), quests: this.quests.serialize(), gear: this.gear || {},
+      alchemy: this.alchemy.serialize(), rumors: this.minds.rumors,
     };
     const ok = store.set(SAVE_KEY, JSON.stringify(data));
     if (!ok) this.ui.toast('Could not save (browser storage is unavailable or full).');
@@ -215,7 +224,9 @@ class Game {
     this.farming.load(s.farming);
     this.economy.load(s.economy);
     if (this.economy.contracts.size === 0) this.economy.newDay(this.sky.day);
-    for (const n of this.towns.people) { const m = s.npcs?.[n.id]; if (m) { n.memory = m[0]; n.disposition = m[1]; } }
+    for (const n of this.towns.people) { const m = s.npcs?.[n.id]; if (m) { n.memory = m[0]; n.disposition = m[1]; n.anger = m[2] || 0; n.fear = m[3] || 0; n.heard = m[4] || []; n.lastMet = m[5]; } }
+    this.alchemy.load(s.alchemy);
+    this.minds.rumors = s.rumors || {};
     this.gold = s.gold; this.inv.items = s.inv || {}; this.tool = s.tool || null;
     this.stats = s.stats || {}; this.goals = new Set(s.goals || []); this.visited = new Set(s.visited || []);
     this.home = s.player.home;
@@ -342,6 +353,8 @@ class Game {
         <p class="note"><b>Skills:</b> everything you do trains a skill (K): woodcutting, mining, farming, fishing, hunting, cooking, crafting, smithing, building, trading and combat. Higher levels work faster, yield more, pay better and unlock recipes.</p>
         <p class="note"><b>Quests:</b> people with a "!" over their head need a hand. Talk to them; J shows your quests.</p>
         <p class="note"><b>Manners:</b> townsfolk own their houses, front yards and fields. Dig up or build on their yard and they'll warn you, then fight. Theft, hitting people or barging into homes at night gets you a fine, and the guard will come to collect: pay up, spend a night in the cells, or fight. Each town remembers how you behaved and prices follow.</p>
+        <p class="note"><b>People:</b> everyone has moods. Anger and fear rise with what you do (or what they see you do) and fade with time; trust grows with help, kind words and gifts ("Give a gift" when talking). News spreads through a town. If someone is angry enough to fight, or frightened of you, press E to talk them down: apologise, pay them off, threaten them or goad them.</p>
+        <p class="note"><b>Alchemy:</b> plants grow in their own places: chamomile in sunny meadows, bloodroot at forest edges, glowcaps deep in dark woods (they glow at night), hearthmoss on the forest floor, river mint on shores, mountain sage on rocky slopes, snowbells up near the snow. Wolves give fangs, hens feathers, high rocks quartz. Every ingredient has two hidden properties: taste one to learn the first, then brew two or three at an alchemy table and any property they share becomes a potion. Growth tonic is poured on crops (E while carrying it).</p>
         <p class="note"><b>Wild animals:</b> deer and rabbits run; boars fight back; wolves hunt in packs in the forests at night. Hold right click with a sword to block. A torch lights your way.</p>
         <p class="note"><b>Sleep</b> in a bed to skip the night and to make it your home.</p>`,
       actions: {},
@@ -558,6 +571,7 @@ class Game {
   }
 
   eatEffects(d) {
+    if (REAGENTS[d.id]) { const t = this.alchemy.taste(d.id); if (t) setTimeout(() => this.ui.toast(t), 400); }
     this.player.eat(d.food);
     if (d.heal) this.player.health = Math.min(this.player.maxHealth, this.player.health + d.heal);
     if (d.drink) { this.player.stamina = 100; this.audio.splash(); } else this.audio.eat();
@@ -642,11 +656,15 @@ class Game {
         this.holdGhost.visible = true;
         prompt = K(use, 'Place');
       } else { this.holdGhost.visible = false; prompt = K(use, 'Drop'); }
-      if (a?.kind === 'ground' && a.plot && !a.plot.crop && SEED_TO_CROP[this.held.type]) prompt = K(use, `Plant ${ITEMS[this.held.type].name.toLowerCase()}`);
+      const pour = this.held.type === 'potion_growth' && a?.kind === 'ground' && a.plot?.crop && this.farming.stage(a.plot, this.now()) < 1;
+      if (pour) prompt = K(use, 'Pour the growth tonic on the crop');
+      else if (a?.kind === 'ground' && a.plot && !a.plot.crop && SEED_TO_CROP[this.held.type]) prompt = K(use, `Plant ${ITEMS[this.held.type].name.toLowerCase()}`);
       else if (a?.kind === 'ground' && ITEMS[this.held.type].tree && !a.plot) prompt += ' · ' + K(isTouch ? 'Eat/Plant' : 'Right click', 'Plant');
       prompt += ` · ${K(isTouch ? 'Throw' : 'G', 'Throw')} · ${K(isTouch ? 'Rotate' : 'R', 'Turn')}${ITEMS[this.held.type].bulky ? '' : ' · ' + K(isTouch ? 'Stash' : 'Q', 'Pack')}${ITEMS[this.held.type].food ? ' · ' + K(isTouch ? 'Eat/Plant' : 'Right click', 'Eat') : ''}`;
+      if (ITEMS[this.held.type].cat === 'potion' && !pour) prompt += ` · ${K(isTouch ? 'Eat/Plant' : 'Right click', 'Drink')}`;
       if (hit('KeyE', 'Use') || hit('KeyF', 'Grab')) {
-        if (a?.kind === 'ground' && a.plot && !a.plot.crop && SEED_TO_CROP[this.held.type]) this.plantHeld(a.plot);
+        if (pour) { const pl = a.plot; pl.planted -= 3; this.farming.dirty = true; const h = this.held; this.held = null; this.props.remove(h); this.player.setTool(this.tool); this.audio.splash(); this.ui.toast('The crop shoots up before your eyes.'); this.skills.add('farming', 4); }
+        else if (a?.kind === 'ground' && a.plot && !a.plot.crop && SEED_TO_CROP[this.held.type]) this.plantHeld(a.plot);
         else if (into) into.fn();
         else if (spot) this.placeHeld(spot);
         else this.dropHeld();
@@ -654,7 +672,8 @@ class Game {
       } else if (hit('KeyG', 'Throw')) { this.throwHeld(); this.holdGhost.visible = false; }
       else if (hit('KeyQ', 'Stash')) { this.stashHeld(); this.holdGhost.visible = false; }
       else if (right) {
-        if (ITEMS[this.held.type].food) { const r = this.eat(this.held.type, true); if (r) this.ui.toast(r); }
+        if (ITEMS[this.held.type].cat === 'potion') { const h = this.held; this.held = null; this.noteTaking(h); this.props.remove(h); this.player.setTool(this.tool); this.audio.splash(); const r = this.alchemy.drink(h.type); if (r) this.ui.toast(r); }
+        else if (ITEMS[this.held.type].food) { const r = this.eat(this.held.type, true); if (r) this.ui.toast(r); }
         else if (ITEMS[this.held.type].tree && a?.kind === 'ground') this.plantTree(a.point);
         this.holdGhost.visible = false;
       }
@@ -747,7 +766,8 @@ class Game {
       case 'npc': {
         const n = a.npc;
         if (n.down) { add('E', `${n.name} is out cold`, () => {}); break; }
-        if (n.hostile) { add('Click', `<span class="bad">${n.name} is attacking you!</span>`, () => {}); break; }
+        if (n.hostile) { add('E', `<span class="bad">${n.name} is attacking you!</span> Talk them down`, () => this.talk.open(n)); break; }
+        if (n.fleeT > 0 || (n.fear || 0) >= 6) { add('E', `${n.name} is frightened of you`, () => this.talk.open(n)); break; }
         if (n.pursue) { add('E', `Talk to the guard about your fine`, () => this.law.confront(n)); break; }
         const q = !n.visitor && (this.quests.forNpc(n).length || this.quests.deliverTo(n));
         add('E', `Talk to ${n.visitor ? 'customer' : n.name}${q ? ' <b>(quest)</b>' : ''}`, () => this.talk.open(n));
@@ -811,6 +831,7 @@ class Game {
     if (d.station === 'anvil') return { label: 'Forge at the anvil', fn: () => this.openStation(p) };
     if (d.station === 'tanning') return { label: 'Use the tanning rack', fn: () => this.openStation(p) };
     if (d.station === 'brewing') return { label: 'Use the brewing keg', fn: () => this.openStation(p) };
+    if (d.station === 'alchemy') return { label: 'Use the alchemy table', fn: () => this.openAlchemy(p) };
     if (d.station === 'counter') {
       if (p.owner === 'player') return { label: 'Manage your shop', fn: () => this.openShop(p) };
       const keeper = [...this.people.active].find((n) => n.work && n.plan?.key === 'work' && Math.hypot(n.x - p.x, n.z - p.z) < 3);
@@ -855,7 +876,7 @@ class Game {
       const skill = tool === 'axe' ? 'woodcutting' : 'mining';
       if (tool === 'axe') this.audio.chop(); else this.audio.mine();
       this.nature.shake(o, P.pos.x, P.pos.z);
-      o.hp -= S.power(skill);
+      o.hp -= S.power(skill) * this.alchemy.strengthMult();
       S.add(skill, 2);
       this.chips(a.point, tool === 'axe' ? [0.75, 0.6, 0.4] : [0.6, 0.6, 0.6]);
       if (tool === 'pickaxe' && o.hp > 0 && Math.random() < 0.3) this.props.pop(def.drops[0][0], a.point.x, a.point.y, a.point.z, 1.5);
@@ -886,6 +907,7 @@ class Game {
             if (tool === 'pickaxe') {
               this.audio.crash();
               if (L >= 7 && o.type !== 'iron' && Math.random() < 0.35) this.props.pop('iron_ore', o.x, o.y + 0.8, o.z, 1.6);
+              if (o.y > 75 && Math.random() < 0.3 + L * 0.02) this.props.pop('quartz', o.x, o.y + 0.8, o.z, 1.6);
               S.add('mining', o.type === 'boulder' ? 14 : o.type === 'iron' ? 16 : 6);
             } else S.add('woodcutting', 3);
           }
@@ -907,7 +929,7 @@ class Game {
       }
       return;
     }
-    const dmg = (DAMAGE[tool] || 4) * (1 + (S.level('combat') - 1) * 0.08);
+    const dmg = (DAMAGE[tool] || 4) * (1 + (S.level('combat') - 1) * 0.08) * this.alchemy.strengthMult();
     if (a.kind === 'animal') {
       if (this.animals.hit(a.animal, dmg)) this.stats.hunted = (this.stats.hunted || 0) + 1;
       else S.add('combat', 1);
@@ -1056,7 +1078,7 @@ class Game {
         const list = this.inv.list();
         return `<div class="cols"><div><h3>Carrying</h3>${list.length ? list.map((id) => {
           const d = ITEMS[id];
-          return `<div class="row"><span class="name">${esc(d.name)} ×${this.inv.count(id)}<small>${d.w} kg each · worth ${d.value}g${d.food ? ` · food +${d.food}` : ''}</small></span><span class="btns">${id === 'leather_pack' ? `<button class="btn primary" data-act="wear" data-arg="${id}">Wear</button>` : ''}${d.food ? `<button class="btn" data-act="eat" data-arg="${id}">${d.drink ? 'Drink' : 'Eat'}</button>` : ''}${d.tool ? `<button class="btn" data-act="equip" data-arg="${id}">Equip</button>` : ''}<button class="btn" data-act="hold" data-arg="${id}" ${this.held ? 'disabled' : ''}>Hold</button><button class="btn" data-act="drop" data-arg="${id}">Drop</button></span></div>`;
+          return `<div class="row"><span class="name">${esc(d.name)} ×${this.inv.count(id)}<small>${d.w} kg each · worth ${d.value}g${d.food ? ` · food +${d.food}` : ''}</small></span><span class="btns">${d.cat === 'potion' ? `<button class="btn primary" data-act="drink" data-arg="${id}">Drink</button>` : ''}${REAGENTS[id] && !d.food ? `<button class="btn" data-act="taste" data-arg="${id}">Taste</button>` : ''}${id === 'leather_pack' ? `<button class="btn primary" data-act="wear" data-arg="${id}">Wear</button>` : ''}${d.food ? `<button class="btn" data-act="eat" data-arg="${id}">${d.drink ? 'Drink' : 'Eat'}</button>` : ''}${d.tool ? `<button class="btn" data-act="equip" data-arg="${id}">Equip</button>` : ''}<button class="btn" data-act="hold" data-arg="${id}" ${this.held ? 'disabled' : ''}>Hold</button><button class="btn" data-act="drop" data-arg="${id}">Drop</button></span></div>`;
         }).join('') : '<p class="note">Empty.</p>'}</div>
         <div><h3>Make by hand</h3>${hand.map((r, i) => this.recipeRow(r, i, 'craft', 'Make')).join('')}
         <p class="note">A workbench makes planks, furniture and workstations; an anvil forges tools; a furnace smelts ore. Skills (K) unlock more as they grow.</p>
@@ -1068,6 +1090,8 @@ class Game {
         hold: (id) => { const r = this.takeOut(id); if (!r) this.ui.closePanel(); return r; },
         drop: (id) => { if (!this.inv.take(id)) return null; const p = this.player.pos; this.props.pop(id, p.x - Math.sin(this.player.yaw), p.y + 1, p.z - Math.cos(this.player.yaw), 0.5); if (TOOLS.includes(id) && this.tool === id && !this.inv.count(id)) { this.tool = null; this.player.setTool(null); } return null; },
         craft: (i) => { const r = hand[+i]; return this.stations.craft(r, null); },
+        drink: (id) => { if (!this.inv.take(id)) return null; this.audio.splash(); return this.alchemy.drink(id); },
+        taste: (id) => { if (!this.inv.take(id)) return null; this.audio.eat(); return this.alchemy.taste(id); },
         wear: () => { this.inv.take('leather_pack'); this.gear = { ...(this.gear || {}), pack: true }; this.inv.capacity = 80; this.ui.toast('You can carry much more now.'); return null; },
       },
     });
@@ -1347,6 +1371,40 @@ class Game {
     return [...all.filter((x) => x.done).slice(-2), ...open.slice(0, 4)];
   }
 
+  openAlchemy(table) {
+    const A = this.alchemy;
+    let chosen = [];
+    let result = '';
+    const ingredients = () => Object.keys(REAGENTS).filter((k) => this.inv.count(k));
+    const props = (k) => REAGENTS[k].props.map((p) => (A.knows(k, p) ? `<span class="have">${esc(EFFECTS[p].name)}</span>` : '?')).join(', ');
+    this.ui.open({
+      id: 'alchemy', title: 'Alchemy table', sub: 'Pick two or three ingredients. Any property they share becomes a potion.',
+      body: () => {
+        const have = ingredients();
+        const known = (k) => REAGENTS[k].props.every((p) => A.knows(k, p));
+        const prev = chosen.length >= 2 && chosen.every(known) ? A.preview(chosen) : null;
+        return `${result ? `<p class="note" style="font-size:15px">${result}</p>` : ''}
+        <div class="cols"><div><h3>Your ingredients</h3>${have.length ? have.map((k) => `<div class="row"><span class="name">${esc(ITEMS[k].name)} ×${this.inv.count(k)}<small>${props(k)}</small></span><span class="btns"><button class="btn ${chosen.includes(k) ? 'primary' : ''}" data-act="pick" data-arg="${k}">${chosen.includes(k) ? 'Chosen' : 'Choose'}</button></span></div>`).join('') : '<p class="note">You have no ingredients. Gather plants out in the wild, or buy some at an apothecary.</p>'}
+          <div class="dlg-opts"><button class="btn primary" data-act="brew" ${chosen.length >= 2 ? '' : 'disabled'}>Brew ${chosen.map((k) => esc(ITEMS[k].name)).join(' + ') || ''}</button>${chosen.length ? '<button class="btn" data-act="clear">Clear</button>' : ''}</div>
+          ${prev ? `<p class="note">${prev.length ? `Will make: <span class="have">${esc(EFFECTS[prev[0]].name)}</span>` : '<span class="need">These share nothing.</span>'}</p>` : chosen.length >= 2 ? '<p class="note">You don\'t know these well enough to be sure what they will make.</p>' : ''}</div>
+        <div><h3>Notebook</h3>${Object.entries(REAGENTS).map(([k, r]) => `<div class="row"><span class="name">${esc(ITEMS[k].name)}<small>${props(k)}</small><small>Found: ${esc(r.where)}</small></span></div>`).join('')}
+          <p class="note">Tip: eat or taste an ingredient to learn its first property. Successful brews teach you the rest.</p></div></div>`;
+      },
+      actions: {
+        pick: (k) => { if (chosen.includes(k)) chosen = chosen.filter((x) => x !== k); else if (chosen.length < 3) chosen.push(k); },
+        clear: () => { chosen = []; },
+        brew: () => {
+          const r = A.brew(chosen);
+          if (r.err) return r.err;
+          if (r.fail) result = `<span class="need">${esc(r.text)}</span>`;
+          else { for (let i = 0; i < r.n; i++) this.give(r.potion, 1, table, true); result = `<span class="have">You brewed ${r.n > 1 ? r.n + ' × ' : ''}${esc(ITEMS[r.potion].name)}!</span> It's on the table.`; }
+          chosen = chosen.filter((k) => this.inv.count(k));
+          return null;
+        },
+      },
+    });
+  }
+
   openSkills() {
     const S = this.skills;
     this.ui.open({
@@ -1413,6 +1471,9 @@ class Game {
       this.stations.update(dt);
       this.business.update(dt, hour);
       this.law.update(dt);
+      this.minds.update(dt);
+      this.alchemy.update(dt);
+      this.inv.capacity = (this.gear?.pack ? 80 : 50) + this.alchemy.carryBonus();
       this.quests.update();
       this.skills.update(dt);
       this.ui.tracker();
@@ -1446,6 +1507,9 @@ class Game {
     if (this.playing) this.detail.update(cam);
     this.water.position.set(Math.round(cam.x / 50) * 50, WATER, Math.round(cam.z / 50) * 50);
     this.sky.update(cam, this.fogFar);
+    // nightsight: the dark lifts
+    if (this.playing && this.alchemy.on('nightsight')) { const nt = this.sky.night; this.sky.fill.color.setRGB(0.75, 0.85, 1); this.sky.fill.intensity += 1.4 * nt; this.sky.hemi.intensity += 0.6 * nt; this.scene.fog.far = Math.max(this.scene.fog.far, 600); }
+    else this.sky.fill.color.setRGB(1, 0.784, 0.565);
     this.renderer.autoClear = true;
     this.renderer.render(this.scene, this.camera);
     if (this.playing && P.hand.visible) {

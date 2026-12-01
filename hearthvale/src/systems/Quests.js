@@ -42,6 +42,12 @@ const T = {
   ale: { title: 'Ale for the Tavern', jobs: ['server'],
     text: () => 'We\'re down to the last barrel. Brew us some ale: four sheaves of wheat in a brewing keg makes three tankards. Bring six.',
     steps: [{ type: 'deliver', item: 'ale', n: 6 }], reward: { gold: 70, xp: { cooking: 50 }, rep: 4 } },
+  glowcaps: { title: 'Glowcaps for the Apothecary', jobs: ['herbalist'],
+    text: () => 'I\'m out of glowcaps. They grow in the deepest, darkest parts of the forest and you can spot them at night by their light. Bring me four?',
+    steps: [{ type: 'deliver', item: 'glowcap', n: 4 }], reward: { gold: 60, xp: { alchemy: 50 }, items: { potion_nightsight: 1 }, rep: 4 } },
+  remedy: { title: 'A Remedy for the Sick', jobs: ['herbalist'],
+    text: () => 'Half the village has a fever and I can\'t brew fast enough. Make two healing draughts at an alchemy table and bring them here. Herbs and hearthmoss both have healing in them.',
+    steps: [{ type: 'deliver', item: 'potion_heal', n: 2 }], reward: { gold: 90, xp: { alchemy: 70 }, rep: 6 } },
   letter: { title: 'A Letter to Deliver', jobs: ['reeve', 'townsfolk', 'shopkeeper', 'farmer'], courier: true,
     text: (n, q) => `Would you carry this letter to ${q.toName} in ${q.toTown}? It's important, and the roads are long. They'll pay you on delivery.`,
     steps: [{ type: 'carry' }], reward: { gold: 30, xp: { trading: 25 }, rep: 3 } },
@@ -60,7 +66,7 @@ export class Quests {
     const g = this.game;
     g.world.towns.forEach((t, ti) => {
       const info = g.towns.byTown.get(t.id);
-      const keys = ti === 0 ? ['firewood', 'home', 'apprentice', 'flour', 'business', 'locket', 'wolves', 'feast', 'letter'] : Object.keys(T).filter((k, i) => (i + ti * 3) % 4 === 0 || k === 'letter');
+      const keys = ti === 0 ? ['firewood', 'home', 'apprentice', 'flour', 'business', 'locket', 'wolves', 'feast', 'glowcaps', 'letter'] : Object.keys(T).filter((k, i) => (i + ti * 3) % 4 === 0 || k === 'letter');
       for (const k of keys) this.offer(k, info);
     });
   }
@@ -156,7 +162,7 @@ export class Quests {
 
   progressText(q, s) {
     const g = this.game;
-    const name = (it) => (Array.isArray(it) ? 'pies' : ITEMS[it].name.toLowerCase());
+    const name = (it) => (Array.isArray(it) ? 'pies' : ITEMS[it].name.toLowerCase().replace('draught', 'draughts'));
     switch (s.type) {
       case 'deliver': return `Bring ${s.n} ${name(s.item)} to ${q.giverName} (${Math.min(s.n, this.count(s.item))}/${s.n})`;
       case 'kill': return `Kill ${s.n} ${s.kind}s (${s.have}/${s.n})`;
@@ -188,7 +194,8 @@ export class Quests {
     for (const [k, v] of Object.entries(r.items || {})) g.give(k, v);
     if (r.rep) g.law.addRep(q.town, r.rep);
     const giver = g.towns.people.find((p) => p.id === q.giver);
-    if (giver) { giver.disposition = (giver.disposition || 0) + 3; giver.memory.push(`The newcomer helped me: ${q.title}.`); }
+    if (giver) g.minds.feel(giver, { anger: -3, fear: -2, trust: 3 }, `The newcomer helped me: ${q.title}.`);
+    g.minds.rumor(q.town, 'help', true, 'the help');
     g.stats.quests = (g.stats.quests || 0) + 1;
     g.audio.coins(); g.audio.chime();
     g.ui.toast(`Quest complete: ${q.title}. +${r.gold} gold${Object.keys(r.xp || {}).length ? ', ' + Object.entries(r.xp).map(([k, v]) => `+${v} ${SKILLS[k].name}`).join(', ') : ''}`);

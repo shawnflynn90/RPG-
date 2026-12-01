@@ -370,9 +370,29 @@ export class People {
 
   // standing about: turn to look at you when you're close, and sometimes say something
   notice(n, dt) {
-    const P = this.game.player.pos;
+    const g = this.game, P = g.player.pos;
     const d = Math.hypot(n.x - P.x, n.z - P.z);
     if (n.pose === 'sleep' || n.hidden || Math.abs(n.y - P.y) > 2.5) return;
+    g.minds.init(n);
+    // frightened people keep their distance
+    if (n.fear >= 5 && d < 5 && n.job !== 'guard') {
+      this.say(n, pick(['Stay away from me!', 'D-don\'t come any closer!', 'Leave me alone!']));
+      this.flee(n, 3);
+      return;
+    }
+    // a grudge can boil over
+    if (n.anger >= 8 && d < 2.5 && g.law.brave(n) && !(n.grudgeT > g.time)) {
+      n.grudgeT = g.time + 40;
+      if (Math.random() < 0.5) { this.say(n, pick(['You! I haven\'t forgotten what you did!', 'I\'ve been waiting for you!'])); this.attack(n, 'grudge'); return; }
+      this.say(n, pick(['I\'m watching you.', 'Don\'t push your luck.']));
+    }
+    // a drawn blade makes people nervous
+    if (g.tool === 'sword' && !g.held && d < 3 && n.job !== 'guard' && !(n.bladeT > g.time)) {
+      n.bladeT = g.time + 60;
+      g.minds.feel(n, { fear: 1 });
+      this.say(n, pick(['Careful where you point that!', 'Whoa, easy with the sword!', 'Put that away, you\'re scaring folk.']));
+      return;
+    }
     if (d < 3.5 && n.pose !== 'sit' && n.pose !== 'work') {
       const want = Math.atan2(P.x - n.x, P.z - n.z);
       let diff = ((want - n.face + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
@@ -391,6 +411,11 @@ export class People {
     const held = g.held?.def;
     const hour = g.sky.hour;
     const opts = [];
+    const mood = g.minds.mood(n);
+    if (mood === 'afraid' || mood === 'nervous') return pick(['...', 'P-please...', 'Oh, it\'s you...']);
+    if (mood === 'furious') return pick(['You\'ve got some nerve.', 'Get out of my sight.', 'Hmph!']);
+    if (mood === 'annoyed') opts.push('Hmph.', 'Still sore about earlier, you know.');
+    if (mood === 'friend') opts.push('Good to see you, friend!', 'Ah! Come by for supper sometime.', 'There\'s my favourite newcomer.');
     if (owed > 0) opts.push('I know what you did.', 'Criminal...', 'Guards should lock you up.');
     if (n.disposition <= -3) opts.push('Keep away from me.', 'Hmph.', 'I\'ve got my eye on you.');
     if (held && held.bulky) opts.push(`Moving house? That ${held.name.toLowerCase()} looks heavy.`, `Where are you off to with a ${held.name.toLowerCase()}?`);
@@ -440,6 +465,11 @@ export class People {
     if (!n.hostile) this.say(n, pick(n.job === 'guard' ? ['You\'re under arrest!', 'Stop, criminal!'] : ['Right, you\'re for it!', 'Come here!', 'That\'s it!']));
     n.hostile = true; n.pursue = false; n.why = why; n.lostT = 0; n.atkT = 0.5; n.windup = 0;
     n.hidden = false; n.path = [];
+    this.game.minds.feel(n, { anger: 2 });
+    if (n.job === 'guard' && why !== 'backup') {
+      for (const q of this.active) if (q !== n && q.job === 'guard' && q.town === n.town && !q.hidden && !q.down && !q.hostile && Math.hypot(q.x - n.x, q.z - n.z) < 70) { this.attack(q, 'backup'); }
+      this.say(n, 'To me! Guards!');
+    }
   }
 
   flee(n, secs) {
@@ -448,7 +478,7 @@ export class People {
   }
 
   calm(n) {
-    n.hostile = false; n.pursue = false; n.windup = 0; n.planKey = null; n.path = []; n.inside = null;
+    n.hostile = false; n.pursue = false; n.windup = 0; n.planKey = null; n.path = []; n.inside = null; n.rage = 0;
   }
 
   fight(n, dt) {
@@ -470,8 +500,8 @@ export class People {
     if (n.windup > 0) {
       n.windup -= dt;
       if (n.windup <= 0) {
-        if (d < 2.0) P.hurt(n.job === 'guard' ? 13 : 7, n.job === 'guard' ? 'a guard' : n.name, n);
-        n.atkT = 1.1 + Math.random() * 0.6;
+        if (d < 2.0) P.hurt((n.job === 'guard' ? 13 : 7) * (n.rage || 1), n.job === 'guard' ? 'a guard' : n.name, n);
+        n.atkT = (1.1 + Math.random() * 0.6) / (n.rage || 1);
       }
     } else if (n.atkT <= 0) n.windup = 0.45;
   }
@@ -487,9 +517,7 @@ export class People {
     // knocked back a little
     const a = Math.atan2(n.x - g.player.pos.x, n.z - g.player.pos.z);
     n.x += Math.sin(a) * 0.4; n.z += Math.cos(a) * 0.4;
-    n.disposition = (n.disposition || 0) - 3;
-    n.memory.push('The newcomer struck me.');
-    if (n.memory.length > 12) n.memory.shift();
+    g.minds.feel(n, { anger: 4, fear: 2, trust: -3 }, 'The newcomer struck me.');
     if (n.hp <= 0) {
       n.down = 45; n.hostile = false; n.pursue = false; n.hp = 0;
       this.say(n, 'Ugh...');
@@ -498,6 +526,14 @@ export class People {
       return;
     }
     if (first) g.law.crime('assault', { x: n.x, z: n.z, victim: n, town: g.world.towns.find((t) => t.id === n.town) });
+    // losing badly: yield and run (guards never yield)
+    if (n.hostile && n.job !== 'guard' && n.hp < n.maxHp * 0.35) {
+      this.calm(n);
+      this.say(n, pick(['Alright, alright! I yield!', 'Enough! Enough, I give up!', 'Stop! Please, you win!']));
+      g.minds.feel(n, { fear: 5 }, 'I lost a fight with the newcomer.');
+      this.flee(n, 12);
+      return;
+    }
     if (g.law.brave(n) || n.hostile) this.attack(n, 'hit');
     else { this.say(n, pick(['Ow! Please, stop!', 'Help! Somebody help!', 'Don\'t hurt me!'])); this.flee(n, 10); }
     g.skills.add('combat', 2);

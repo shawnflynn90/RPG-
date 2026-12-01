@@ -11,6 +11,7 @@ export const SKILLS = {
   smithing: { name: 'Smithing', how: 'Smelt and forge at a furnace and anvil', perks: ['Unlocks tools: axe at 2, pickaxe at 3, sword at 5'] },
   building: { name: 'Building', how: 'Raise building pieces', perks: ['Level 3: stone walls cost less', 'Level 5: one plank saved on every wall'] },
   trading: { name: 'Trading', how: 'Buy, sell and run a shop', perks: ['Each level: merchants give you better prices', 'Level 5: more customers at your shops'] },
+  alchemy: { name: 'Alchemy', how: 'Taste ingredients and brew potions', perks: ['Each level: stronger, longer-lasting potions', 'Now and then an extra potion from a brew'] },
   combat: { name: 'Combat', how: 'Fight wolves, boars and worse', perks: ['Each level: harder hits and more health'] },
 };
 

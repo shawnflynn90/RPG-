@@ -123,7 +123,7 @@ export class Law {
     if (kind === 'yard') {
       const stage = w.n >= 3 ? 'yard3' : w.n === 2 ? 'yard2' : 'yard1';
       this.game.people.say(who, pick(LINES[stage]));
-      for (const n of people) { n.disposition = (n.disposition || 0) - 1; n.memory.push('The newcomer dug up or built on our yard.'); this.game.people.lookAt(n); }
+      for (const n of people) { this.game.minds.feel(n, { anger: 2, trust: -1 }, 'The newcomer dug up or built on our yard.'); this.game.people.lookAt(n); }
       if (w.n >= 3) {
         for (const n of people) if (this.brave(n) || n === who) this.game.people.attack(n, 'yard');
         this.addRep(t.id, -4);
@@ -148,10 +148,10 @@ export class Law {
     this.addRep(t.id, -Math.ceil(fine / 6));
     const line = type === 'theft' ? LINES.theft : LINES.assault;
     let shouted = false;
+    const note = { theft: 'Saw the newcomer steal.', assault: 'Saw the newcomer attack someone.', knockout: 'Saw the newcomer beat someone senseless.', vandalism: 'Saw the newcomer vandalise the town.', trespass: 'Caught the newcomer in someone\'s home.', killing: 'Saw the newcomer kill a town hen.' }[type] || 'Saw the newcomer break the law.';
+    const sev = { knockout: 3, assault: 2, theft: 1, killing: 1, vandalism: 1, trespass: 1 }[type] || 1;
     for (const n of seen) {
-      n.disposition = (n.disposition || 0) - (n === ctx.victim ? 3 : 1);
-      n.memory.push({ theft: 'Saw the newcomer steal.', assault: 'Saw the newcomer attack someone.', knockout: 'Saw the newcomer beat someone senseless.', vandalism: 'Saw the newcomer vandalise the town.', trespass: 'Caught the newcomer in someone\'s home.', killing: 'Saw the newcomer slaughter a farm animal.' }[type] || 'Saw the newcomer break the law.');
-      if (n.memory.length > 12) n.memory.shift();
+      if (n !== ctx.victim) g.minds.feel(n, { anger: sev, fear: type === 'assault' || type === 'knockout' ? sev : 0, trust: -sev }, note);
       if (n.job === 'guard') { n.pursue = true; continue; }
       if (!shouted && n !== ctx.victim) { g.people.say(n, pick(line)); shouted = true; }
       if (type === 'assault' || type === 'knockout') {
@@ -159,6 +159,7 @@ export class Law {
         else if (n !== ctx.victim) g.people.flee(n, 10);
       }
     }
+    g.minds.rumor(t.id, type, false, { theft: 'the thieving', assault: 'the fight', knockout: 'the beating', vandalism: 'the vandalism', trespass: 'the break-in', killing: 'the dead hen' }[type] || 'the trouble');
     g.ui.toast(`Crime seen in ${t.name}: ${type}. Fine: ${this.bounty[t.id]} gold.`);
     return true;
   }

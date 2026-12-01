@@ -129,7 +129,8 @@ export class UI {
     document.getElementById('bar-stamina').style.width = `${p.stamina}%`;
     document.getElementById('bar-hunger').style.width = `${p.hunger}%`;
     const held = g.held ? `Carrying: <b>${esc(g.held.def.name)}</b>` : '';
-    this.set('held', `${held}<br><small>Pack ${g.inv.weight().toFixed(0)}/${g.inv.capacity} kg</small>`, 'innerHTML');
+    const fx = g.alchemy.hud();
+    this.set('held', `${fx.length ? `<small style="color:#c9a8ff">${fx.map(esc).join('<br>')}</small><br>` : ''}${held}<br><small>Pack ${g.inv.weight().toFixed(0)}/${g.inv.capacity} kg</small>`, 'innerHTML');
     // hotbar
     const slots = g.hotbar();
     const sig = slots.map((s) => s.id).join() + g.tool + (g.held ? 1 : 0);

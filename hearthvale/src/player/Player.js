@@ -88,6 +88,7 @@ export class Player {
     let sprinting = (input.down('ShiftLeft') || input.down('ShiftRight') || input.down('Sprint')) && ax.y > 0.2 && !this.crouch && !this.exhausted && load < 1;
     let speed = this.crouch ? 1.9 : 4.4;
     if (sprinting) speed = 7.8;
+    speed *= g.alchemy.speedMult();
     if (load >= 1) speed *= 0.55; // over-burdened
     else if (g.held && g.held.def.w > 20) speed *= 0.8;
 
@@ -190,7 +191,7 @@ export class Player {
     const gameHours = dt * 24 / (g.sky.minutesPerDay * 60);
     this.hunger = Math.max(0, this.hunger - gameHours * (100 / 22) * (sprinting ? 1.6 : 1));
     if (!sprinting) {
-      const regen = this.hunger > 0 ? 12 : 4;
+      const regen = (this.hunger > 0 ? 12 : 4) * (g.alchemy.on('stamina') ? 2.5 : 1);
       this.stamina = Math.min(100, this.stamina + dt * (this.onGround || this.sitting ? regen : regen / 2));
       if (this.stamina > 30) this.exhausted = false;
     }
@@ -267,9 +268,9 @@ export class Player {
     this.hand.add(this.arm);
     this.torchLight = new THREE.PointLight(0xffa860, 0, 16, 1.4);
     this.game.scene.add(this.torchLight);
-    const fg = new THREE.ConeGeometry(0.028, 0.085, 6); fg.translate(0, 0.042, 0);
+    const fg = new THREE.ConeGeometry(0.02, 0.06, 6); fg.translate(0, 0.03, 0);
     this.flame = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color: 0xff8a20, transparent: true, opacity: 0.9, depthWrite: false }));
-    const core = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.05, 6).translate(0, 0.025, 0), new THREE.MeshBasicMaterial({ color: 0xffe080 }));
+    const core = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.035, 6).translate(0, 0.017, 0), new THREE.MeshBasicMaterial({ color: 0xffe080 }));
     this.flame.add(core);
     this.flame.visible = false;
     this.hand.add(this.flame);
@@ -315,8 +316,8 @@ export class Player {
     this.flame.visible = torch;
     if (torch) {
       const bb = this.toolMesh.geometry.boundingBox;
-      this.flame.position.set(0, this.toolMesh.position.y + (bb.max.x - bb.min.x) * 0.36 + 0.02, 0);
-      this.flame.scale.set(1, 1 + Math.sin(this.game.time * 19) * 0.15, 1);
+      this.flame.position.set(0, this.toolMesh.position.y + (bb.max.x - bb.min.x) * 0.36 - 0.01, 0);
+      this.flame.scale.set(1 + Math.sin(this.game.time * 23) * 0.1, 1 + Math.sin(this.game.time * 19) * 0.25, 1);
     }
     this.torchLight.intensity = torch ? 2.2 + Math.sin(this.game.time * 13) * 0.25 : 0;
     this.torchLight.position.set(this.pos.x, this.pos.y + 1.9, this.pos.z);

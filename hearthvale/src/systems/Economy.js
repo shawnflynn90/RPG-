@@ -3,13 +3,14 @@
 import { ITEMS } from '../items/Items.js';
 
 export const SHOP_STOCK = {
-  store: ['bread', 'apple', 'potato', 'carrot', 'wheat_seeds', 'carrot_seeds', 'firewood', 'plank', 'stick', 'stone', 'rope', 'torch', 'lantern', 'fishing_rod', 'hoe', 'chest', 'barrel', 'crate', 'chair', 'table', 'bed', 'rug', 'flowers', 'counter', 'sign'],
+  store: ['clay_jar', 'candle', 'mug', 'book', 'bread', 'apple', 'potato', 'carrot', 'wheat_seeds', 'carrot_seeds', 'firewood', 'plank', 'stick', 'stone', 'rope', 'torch', 'lantern', 'fishing_rod', 'hoe', 'chest', 'barrel', 'crate', 'chair', 'table', 'bed', 'rug', 'flowers', 'counter', 'sign'],
   smith: ['iron_ingot', 'iron_ore', 'axe', 'pickaxe', 'hammer', 'hoe', 'knife', 'sword', 'lantern', 'anvil', 'stove', 'furnace'],
   baker: ['bread', 'berry_pie', 'apple_pie', 'flour', 'wheat', 'wheat_seeds', 'oven', 'quern'],
   carpenter: ['plank', 'log', 'stick', 'rope', 'workbench', 'tanning_rack', 'keg', 'chair', 'stool', 'table', 'bench', 'bed', 'chest', 'barrel', 'crate', 'shelf', 'counter', 'sign'],
   innkeeper: ['stew', 'roast_meat', 'cooked_fish', 'bread', 'mushroom_soup', 'fish_chowder', 'apple_pie', 'ale', 'cider'],
   server: ['stew', 'roast_meat', 'bread', 'ale'],
   reeve: [],
+  apothecary: ['potion_heal', 'potion_stamina', 'potion_swift', 'potion_nightsight', 'chamomile', 'moss', 'river_mint', 'mountain_sage', 'glowcap', 'snowbell', 'bloodroot', 'quartz', 'alchemy_table', 'clay_jar', 'candle'],
   produce: ['apple', 'carrot', 'potato', 'berries', 'herbs', 'wheat_seeds', 'carrot_seeds', 'sapling', 'pine_cone'],
   grocer: ['bread', 'egg', 'flour', 'potato', 'wheat', 'mushroom'],
   fishmonger: ['raw_fish', 'cooked_fish', 'fishing_rod', 'raw_meat', 'hide', 'leather'],
@@ -26,8 +27,9 @@ const BUYS = {
   grocer: (d) => d.cat === 'food' || d.cat === 'crop' || d.cat === 'dish',
   fishmonger: (d) => ['raw_fish', 'cooked_fish', 'raw_meat', 'hide', 'leather'].includes(d.id),
   reeve: () => false,
+  apothecary: (d) => d.cat === 'reagent' || d.cat === 'potion' || ['herbs', 'mushroom', 'berries'].includes(d.id),
 };
-const SHOP_OF_JOB = { shopkeeper: 'store', smith: 'smith', baker: 'baker', carpenter: 'carpenter', innkeeper: 'innkeeper', server: 'server', reeve: 'reeve' };
+const SHOP_OF_JOB = { herbalist: 'apothecary', shopkeeper: 'store', smith: 'smith', baker: 'baker', carpenter: 'carpenter', innkeeper: 'innkeeper', server: 'server', reeve: 'reeve' };
 
 export const buyPrice = (id) => Math.max(1, Math.ceil(ITEMS[id].value * 1.3));
 export const sellPrice = (id) => Math.max(1, Math.floor(ITEMS[id].value * 0.55));
@@ -79,8 +81,8 @@ export class Economy {
   }
 
   // ---------- trading with a merchant ----------
-  priceBuy(n, id) { const g = this.game; return Math.max(1, Math.ceil(ITEMS[id].value * 1.3 * g.skills.buyMult() * g.law.priceMult(n.town))); }
-  priceSell(n, id) { const g = this.game; return Math.max(1, Math.floor(ITEMS[id].value * 0.55 * g.skills.sellMult() / g.law.priceMult(n.town))); }
+  priceBuy(n, id) { const g = this.game; return Math.max(1, Math.ceil(ITEMS[id].value * 1.3 * g.skills.buyMult() * g.law.priceMult(n.town) * g.alchemy.priceBuy())); }
+  priceSell(n, id) { const g = this.game; return Math.max(1, Math.floor(ITEMS[id].value * 0.55 * g.skills.sellMult() / g.law.priceMult(n.town) * g.alchemy.priceSell())); }
 
   buy(n, id) {
     const g = this.game, s = this.stockFor(n), price = this.priceBuy(n, id);
