@@ -1,0 +1,295 @@
+// First-person body: walking, running, sprinting, crouching, jumping, swimming, stairs, a hunger meter,
+// and the hands you see (holding a tool, or nothing).
+import * as THREE from 'three';
+import { clamp, lerp } from '../core/math.js';
+import { HALF, WATER } from '../world/World.js';
+import { Geo, C } from '../core/Geo.js';
+
+const RADIUS = 0.32;
+const EYE = 1.65, EYE_CROUCH = 1.05;
+const GRAVITY = 21;
+const STEP = 0.55;
+
+export class Player {
+  constructor(game) {
+    this.game = game;
+    this.camera = game.camera;
+    this.pos = new THREE.Vector3();
+    this.vel = new THREE.Vector3();
+    this.yaw = 0; this.pitch = 0;
+    this.onGround = false;
+    this.crouch = false; this.eye = EYE;
+    this.health = 100; this.stamina = 100; this.hunger = 80;
+    this.swimming = false;
+    this.bobPhase = 0; this.bobAmt = 0; this.lastStepPhase = 0;
+    this.sens = 0.0022;
+    this.invertY = false;
+    this.exhausted = false;
+    this.swing = 0;
+    this.baseFov = 72;
+    this.sitting = null;
+    this.buildViewModel();
+  }
+
+  get head() { return this.pos.y + this.eye; }
+
+  place(x, z, yaw = this.yaw, y) {
+    const t = this.game.world.height(x, z);
+    const s = this.game.collision.groundAt(x, z, RADIUS, (y ?? t) + 0.6);
+    this.pos.set(x, y ?? Math.max(t, s), z);
+    this.vel.set(0, 0, 0);
+    this.yaw = yaw; this.pitch = 0;
+    this.sitting = null;
+  }
+
+  groundAt(x, z, feetY) {
+    const g = this.game;
+    const t = g.world.height(x, z);
+    const s = g.collision.groundAt(x, z, RADIUS, feetY + STEP);
+    const n = g.nature.standTop(x, z, feetY + STEP);
+    const m = Math.max(s, n);
+    return m > t ? { h: m, structure: true } : { h: t, structure: false };
+  }
+
+  update(dt, input) {
+    const g = this.game;
+    const [mx, my] = input.consumeLook();
+    this.yaw -= mx * this.sens;
+    this.pitch -= my * this.sens * (this.invertY ? -1 : 1);
+    this.pitch = clamp(this.pitch, -1.5, 1.5);
+    const ax = input.axis();
+
+    // sitting on a chair: any movement stands you up
+    if (this.sitting) {
+      if (Math.abs(ax.x) + Math.abs(ax.y) > 0.3 || input.hit('Space')) { this.pos.copy(this.sitting.stand); this.sitting = null; }
+      else {
+        this.vel.set(0, 0, 0);
+        this.pos.copy(this.sitting.at);
+        this.eye = lerp(this.eye, 1.15, 1 - Math.exp(-8 * dt));
+        this.applyCamera(0, 0, dt, false);
+        this.vitals(dt, false);
+        this.updateViewModel(dt, 0, false);
+        return;
+      }
+    }
+
+    const wantCrouch = input.down('KeyC') || input.down('ControlLeft') || input.down('Crouch');
+    if (!wantCrouch && this.crouch) {
+      const ceil = g.collision.ceilingAt(this.pos.x, this.pos.z, RADIUS, this.pos.y);
+      if (ceil - this.pos.y > EYE + 0.2) this.crouch = false;
+    } else if (wantCrouch) this.crouch = true;
+
+    const load = g.carryLoad();
+    let sprinting = (input.down('ShiftLeft') || input.down('ShiftRight') || input.down('Sprint')) && ax.y > 0.2 && !this.crouch && !this.exhausted && load < 1;
+    let speed = this.crouch ? 1.9 : 4.4;
+    if (sprinting) speed = 7.8;
+    if (load >= 1) speed *= 0.55; // over-burdened
+    else if (g.held && g.held.def.w > 20) speed *= 0.8;
+
+    const depth = WATER - this.pos.y;
+    const wasSwimming = this.swimming;
+    this.swimming = depth > 1.25;
+    if (this.swimming && !wasSwimming && this.vel.y < -3) g.audio.splash();
+    if (this.swimming) speed = sprinting ? 3.6 : 2.4;
+    if (depth > 0.6 && !this.swimming) speed *= 0.65;
+    if (sprinting && (ax.x || ax.y)) {
+      this.stamina -= dt * (this.swimming ? 12 : 14);
+      if (this.stamina <= 0) { this.stamina = 0; this.exhausted = true; }
+    }
+    this.vitals(dt, sprinting);
+
+    const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
+    const fx = -sin, fz = -cos, rx = cos, rz = -sin;
+    let wx = fx * ax.y + rx * ax.x, wz = fz * ax.y + rz * ax.x;
+    const wl = Math.hypot(wx, wz);
+    if (wl > 1) { wx /= wl; wz /= wl; }
+    const accel = this.onGround || this.swimming ? 14 : 2.5;
+    const k = 1 - Math.exp(-accel * dt);
+    this.vel.x = lerp(this.vel.x, wx * speed, k);
+    this.vel.z = lerp(this.vel.z, wz * speed, k);
+
+    // steep mountainsides make you slide
+    let steep = false;
+    if (this.onGround && !this.groundIsStructure) {
+      const sl = g.world.slope(this.pos.x, this.pos.z);
+      if (sl > 1.25) {
+        steep = true;
+        const e = 1;
+        const dx = g.world.height(this.pos.x + e, this.pos.z) - g.world.height(this.pos.x - e, this.pos.z);
+        const dz = g.world.height(this.pos.x, this.pos.z + e) - g.world.height(this.pos.x, this.pos.z - e);
+        const dl = Math.hypot(dx, dz) || 1;
+        const ux = -dx / dl, uz = -dz / dl; // downhill
+        const into = -(this.vel.x * ux + this.vel.z * uz);
+        if (into > 0) { this.vel.x += ux * into; this.vel.z += uz * into; }
+        this.vel.x += ux * (sl - 1.25) * 30 * dt; this.vel.z += uz * (sl - 1.25) * 30 * dt;
+      }
+    }
+
+    if (this.swimming) {
+      const target = WATER - 1.35;
+      this.vel.y = lerp(this.vel.y, (target - this.pos.y) * 3 + (input.down('Space') || input.down('Jump') ? 2.2 : 0), 1 - Math.exp(-4 * dt));
+      this.onGround = false;
+    } else {
+      if ((input.hit('Space') || input.hit('Jump')) && this.onGround && !steep && this.stamina > 5) {
+        this.vel.y = this.crouch ? 4.5 : 6.6;
+        this.onGround = false;
+        this.stamina -= 5;
+      }
+      this.vel.y = Math.max(-55, this.vel.y - GRAVITY * dt);
+    }
+
+    const prevY = this.pos.y;
+    this.pos.x += this.vel.x * dt;
+    this.pos.z += this.vel.z * dt;
+    const head = this.pos.y + (this.crouch ? 1.2 : 1.8);
+    g.collision.resolve(this.pos, RADIUS, this.pos.y, head, this.pos.y + STEP);
+    g.nature.resolve(this.pos, RADIUS, this.pos.y);
+    const B = HALF - 30;
+    this.pos.x = clamp(this.pos.x, -B, B); this.pos.z = clamp(this.pos.z, -B, B);
+    this.pos.y += this.vel.y * dt;
+    // ceilings
+    const ceil = g.collision.ceilingAt(this.pos.x, this.pos.z, RADIUS * 0.8, prevY);
+    const hh = this.crouch ? 1.25 : 1.85;
+    if (this.pos.y + hh > ceil && ceil < Infinity) { this.pos.y = Math.min(this.pos.y, ceil - hh); if (this.vel.y > 0) this.vel.y = 0; }
+
+    const gr = this.groundAt(this.pos.x, this.pos.z, prevY);
+    this.groundIsStructure = gr.structure;
+    const wasGround = this.onGround;
+    if (this.pos.y <= gr.h + 0.02 || (wasGround && this.vel.y <= 0 && this.pos.y - gr.h < 0.6 && !this.swimming)) {
+      if (!wasGround && this.vel.y < -15 && !this.swimming) this.hurt((-this.vel.y - 15) * 6, 'a fall');
+      else if (!wasGround && this.vel.y < -4) g.audio.footstep(this.surface, 1.3);
+      this.pos.y = gr.h;
+      if (this.vel.y < 0) this.vel.y = 0;
+      this.onGround = true;
+    } else this.onGround = false;
+    if (this.swimming) this.onGround = false;
+
+    const hs = Math.hypot(this.vel.x, this.vel.z);
+    const moving = this.onGround && hs > 0.5;
+    this.bobAmt = lerp(this.bobAmt, moving ? Math.min(1, hs / 5) : 0, 1 - Math.exp(-8 * dt));
+    if (moving || this.swimming) this.bobPhase += dt * (sprinting ? 2.6 : this.crouch ? 1.2 : 1.85) * Math.PI;
+    const stepPhase = Math.floor(this.bobPhase / Math.PI);
+    if (moving && stepPhase !== this.lastStepPhase) {
+      this.surface = depth > 0.05 ? 'water' : gr.structure ? 'wood' : ({ road: 'dirt', street: 'stone', plaza: 'stone', sand: 'sand', snow: 'snow', rock: 'stone' }[g.world.groundAt(this.pos.x, this.pos.z)] || 'grass');
+      g.audio.footstep(this.surface, this.crouch ? 0.5 : sprinting ? 1.3 : 1);
+    }
+    this.lastStepPhase = stepPhase;
+    this.eye = lerp(this.eye, this.crouch ? EYE_CROUCH : this.swimming ? 1.45 : EYE, 1 - Math.exp(-10 * dt));
+    this.applyCamera(hs, sprinting, dt, true);
+    this.updateViewModel(dt, hs, sprinting);
+  }
+
+  vitals(dt, sprinting) {
+    const g = this.game;
+    // an in-game day empties a full belly
+    const gameHours = dt * 24 / (g.sky.minutesPerDay * 60);
+    this.hunger = Math.max(0, this.hunger - gameHours * (100 / 22) * (sprinting ? 1.6 : 1));
+    if (!sprinting) {
+      const regen = this.hunger > 0 ? 12 : 4;
+      this.stamina = Math.min(100, this.stamina + dt * (this.onGround || this.sitting ? regen : regen / 2));
+      if (this.stamina > 30) this.exhausted = false;
+    }
+    if (this.hunger <= 0) this.health = Math.max(1, this.health - dt * 0.4);
+    else if (this.hunger > 30) this.health = Math.min(100, this.health + dt * 0.8);
+  }
+
+  applyCamera(hs, sprinting, dt, bob) {
+    const bobY = bob ? Math.sin(this.bobPhase * 2) * 0.04 * this.bobAmt : 0;
+    const bobX = bob ? Math.cos(this.bobPhase) * 0.03 * this.bobAmt : 0;
+    const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
+    const cam = this.camera;
+    cam.position.set(this.pos.x + rx * bobX, this.pos.y + this.eye + bobY, this.pos.z + rz * bobX);
+    cam.rotation.order = 'YXZ';
+    cam.rotation.set(this.pitch, this.yaw, 0);
+    const fov = this.baseFov + (sprinting && hs > 6 ? 6 : 0);
+    if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = lerp(cam.fov, fov, 1 - Math.exp(-6 * dt)); cam.updateProjectionMatrix(); }
+  }
+
+  hurt(n, cause) {
+    this.health -= n;
+    this.game.audio.hit();
+    this.game.ui.flash();
+    if (this.health <= 0) this.game.onDeath(cause);
+  }
+
+  eat(food) {
+    this.hunger = Math.min(100, this.hunger + food);
+    this.health = Math.min(100, this.health + food * 0.3);
+  }
+
+  sit(at, stand, yaw) {
+    this.sitting = { at: at.clone(), stand: stand.clone() };
+    this.pos.copy(at);
+    if (yaw !== undefined) this.yaw = yaw;
+  }
+
+  // ---------- swinging the tool in hand ----------
+  startSwing() {
+    if (this.swing > 0) return false;
+    this.swing = 1;
+    this.hitDone = false;
+    this.game.audio.swoosh();
+    this.stamina = Math.max(0, this.stamina - 3);
+    return true;
+  }
+
+  // ---------- view model ----------
+  buildViewModel() {
+    this.viewScene = new THREE.Scene();
+    this.viewCam = new THREE.PerspectiveCamera(60, 1, 0.01, 10);
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x554433, 1.4);
+    this.viewScene.add(hemi);
+    this.viewSun = new THREE.DirectionalLight(0xffffff, 1.4);
+    this.viewSun.position.set(0.5, 1, 0.6);
+    this.viewScene.add(this.viewSun);
+    this.viewHemi = hemi;
+    this.hand = new THREE.Group();
+    this.viewScene.add(this.hand);
+    const g = new Geo(500);
+    g.box(0.11, 0.11, 0.42, { z: 0.22, color: [0.42, 0.33, 0.24] }); // sleeve
+    g.box(0.09, 0.08, 0.1, { z: -0.02, color: [0.86, 0.66, 0.52] }); // hand
+    g.box(0.025, 0.06, 0.09, { x: 0.055, y: 0.01, z: -0.04, color: [0.86, 0.66, 0.52] }); // thumb
+    this.arm = new THREE.Mesh(g.build(), this.game.mat);
+    this.hand.add(this.arm);
+    this.toolMesh = new THREE.Mesh(undefined, this.game.mat);
+    this.toolMesh.visible = false;
+    this.hand.add(this.toolMesh);
+    this.toolId = null;
+  }
+
+  setTool(id) {
+    if (id === this.toolId) return;
+    this.toolId = id;
+    if (!id) { this.toolMesh.visible = false; return; }
+    this.toolMesh.geometry = this.game.itemModels[id];
+    this.toolMesh.visible = true;
+    // item models lie along +x with the handle at -x: stand the tool up in the fist
+    // handle runs up through the fist, the head sits above and points forward
+    this.toolMesh.rotation.set(0, Math.PI, Math.PI / 2);
+    this.toolMesh.scale.setScalar(0.72);
+    const bb = this.toolMesh.geometry.boundingBox;
+    const len = bb.max.x - bb.min.x;
+    this.toolMesh.position.set(0, len * 0.25, 0);
+  }
+
+  updateViewModel(dt, hs, sprinting) {
+    const vc = this.viewCam;
+    vc.aspect = this.camera.aspect; vc.updateProjectionMatrix();
+    const prev = this.swing;
+    this.swing = Math.max(0, this.swing - dt * 2.8);
+    if (prev > 0.45 && this.swing <= 0.45 && !this.hitDone) { this.hitDone = true; this.game.onSwingHit(); }
+    const s = this.swing;
+    // wind up then chop down
+    const wind = s > 0.6 ? (1 - s) / 0.4 : s / 0.6;
+    const bob = Math.sin(this.bobPhase * 2) * 0.012 * this.bobAmt;
+    const sway = Math.cos(this.bobPhase) * 0.012 * this.bobAmt;
+    const show = !this.game.held;
+    this.hand.visible = show && !this.sitting;
+    this.hand.position.set(0.34 + sway, -0.36 + bob - (sprinting ? 0.03 : 0), -0.55);
+    const chop = s > 0.6 ? -wind * 0.9 : wind * 1.3 - 0.0;
+    this.hand.rotation.set(-0.15 + (s > 0 ? (s > 0.6 ? -wind * 0.7 : wind * 1.25 - 0.2) : 0), 0.1, s > 0 ? chop * 0.15 : 0);
+    const night = this.game.sky.night;
+    this.viewHemi.intensity = 1.4 - night * 0.9;
+    this.viewSun.intensity = 1.4 - night * 1.1;
+  }
+}

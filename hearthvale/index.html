@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Hearthvale</title>
+  <meta name="description" content="A light first-person sandbox life in a big medieval valley: chop, build, farm, cook, trade and run your own business." />
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="hud" class="hidden">
+    <div id="topbar">
+      <div id="place"></div>
+      <div id="clock"></div>
+      <div id="gold"></div>
+    </div>
+    <div id="crosshair"></div>
+    <div id="prompt"></div>
+    <div id="toasts"></div>
+    <div id="subtitle"></div>
+    <div id="bars">
+      <div class="bar"><span>Health</span><i id="bar-health"></i></div>
+      <div class="bar"><span>Stamina</span><i id="bar-stamina"></i></div>
+      <div class="bar"><span>Food</span><i id="bar-hunger"></i></div>
+    </div>
+    <div id="held"></div>
+    <div id="hotbar"></div>
+    <div id="buildbar" class="hidden"></div>
+    <div id="goals"></div>
+    <div id="flash"></div>
+    <div id="lockhint" class="hidden">Click to look around</div>
+    <div id="touch" class="hidden">
+      <div id="stick"><i></i></div>
+      <div class="tbtns">
+        <button data-key="Use">Use</button>
+        <button data-key="Grab">Grab</button>
+        <button data-key="Swing">Swing</button>
+        <button data-key="Jump">Jump</button>
+        <button data-key="Sprint">Run</button>
+        <button data-key="Throw">Throw</button>
+        <button data-key="Stash">Stash</button>
+        <button data-key="Rotate">Rotate</button>
+        <button data-key="Remove">Remove</button>
+        <button data-key="Secondary">Eat/Plant</button>
+        <button data-key="Crouch">Crouch</button>
+      </div>
+      <div class="tmenu">
+        <button data-key="Tab">Bag</button>
+        <button data-key="KeyB">Build</button>
+        <button data-key="KeyM">Map</button>
+        <button data-key="Escape">Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="panel" class="hidden" role="dialog" aria-modal="true">
+    <div class="panel-box">
+      <header><div><h2 id="panel-title"></h2><p id="panel-sub"></p></div><button id="panel-close" aria-label="Close">✕</button></header>
+      <div id="panel-body"></div>
+    </div>
+  </div>
+
+  <div id="map" class="hidden">
+    <canvas id="map-canvas"></canvas>
+    <div id="map-info"></div>
+    <button id="map-close">Close map (M)</button>
+  </div>
+
+  <div id="title" class="screen">
+    <div class="title-box">
+      <h1>Hearthvale</h1>
+      <p class="tag">Chop. Build. Farm. Cook. Trade. Live however you like.</p>
+      <div id="loading">Shaping the valley…</div>
+      <div id="title-buttons" class="hidden">
+        <button id="btn-continue" class="primary hidden">Continue</button>
+        <button id="btn-new">New life</button>
+        <button id="btn-howto">How to play</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="pause" class="screen hidden">
+    <div class="title-box">
+      <h2>Paused</h2>
+      <button id="btn-resume" class="primary">Resume</button>
+      <button id="btn-settings">Settings</button>
+      <button id="btn-howto2">How to play</button>
+      <button id="btn-save">Save</button>
+      <button id="btn-newgame">Start a new life</button>
+    </div>
+  </div>
+
+  <div id="fade"></div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

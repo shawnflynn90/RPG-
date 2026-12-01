@@ -1,0 +1,1311 @@
+// Hearthvale: a light first-person sandbox life. This file wires the world together and handles what
+// you can do with your hands: pick things up, carry, place, throw, stash, chop, mine, dig, build,
+// cook, trade and run a business.
+import * as THREE from 'three';
+import { Input } from './core/Input.js';
+import { World, WATER, HALF } from './world/World.js';
+import { Terrain } from './world/Terrain.js';
+import { Sky } from './world/Sky.js';
+import { Nature, NATURE } from './world/Nature.js';
+import { Collision } from './world/Collision.js';
+import { ITEMS, RECIPES, recipesAt, buildItemModels, FIRE_STATIONS } from './items/Items.js';
+import { Props } from './items/Props.js';
+import { Inventory } from './items/Inventory.js';
+import { Building, PIECES, BUILD_ORDER } from './build/Building.js';
+import { Towns } from './build/Towns.js';
+import { Farming, CROPS, SEED_TO_CROP } from './systems/Farming.js';
+import { Economy, Business, buyPrice, sellPrice } from './systems/Economy.js';
+import { Stations } from './systems/Stations.js';
+import { People } from './npc/People.js';
+import { Animals } from './npc/Animals.js';
+import { Talk } from './npc/Talk.js';
+import { Player } from './player/Player.js';
+import { Audio } from './audio/Audio.js';
+import { UI, esc } from './ui/UI.js';
+
+const SAVE_KEY = 'hearthvale-save-v1';
+const SET_KEY = 'hearthvale-settings-v1';
+const $ = (s) => document.querySelector(s);
+const TOOLS = ['axe', 'pickaxe', 'hammer', 'hoe', 'fishing_rod', 'sword'];
+const GOALS = [
+  ['fell', 'Fell a tree with your axe (left click)'],
+  ['craft:workbench', 'Make a workbench (Tab, then craft by hand)'],
+  ['craft:plank', 'Saw planks at the workbench (E on it)'],
+  ['build:foundation', 'Lay a foundation (B for building)'],
+  ['build:roof', 'Raise walls, a door and a roof'],
+  ['cook', 'Cook a meal (campfire, stove or oven)'],
+  ['plant', 'Till soil with a hoe and plant seeds'],
+  ['sell', 'Sell something to a merchant'],
+  ['job', 'Finish a job from a town notice board'],
+  ['shop', 'Open your own shop or restaurant (craft a counter)'],
+];
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } },
+  del(k) { try { localStorage.removeItem(k); } catch { /* ignore */ } },
+};
+
+class Game {
+  constructor() {
+    this.canvas = $('#game');
+    this.settings = Object.assign({ quality: matchMedia('(pointer: coarse)').matches ? 0 : 1, sens: 1, volume: 0.8, music: 0.5, day: 24, goals: true }, JSON.parse(store.get(SET_KEY) || '{}'));
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: this.settings.quality >= 1, powerPreference: 'high-performance' });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(72, 1, 0.08, 6000);
+    this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    this.input = new Input(this.canvas);
+    this.audio = new Audio();
+    this.ui = new UI(this);
+    this.time = 0;
+    this.gold = 0;
+    this.held = null;
+    this.holdRot = 0;
+    this.tool = null;
+    this.buildType = 'foundation';
+    this.buildRot = 0;
+    this.stats = {};
+    this.goals = new Set();
+    this.visited = new Set();
+    this.playing = false;
+    this.paused = false;
+    window.__hv = this;
+    addEventListener('resize', () => this.resize());
+    this.resize();
+    this.bindUI();
+  }
+
+  resize() {
+    const q = this.settings.quality;
+    const pr = Math.min(devicePixelRatio || 1, q >= 2 ? 1.75 : q === 1 ? 1.25 : 1) * (q === 0 && (devicePixelRatio || 1) > 1.5 ? 0.85 : 1);
+    this.renderer.setPixelRatio(pr);
+    this.renderer.setSize(innerWidth, innerHeight, false);
+    this.camera.aspect = innerWidth / innerHeight;
+    this.camera.updateProjectionMatrix();
+  }
+
+  async load() {
+    const step = (t) => { $('#loading').textContent = t; return new Promise((r) => setTimeout(r, 0)); };
+    await step('Shaping the valley…');
+    this.world = new World();
+    this.collision = new Collision();
+    this.sky = new Sky(this.scene);
+    await step('Raising hills and laying roads…');
+    this.terrain = new Terrain(this.world, this.scene);
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000), new THREE.MeshPhongMaterial({ color: 0x2c6a86, transparent: true, opacity: 0.85, shininess: 90, specular: 0x557788 }));
+    water.rotation.x = -Math.PI / 2;
+    water.position.y = WATER;
+    this.water = water;
+    this.scene.add(water);
+    await step('Planting forests…');
+    this.nature = new Nature(this.world, this.scene, this.mat);
+    this.itemModels = buildItemModels();
+    this.props = new Props(this);
+    this.inv = new Inventory(50);
+    this.building = new Building(this);
+    this.towns = new Towns(this);
+    this.farming = new Farming(this);
+    this.economy = new Economy(this);
+    this.business = new Business(this);
+    this.stations = new Stations(this);
+    this.people = new People(this);
+    this.animals = new Animals(this);
+    this.talk = new Talk(this);
+    this.player = new Player(this);
+    await step('Building the towns…');
+    this.towns.build();
+    this.holdGhost = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({ color: 0x88ffaa, transparent: true, opacity: 0.35, depthWrite: false }));
+    this.holdGhost.visible = false;
+    this.scene.add(this.holdGhost);
+    this.applySettings();
+    $('#loading').classList.add('hidden');
+    $('#title-buttons').classList.remove('hidden');
+    if (store.get(SAVE_KEY)) $('#btn-continue').classList.remove('hidden');
+    this.last = performance.now();
+    requestAnimationFrame((t) => this.loop(t));
+  }
+
+  applySettings() {
+    const s = this.settings;
+    this.renderer.shadowMap.enabled = s.quality >= 2;
+    this.sky.sun.castShadow = s.quality >= 2;
+    this.mat.needsUpdate = true;
+    this.fogFar = [800, 1200, 1600][s.quality];
+    this.nature.farR = [520, 750, 900][s.quality];
+    this.player.sens = 0.0022 * s.sens;
+    this.sky.minutesPerDay = s.day;
+    this.audio.setVolumes({ master: s.volume, music: s.music });
+    this.resize();
+    store.set(SET_KEY, JSON.stringify(s));
+  }
+
+  // ---------------- starting & saving ----------------
+  start(save) {
+    $('#title').classList.add('hidden');
+    $('#hud').classList.remove('hidden');
+    if (this.input.isTouch) { $('#touch').classList.remove('hidden'); $('#hud').classList.add('touch'); }
+    this.audio.start();
+    const fresh = !save;
+    if (fresh) {
+      this.towns.furnish();
+      this.sky.day = 0; this.sky.hour = 7.5;
+      for (const info of this.towns.byTown.values()) for (const f of info.fields) this.farming.addField(f, f.crop, this.now());
+      this.economy.newDay(0);
+      const cap = this.world.towns[0];
+      const arm = cap.arms[0];
+      const D = [[1, 0], [0, 1], [-1, 0], [0, -1]][arm];
+      const x = cap.x + D[0] * 13 - D[1] * 1.5, z = cap.z + D[1] * 13 + D[0] * 1.5;
+      this.player.place(x, z, Math.atan2(D[0], D[1]) + Math.PI);
+      this.gold = 80;
+      this.inv.add('axe'); this.inv.add('hammer'); this.inv.add('bread', 2); this.inv.add('apple', 3);
+      this.tool = 'axe';
+      this.ui.toast('Welcome to Hearthvale. The valley is yours: do whatever you like.');
+      setTimeout(() => this.ui.toast('Your Ideas list (top left) has a few suggestions. Press H to hide it.'), 4500);
+    } else this.applySave(save);
+    this.player.setTool(this.tool);
+    this.economy.day = this.sky.day;
+    this.playing = true;
+    this.input.enabled = true;
+    this.input.onLockChange = (locked) => $('#lockhint').classList.toggle('hidden', locked || this.input.isTouch || this.input.dragLook || !this.playing || this.ui.panelOpen || this.paused);
+    this.resumePlay();
+    // warm up the world around the player
+    for (let k = 0; k < 40; k++) this.terrain.update(this.player.pos, 6);
+  }
+
+  now() { return this.sky.day + this.sky.hour / 24; }
+
+  save() {
+    if (!this.playing) return;
+    if (this.held) this.dropHeld(true);
+    const p = this.player;
+    const npcs = {};
+    for (const n of this.towns.people) if (n.memory.length || n.disposition) npcs[n.id] = [n.memory, n.disposition];
+    const data = {
+      v: 1, player: { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, health: p.health, hunger: p.hunger, home: this.home || null },
+      gold: this.gold, inv: this.inv.items, tool: this.tool, time: { day: this.sky.day, hour: this.sky.hour },
+      props: this.props.serialize(), nature: this.nature.serialize(), farming: this.farming.serialize(), building: this.building.serialize(),
+      economy: this.economy.serialize(), npcs, stats: this.stats, goals: [...this.goals], visited: [...this.visited],
+    };
+    const ok = store.set(SAVE_KEY, JSON.stringify(data));
+    if (!ok) this.ui.toast('Could not save (browser storage is unavailable or full).');
+    return ok;
+  }
+
+  applySave(s) {
+    this.sky.day = s.time.day; this.sky.hour = s.time.hour;
+    this.nature.day = s.time.day;
+    this.props.load(s.props || []);
+    this.building.loadPlayer(s.building);
+    this.nature.load(s.nature);
+    this.farming.load(s.farming);
+    this.economy.load(s.economy);
+    if (this.economy.contracts.size === 0) this.economy.newDay(this.sky.day);
+    for (const n of this.towns.people) { const m = s.npcs?.[n.id]; if (m) { n.memory = m[0]; n.disposition = m[1]; } }
+    this.gold = s.gold; this.inv.items = s.inv || {}; this.tool = s.tool || null;
+    this.stats = s.stats || {}; this.goals = new Set(s.goals || []); this.visited = new Set(s.visited || []);
+    this.home = s.player.home;
+    const p = this.player;
+    p.place(s.player.x, s.player.z, s.player.yaw, s.player.y + 0.05);
+    p.health = s.player.health; p.hunger = s.player.hunger;
+  }
+
+  // ---------------- menus ----------------
+  bindUI() {
+    $('#btn-new').onclick = () => {
+      if (store.get(SAVE_KEY) && !this.confirmNew) { this.confirmNew = true; $('#btn-new').textContent = 'Start over? Click again'; return; }
+      store.del(SAVE_KEY); this.start(null);
+    };
+    $('#btn-continue').onclick = () => { let s = null; try { s = JSON.parse(store.get(SAVE_KEY)); } catch { s = null; } this.start(s); };
+    $('#btn-howto').onclick = () => this.howTo();
+    $('#btn-howto2').onclick = () => this.howTo();
+    $('#btn-resume').onclick = () => this.unpause();
+    $('#btn-save').onclick = () => { if (this.save()) this.ui.toast('Saved.'); };
+    $('#btn-settings').onclick = () => this.openSettings();
+    $('#btn-newgame').onclick = () => {
+      if (!this.confirmReset) { this.confirmReset = true; $('#btn-newgame').textContent = 'Really? Your current life is lost'; return; }
+      store.del(SAVE_KEY); location.reload();
+    };
+    this.canvas.addEventListener('click', () => { if (this.playing && !this.ui.panelOpen && !this.paused) { this.audio.start(); if (!this.input.locked) this.input.requestLock(); } });
+    addEventListener('keydown', (e) => {
+      if (!this.playing) return;
+      if (e.code === 'Escape') {
+        if (this.ui.panelOpen) { this.ui.closePanel(); return; }
+        if (this.ui.mapOpen) { this.ui.closeMap(); return; }
+        if (this.paused) this.unpause(); else this.pause();
+      }
+      if ((e.code === 'Tab' || e.code === 'KeyI') && !this.paused) {
+        e.preventDefault();
+        if (this.ui.panelOpen && this.ui.panelDef?.id === 'inv') this.ui.closePanel();
+        else if (!this.ui.panelOpen && !this.ui.mapOpen) this.openInventory();
+      }
+      if (e.code === 'KeyM' && !this.paused && !this.ui.panelOpen) { if (this.ui.mapOpen) this.ui.closeMap(); else this.ui.openMap(); }
+    });
+    // touch buttons
+    document.querySelectorAll('#touch button').forEach((b) => {
+      const k = b.dataset.key;
+      const down = (e) => {
+        e.preventDefault(); e.stopPropagation();
+        this.audio.start();
+        if (k === 'Tab') { if (!this.ui.panelOpen) this.openInventory(); return; }
+        if (k === 'KeyM') { this.ui.openMap(); return; }
+        if (k === 'Escape') { this.pause(); return; }
+        if (k === 'Swing') { this.input.clicked = true; this.input.mouseDown = true; return; }
+        this.input.virtualPress(k, true);
+      };
+      const up = (e) => { e.preventDefault(); if (k === 'Swing') this.input.mouseDown = false; else this.input.virtualPress(k, false); };
+      b.addEventListener('touchstart', down, { passive: false });
+      b.addEventListener('touchend', up, { passive: false });
+      b.addEventListener('mousedown', down);
+      b.addEventListener('mouseup', up);
+    });
+    const stick = $('#stick');
+    this.input.showStick = (x, y, dx, dy) => {
+      if (x === null) { stick.style.display = 'none'; return; }
+      stick.style.display = 'block';
+      stick.style.left = `${x - 55}px`; stick.style.top = `${y - 55}px`;
+      stick.firstElementChild.style.transform = `translate(${dx}px, ${dy}px)`;
+    };
+    addEventListener('beforeunload', () => this.save());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.save(); });
+  }
+
+  pause() {
+    if (!this.playing) return;
+    this.paused = true;
+    this.input.enabled = false;
+    this.input.exitLock();
+    $('#pause').classList.remove('hidden');
+    $('#lockhint').classList.add('hidden');
+    this.save();
+  }
+
+  unpause() {
+    this.paused = false;
+    $('#pause').classList.add('hidden');
+    this.resumePlay();
+  }
+
+  resumePlay() {
+    if (this.ui.panelOpen || this.paused || this.ui.mapOpen) return;
+    this.input.enabled = true;
+    this.input.keys.clear();
+    $('#lockhint').classList.toggle('hidden', this.input.locked || this.input.isTouch || this.input.dragLook);
+  }
+
+  howTo() {
+    this.ui.open({
+      id: 'help', title: 'How to play', sub: 'There is no main quest. Live however you like.',
+      body: () => `<div class="keys">
+        <div><b>W A S D</b> walk · <b>Shift</b> run</div><div><b>Space</b> jump · <b>C</b> crouch</div>
+        <div><b>Mouse</b> look (click to capture)</div><div><b>Left click</b> use your tool</div>
+        <div><b>E</b> use, open, talk, pick up, place</div><div><b>F</b> grab and carry anything</div>
+        <div><b>G</b> throw what you carry</div><div><b>Q</b> put it in your pack</div>
+        <div><b>R</b> rotate what you carry or build</div><div><b>Right click</b> eat / plant / remove a building piece</div>
+        <div><b>1–7, wheel</b> switch tool</div><div><b>Tab</b> backpack and crafting</div>
+        <div><b>B</b> build menu (needs a hammer)</div><div><b>X</b> take down a piece you built</div>
+        <div><b>M</b> map and travel</div><div><b>H</b> show or hide ideas</div><div><b>Esc</b> pause and save</div></div>
+        <h3>Things to do</h3>
+        <p class="note"><b>Wood:</b> fell a tree with the axe; the logs land where it falls. Hit a log with the axe to split it into firewood, or saw it into planks at a workbench (make one from 3 logs, Tab).</p>
+        <p class="note"><b>Stone and iron:</b> mine rocks with a pickaxe (buy one from a smith). Smelt 2 iron ore into a bar in a furnace with firewood.</p>
+        <p class="note"><b>Build:</b> equip the hammer and look at the ground. Foundations, then walls, a door, a floor, a roof (two slopes facing each other) and gables. R rotates, right click removes. Anything you build is yours, anywhere.</p>
+        <p class="note"><b>Furnish:</b> craft furniture at the workbench and carry it in your arms (F), then place it with E. Everything can be moved, stacked and thrown.</p>
+        <p class="note"><b>Farm and cook:</b> till ground with a hoe, plant seeds, harvest in a couple of days. Cook on a campfire, stove or oven fuelled with firewood. Grind wheat into flour at a millstone.</p>
+        <p class="note"><b>Make a living:</b> sell to merchants, do jobs from the notice board by each town well, buy an empty house from the reeve, or open your own shop or restaurant: place a shop counter, stock it (E), open up, and customers will come. Seats, a sign and a good spot near a town or road bring more.</p>
+        <p class="note"><b>Sleep</b> in a bed to skip the night and to make it your home.</p>`,
+      actions: {},
+    });
+  }
+
+  openSettings() {
+    const s = this.settings;
+    $('#pause').classList.add('hidden');
+    this.ui.open({
+      id: 'settings', title: 'Settings',
+      body: () => `
+        <div class="row"><span class="name">Graphics<small>Low is fastest; High adds shadows and a longer view</small></span><span class="btns">${['Low', 'Medium', 'High'].map((n, i) => `<button class="btn ${s.quality === i ? 'primary' : ''}" data-act="q" data-arg="${i}">${n}</button>`).join('')}</span></div>
+        <div class="row"><span class="name">Mouse / touch sensitivity<small>${s.sens.toFixed(1)}×</small></span><span class="btns"><button class="btn" data-act="sens" data-arg="-0.1">−</button><button class="btn" data-act="sens" data-arg="0.1">+</button></span></div>
+        <div class="row"><span class="name">Volume<small>${Math.round(s.volume * 100)}%</small></span><span class="btns"><button class="btn" data-act="vol" data-arg="-0.1">−</button><button class="btn" data-act="vol" data-arg="0.1">+</button></span></div>
+        <div class="row"><span class="name">Music<small>${Math.round(s.music * 100)}%</small></span><span class="btns"><button class="btn" data-act="mus" data-arg="-0.1">−</button><button class="btn" data-act="mus" data-arg="0.1">+</button></span></div>
+        <div class="row"><span class="name">Length of a day<small>${s.day} real minutes</small></span><span class="btns">${[12, 24, 48].map((d) => `<button class="btn ${s.day === d ? 'primary' : ''}" data-act="day" data-arg="${d}">${d} min</button>`).join('')}</span></div>
+        <div class="row"><span class="name">Show ideas list</span><span class="btns"><button class="btn ${s.goals ? 'primary' : ''}" data-act="goals">${s.goals ? 'On' : 'Off'}</button></span></div>`,
+      actions: {
+        q: (v) => { s.quality = +v; this.applySettings(); },
+        sens: (v) => { s.sens = Math.max(0.2, Math.min(3, s.sens + +v)); this.applySettings(); },
+        vol: (v) => { s.volume = Math.max(0, Math.min(1, s.volume + +v)); this.applySettings(); },
+        mus: (v) => { s.music = Math.max(0, Math.min(1, s.music + +v)); this.applySettings(); },
+        day: (v) => { s.day = +v; this.applySettings(); },
+        goals: () => { s.goals = !s.goals; this.applySettings(); },
+      },
+      onClose: () => { if (this.paused) $('#pause').classList.remove('hidden'); },
+    });
+  }
+
+  // ---------------- items & hands ----------------
+  hotbar() {
+    const out = [{ id: null, name: 'Hands' }];
+    for (const t of TOOLS) if (this.inv.count(t)) out.push({ id: t, name: ITEMS[t].name });
+    return out;
+  }
+
+  selectSlot(i) {
+    const s = this.hotbar()[i];
+    if (!s) return;
+    if (this.held) { this.ui.toast('Put down what you are carrying first (E to place, Q to pack).'); return; }
+    this.tool = s.id;
+    this.player.setTool(s.id);
+    this.audio.pop();
+  }
+
+  carryLoad() { return this.inv.weight() / this.inv.capacity; }
+
+  // hand something to the player: into the pack if it fits, otherwise set down nearby
+  give(id, n = 1, near = null, onTop = false) {
+    for (let k = 0; k < n; k++) {
+      if (this.inv.fits(id) && !onTop) { this.inv.add(id); continue; }
+      const pp = this.player.pos;
+      let x, y, z;
+      if (near && near.def) {
+        // on (or beside) the workstation
+        const d = near.def;
+        if (!ITEMS[id].bulky) { x = near.x + (Math.random() - 0.5) * d.hx; y = near.y + d.hy + 0.1; z = near.z + (Math.random() - 0.5) * d.hz; }
+        else { const a = Math.atan2(pp.x - near.x, pp.z - near.z); x = near.x + Math.sin(a) * (d.hx + 1.2); z = near.z + Math.cos(a) * (d.hz + 1.2); y = this.props.surfaceAt(x, z, 0.3, near.y + 1) + 0.2; }
+      } else if (near) {
+        const a = Math.atan2(pp.x - near.x, pp.z - near.z);
+        x = near.x + Math.sin(a) * 1.1; z = near.z + Math.cos(a) * 1.1; y = this.props.surfaceAt(x, z, 0.3, (near.y || pp.y) + 1.5) + 0.3;
+      } else { x = pp.x + Math.sin(this.player.yaw) * -1; z = pp.z + Math.cos(this.player.yaw) * -1; y = pp.y + 1; }
+      const p = this.props.spawn(id, x, y, z, this.player.yaw, { owner: 'player' });
+      if (p) p.owner = 'player';
+    }
+    if (n && this.inv.fits(id) && !onTop) this.ui.toast(`+${n} ${ITEMS[id].name}`);
+  }
+
+  pickUp(p) {
+    if (this.held) return;
+    if (p.def.w > 95) { this.ui.toast('Far too heavy to lift.'); return; }
+    if (p.data?.queue?.length) { this.ui.toast('Wait until it has finished cooking.'); return; }
+    this.props.unsettle(p);
+    this.props.awake.delete(p);
+    p.held = true;
+    p.mesh.castShadow = false;
+    this.held = p;
+    this.holdRot = 0;
+    this.player.setTool(null);
+    this.props.wakeAround(p.x, p.y + p.def.hy, p.z, Math.max(p.def.hx, p.def.hz) + 0.3);
+    this.audio.pop();
+    if (p.town && p.town !== 'player') this.noteTaking(p);
+  }
+
+  // townsfolk notice when you walk off with their things
+  noteTaking(p) {
+    const n = [...this.people.active].find((q) => !q.hidden && q.pose !== 'sleep' && Math.hypot(q.x - p.x, q.z - p.z) < 9);
+    if (n && !p.warned) {
+      p.warned = true;
+      n.disposition = (n.disposition || 0) - 1;
+      this.ui.subtitle(n.name, ['Oi! That\'s not yours!', 'Put that back, please.', 'Hey, I saw that!'][Math.floor(Math.random() * 3)]);
+    }
+  }
+
+  holdPose() {
+    const p = this.held, cam = this.camera;
+    const fwd = new THREE.Vector3(); cam.getWorldDirection(fwd);
+    const big = p.def.bulky || p.def.w > 8;
+    const dist = big ? 1.1 + Math.max(p.def.hx, p.def.hz) : 0.75;
+    const flat = new THREE.Vector3(fwd.x, 0, fwd.z).normalize();
+    const right = new THREE.Vector3(-flat.z, 0, flat.x);
+    const pos = cam.position.clone().addScaledVector(flat, dist).addScaledVector(right, big ? 0 : 0.28);
+    pos.y = cam.position.y - (big ? 0.55 + p.def.hy * 0.5 : 0.42) + fwd.y * (big ? 0.6 : 0.4);
+    p.x = pos.x; p.y = pos.y; p.z = pos.z;
+    p.rot = this.player.yaw + this.holdRot;
+    this.props.sync(p);
+  }
+
+  // where the held thing would go if set down now
+  placeSpot(aim) {
+    const p = this.held;
+    if (!aim || !aim.point || aim.t > 4.5) return null;
+    if (aim.kind === 'water') return null;
+    const pt = aim.point;
+    const r = Math.min(p.def.hx, p.def.hz) * 0.8;
+    let y;
+    if (aim.normal && aim.normal.y < 0.5) {
+      // looking at a wall: put it at the foot of the wall, a little out from it
+      pt.addScaledVector(aim.normal, Math.max(p.def.hx, p.def.hz) + 0.05);
+      y = this.props.surfaceAt(pt.x, pt.z, r, pt.y + 0.1);
+    } else y = Math.max(pt.y, this.props.surfaceAt(pt.x, pt.z, r, pt.y + 0.05));
+    if (Math.hypot(pt.x - this.player.pos.x, pt.z - this.player.pos.z) < Math.max(p.def.hx, p.def.hz) * 0.7 + 0.3 && y < this.player.pos.y + 0.6) return null;
+    return { x: pt.x, y: y + 0.01, z: pt.z, rot: this.player.yaw + this.holdRot };
+  }
+
+  placeHeld(spot) {
+    const p = this.held;
+    p.held = false;
+    this.held = null;
+    p.mesh.castShadow = p.def.solid;
+    p.x = spot.x; p.y = spot.y; p.z = spot.z; p.rot = spot.rot;
+    this.props.sync(p);
+    this.props.wake(p);
+    this.audio.thud(0.4);
+    this.player.setTool(this.tool);
+    if (p.type === 'counter' && p.owner === 'player') this.goalHint = 'counter';
+  }
+
+  dropHeld(silent) {
+    const p = this.held;
+    if (!p) return;
+    p.held = false; this.held = null;
+    p.mesh.castShadow = p.def.solid;
+    const pp = this.player.pos;
+    p.y = Math.max(p.y, this.props.surfaceAt(p.x, p.z, 0.2, pp.y + 1.5) + 0.05);
+    this.props.wake(p);
+    if (!silent) this.player.setTool(this.tool);
+  }
+
+  throwHeld() {
+    const p = this.held;
+    if (!p) return;
+    const fwd = new THREE.Vector3(); this.camera.getWorldDirection(fwd);
+    const sp = Math.max(3, Math.min(15, 16 - p.def.w * 0.45));
+    this.dropHeld();
+    p.vx = fwd.x * sp; p.vy = fwd.y * sp + 2.5; p.vz = fwd.z * sp;
+    p.spin = (Math.random() - 0.5) * 8;
+    this.audio.swoosh();
+  }
+
+  stashHeld() {
+    const p = this.held;
+    if (!p) return;
+    if (p.def.bulky) { this.ui.toast(`${p.def.name} is too big for your pack. Carry it instead.`); return; }
+    if (!this.inv.fits(p.type)) { this.ui.toast('Your pack is too heavy for that.'); return; }
+    if (p.data?.items && Object.keys(p.data.items).length) { this.ui.toast('Empty it first.'); return; }
+    this.held = null;
+    this.props.remove(p);
+    this.inv.add(p.type);
+    this.player.setTool(this.tool);
+    this.audio.pop();
+    if (p.town) this.noteTaking(p);
+  }
+
+  takeOut(id) {
+    if (this.held) return 'Your hands are full';
+    if (!this.inv.take(id)) return 'You have none';
+    const cam = this.camera.position;
+    const p = this.props.spawn(id, cam.x, cam.y - 0.5, cam.z, this.player.yaw, { owner: 'player' });
+    this.props.awake.delete(p);
+    p.held = true;
+    this.held = p;
+    this.holdRot = 0;
+    this.player.setTool(null);
+    return null;
+  }
+
+  eat(id, fromHeld) {
+    const d = ITEMS[id];
+    if (!d.food) return 'You can\'t eat that';
+    if (fromHeld) { const p = this.held; this.held = null; this.props.remove(p); this.player.setTool(this.tool); }
+    else if (!this.inv.take(id)) return 'You have none';
+    this.player.eat(d.food);
+    this.audio.eat();
+    this.ui.toast(`You eat the ${d.name.toLowerCase()}.`);
+    return null;
+  }
+
+  // ---------------- aiming ----------------
+  aim(reach = 3.4) {
+    const cam = this.camera;
+    const o = cam.position.clone();
+    const dir = new THREE.Vector3(); cam.getWorldDirection(dir);
+    const hits = [];
+    const pr = this.props.raycast(o, dir, reach, this.held);
+    if (pr) hits.push({ kind: 'prop', t: pr.t, prop: pr.prop, point: pr.point, normal: pr.normal ? pr.normal.clone().applyQuaternion(pr.prop.mesh.quaternion) : new THREE.Vector3(0, 1, 0) });
+    const br = this.building.raycast(o, dir, Math.max(reach, this.tool === 'hammer' ? 7 : reach));
+    if (br) hits.push(br.door ? { kind: 'door', t: br.t, door: br.door, point: br.point } : { kind: 'piece', t: br.t, piece: br.piece, point: br.point, normal: br.normal });
+    const nr = this.nature.raycast(o, dir, reach);
+    if (nr) hits.push({ kind: 'nature', t: nr.t, obj: nr.obj, point: o.clone().addScaledVector(dir, nr.t) });
+    const ar = this.animals.raycast(o, dir, reach + 0.6);
+    if (ar) hits.push({ kind: 'animal', t: ar.t, animal: ar.animal });
+    const npc = this.people.raycast(o, dir, reach);
+    if (npc) hits.push({ kind: 'npc', t: npc.t, npc: npc.npc });
+    const tr = this.terrain.raycast(o, dir, Math.max(reach + 4, 7.5));
+    let wt = dir.y < -0.01 ? (WATER - o.y) / dir.y : Infinity;
+    if (tr !== null && (wt > tr || wt < 0)) {
+      const pt = o.clone().addScaledVector(dir, tr);
+      hits.push({ kind: 'ground', t: tr, point: pt, normal: new THREE.Vector3(0, 1, 0) });
+    } else if (wt > 0 && wt < 7.5) hits.push({ kind: 'water', t: wt, point: o.clone().addScaledVector(dir, wt) });
+    hits.sort((a, b) => a.t - b.t);
+    const h = hits[0] || null;
+    if (h && h.kind === 'ground') h.plot = this.farming.plotAt(h.point.x, h.point.z);
+    return h;
+  }
+
+  // ---------------- the main per-frame interaction ----------------
+  interact(dt) {
+    const inp = this.input, P = this.player;
+    const hit = (k, alt) => inp.hit(k) || (alt && inp.hit(alt));
+    const right = inp.rightClicked || inp.hit('Secondary');
+    if (inp.hit('KeyH')) { this.settings.goals = !this.settings.goals; this.applySettings(); }
+    if (inp.hit('KeyB')) {
+      if (!this.inv.count('hammer')) this.ui.toast('You need a hammer to build. A smith sells them, or make one at a workbench.');
+      else if (this.held) this.ui.toast('Put down what you are carrying first.');
+      else { this.tool = 'hammer'; P.setTool('hammer'); this.openBuildMenu(); return; }
+    }
+    for (let i = 0; i < 7; i++) if (inp.hit(`Digit${i + 1}`)) this.selectSlot(i);
+    if (inp.wheel && !this.held) {
+      const slots = this.hotbar();
+      if (this.tool === 'hammer' && inp.down('ShiftLeft')) {
+        const i = BUILD_ORDER.indexOf(this.buildType);
+        this.buildType = BUILD_ORDER[(i + inp.wheel + BUILD_ORDER.length) % BUILD_ORDER.length];
+      } else {
+        const i = slots.findIndex((s) => s.id === this.tool);
+        this.selectSlot((i + inp.wheel + slots.length) % slots.length);
+      }
+    }
+    if (hit('KeyR', 'Rotate')) { if (this.held) this.holdRot += Math.PI / 4; else this.buildRot = (this.buildRot + 1) % 4; }
+
+    const building = this.tool === 'hammer' && !this.held;
+    const a = this.aim(building ? 7 : 3.4);
+    this.aimed = a;
+    let prompt = '';
+    const K = (k, t) => `<span class="k">${k}</span>${t}`;
+    const isTouch = inp.isTouch;
+    const use = isTouch ? 'Use' : 'E', grab = isTouch ? 'Grab' : 'F', swing = isTouch ? 'Swing' : 'Click';
+
+    // ----- carrying something -----
+    if (this.held) {
+      this.holdPose();
+      const spot = this.placeSpot(a);
+      const into = a && a.kind === 'prop' && this.acceptsHeld(a.prop);
+      if (into) { this.holdGhost.visible = false; prompt = K(use, into.label); }
+      else if (spot) {
+        if (this.holdGhost.geometry !== this.held.mesh.geometry) this.holdGhost.geometry = this.held.mesh.geometry;
+        this.holdGhost.position.set(spot.x, spot.y, spot.z);
+        this.holdGhost.rotation.set(0, spot.rot, 0);
+        this.holdGhost.visible = true;
+        prompt = K(use, 'Place');
+      } else { this.holdGhost.visible = false; prompt = K(use, 'Drop'); }
+      if (a?.kind === 'ground' && a.plot && !a.plot.crop && SEED_TO_CROP[this.held.type]) prompt = K(use, `Plant ${ITEMS[this.held.type].name.toLowerCase()}`);
+      else if (a?.kind === 'ground' && ITEMS[this.held.type].tree && !a.plot) prompt += ' · ' + K(isTouch ? 'Eat/Plant' : 'Right click', 'Plant');
+      prompt += ` · ${K(isTouch ? 'Throw' : 'G', 'Throw')} · ${K(isTouch ? 'Rotate' : 'R', 'Turn')}${ITEMS[this.held.type].bulky ? '' : ' · ' + K(isTouch ? 'Stash' : 'Q', 'Pack')}${ITEMS[this.held.type].food ? ' · ' + K(isTouch ? 'Eat/Plant' : 'Right click', 'Eat') : ''}`;
+      if (hit('KeyE', 'Use') || hit('KeyF', 'Grab')) {
+        if (a?.kind === 'ground' && a.plot && !a.plot.crop && SEED_TO_CROP[this.held.type]) this.plantHeld(a.plot);
+        else if (into) into.fn();
+        else if (spot) this.placeHeld(spot);
+        else this.dropHeld();
+        this.holdGhost.visible = false;
+      } else if (hit('KeyG', 'Throw')) { this.throwHeld(); this.holdGhost.visible = false; }
+      else if (hit('KeyQ', 'Stash')) { this.stashHeld(); this.holdGhost.visible = false; }
+      else if (right) {
+        if (ITEMS[this.held.type].food) { const r = this.eat(this.held.type, true); if (r) this.ui.toast(r); }
+        else if (ITEMS[this.held.type].tree && a?.kind === 'ground') this.plantTree(a.point);
+        this.holdGhost.visible = false;
+      }
+      this.ui.prompt(prompt);
+      this.ui.crosshair(!!spot || into);
+      return;
+    }
+    this.holdGhost.visible = false;
+
+    // ----- building with the hammer -----
+    if (building) {
+      const spec = a && a.point && a.kind !== 'npc' && a.kind !== 'animal' ? this.building.plan(this.buildType, a, P.yaw, this.buildRot) : null;
+      const cost = PIECES[this.buildType].cost;
+      const afford = this.inv.has(cost);
+      this.building.showGhost(spec, afford);
+      prompt = `<b>${PIECES[this.buildType].name}</b> (${Object.entries(cost).map(([k, n]) => `<span class="${this.inv.count(k) >= n ? 'have' : 'need'}">${this.inv.count(k)}/${n} ${ITEMS[k].name.toLowerCase()}</span>`).join(', ')})<br>`;
+      if (spec && !spec.ok) prompt += `<span class="bad">${esc(spec.why || 'Can\'t build here')}</span><br>`;
+      prompt += `${K(swing, 'Build')} · ${K(isTouch ? 'Rotate' : 'R', 'Rotate')} · ${K('B', 'Pieces')}`;
+      const target = a && a.kind === 'piece' ? a.piece : null;
+      if (target && this.building.canEdit(target)) prompt += ` · ${K(isTouch ? 'Remove' : 'X', 'Take down ' + (PIECES[target.type]?.name || '').toLowerCase())}`;
+      if ((inp.clicked) && spec) {
+        if (!spec.ok) this.ui.toast(spec.why || 'Can\'t build there');
+        else if (!afford) this.ui.toast('You don\'t have the materials.');
+        else {
+          const placed = this.building.add(spec);
+          if (placed) {
+            this.inv.takeAll(cost); this.audio.knock(); P.startSwing(); P.hitDone = true;
+            this.goal('build:' + spec.type);
+            if (['wall', 'window', 'doorway', 'stonewall'].includes(spec.type)) this.goal('build:wall');
+          }
+        }
+      }
+      if ((hit('KeyX', 'Remove') || right) && target) {
+        if (!this.building.canEdit(target)) this.ui.toast('That isn\'t yours to take down.');
+        else {
+          this.building.remove(target);
+          for (const [k, n] of Object.entries(PIECES[target.type]?.cost || {})) this.give(k, n);
+          this.audio.knock();
+        }
+      }
+      if (hit('KeyE', 'Use') && a && a.kind === 'door') this.building.toggleDoor(a.door, P.pos.x, P.pos.z);
+      this.ui.prompt(prompt);
+      this.ui.crosshair(!!spec);
+      return;
+    }
+    this.building.showGhost(null);
+
+    // ----- hands or a tool -----
+    const actions = this.describe(a);
+    if (actions.length) prompt = actions.map((x) => K(x.key === 'E' ? use : x.key === 'F' ? grab : x.key === 'Click' ? swing : x.key, x.label)).join(' · ');
+    if (a && a.kind === 'prop' && a.prop.def.station && !a.prop.def.container && !['counter', 'sign'].includes(a.prop.def.station)) {
+      const d = a.prop.data;
+      if (d?.queue?.length) prompt += `<br><small>Cooking: ${ITEMS[d.queue[0].out].name} ${Math.round(d.queue[0].t / d.queue[0].time * 100)}%</small>`;
+      if (a.prop.def.fire) prompt += `<br><small>Firewood: ${Math.ceil((d?.fuel || 0) / 2)}</small>`;
+    }
+    this.ui.prompt(prompt);
+    this.ui.crosshair(!!actions.length);
+    for (const x of actions) {
+      if ((x.key === 'E' && hit('KeyE', 'Use')) || (x.key === 'F' && hit('KeyF', 'Grab')) || (x.key === 'Right click' && right)) { x.fn(); break; }
+    }
+    // tool swing
+    if ((inp.clicked || (inp.mouseDown && P.swing === 0 && this.tool && this.tool !== 'fishing_rod')) && !this.ui.panelOpen) {
+      if (this.tool === 'fishing_rod') this.fish(a);
+      else if (P.stamina > 2) P.startSwing();
+    }
+  }
+
+  // what can be done to the thing in front of you
+  describe(a) {
+    const out = [];
+    if (!a) return out;
+    const tool = this.tool;
+    const add = (key, label, fn) => out.push({ key, label, fn });
+    switch (a.kind) {
+      case 'prop': {
+        const p = a.prop, d = p.def;
+        const use = this.useAction(p);
+        if (use) add('E', use.label, use.fn);
+        else if (!d.bulky) add('E', `Take ${d.name.toLowerCase()}`, () => this.takeProp(p));
+        add('F', `Carry ${d.name.toLowerCase()}`, () => this.pickUp(p));
+        if (p.type === 'log' && tool === 'axe') add('Click', 'Split into firewood', () => {});
+        if (d.food && !use) add('Right click', 'Eat', () => { this.props.remove(p); this.player.eat(d.food); this.audio.eat(); });
+        break;
+      }
+      case 'door': add('E', a.door.target ? 'Close door' : 'Open door', () => this.building.toggleDoor(a.door, this.player.pos.x, this.player.pos.z)); break;
+      case 'npc': {
+        const n = a.npc;
+        add('E', `Talk to ${n.visitor ? 'customer' : n.name}`, () => this.talk.open(n));
+        if (this.economy.isTrader(n) && !n.visitor) add('F', 'Trade', () => this.openTrade(n));
+        break;
+      }
+      case 'animal': if (tool === 'sword' || tool === 'axe') add('Click', `Hunt the ${a.animal.kind}`, () => {}); break;
+      case 'nature': {
+        const o = a.obj, def = NATURE[o.type];
+        if (this.nature.canPick(o)) add('E', `Pick ${ITEMS[def.pick[0]].name.toLowerCase()}`, () => this.pickNature(o));
+        if (def.tool) add('Click', def.tool === tool ? (def.tool === 'axe' ? (o.type === 'stump' ? 'Dig out stump' : `Chop ${def.name.toLowerCase()}`) : `Mine ${def.name.toLowerCase()}`) : `<span class="bad">${def.name}: needs ${def.tool === 'axe' ? 'an axe' : 'a pickaxe'}</span>`, () => {});
+        break;
+      }
+      case 'piece': {
+        const p = a.piece;
+        if (p.type === 'board') add('E', 'Read the notice board', () => this.openBoard(this.world.townAt(p.x, p.z, 10)));
+        else if (p.type === 'well') add('E', 'Drink from the well', () => { this.player.stamina = 100; this.audio.splash(); this.ui.toast('Cool, fresh water.'); });
+        else if (p.type === 'stall') {
+          const v = [...this.people.active].find((n) => n.stall && Math.hypot(n.stall.x - p.x, n.stall.z - p.z) < 1 && n.plan?.key === 'stall');
+          if (v) add('E', `Buy from ${v.name}`, () => this.openTrade(v));
+        }
+        break;
+      }
+      case 'ground':
+        if (a.plot) {
+          const pl = a.plot, st = this.farming.stage(pl, this.now());
+          if (pl.crop && st >= 1) add('E', `Harvest ${CROPS[pl.crop].name.toLowerCase()}`, () => this.harvest(pl));
+          else if (pl.crop) add('E', `${CROPS[pl.crop].name}: ${Math.round(st * 100)}% grown`, () => {});
+          else { const seed = this.firstSeed(); add('E', seed ? `Plant ${ITEMS[seed].name.toLowerCase()}` : 'Tilled soil (you have no seeds)', () => seed && this.plantFrom(pl, seed)); }
+        } else if (tool === 'hoe' && this.farming.canTill(a.point.x, a.point.z)) add('Click', 'Till the soil', () => {});
+        break;
+      case 'water':
+        add('E', 'Drink', () => { this.player.stamina = 100; this.audio.splash(); });
+        if (tool === 'fishing_rod') add('Click', this.fishing ? 'Reel in' : 'Cast your line', () => {});
+        break;
+    }
+    return out;
+  }
+
+  // a held item can go into some things: firewood into fires, ingredients into cooking, goods into chests/counters
+  acceptsHeld(p) {
+    const h = this.held, hd = h.def, d = p.def;
+    if (h.type === 'firewood' && d.fire) return { label: `Add firewood to the ${d.name.toLowerCase()}`, fn: () => { this.stations.addFuel(p, 1); this.held = null; this.props.remove(h); this.player.setTool(this.tool); this.audio.thud(0.3); } };
+    if (d.station && FIRE_STATIONS.has(d.station)) {
+      const r = recipesAt(d.station).find((rc) => Object.keys(rc.in).length === 1 && rc.in[h.type]);
+      if (r && r.in[h.type] === 1) return { label: `Cook into ${ITEMS[r.out].name.toLowerCase()}`, fn: () => { this.inv.add(h.type); const err = this.stations.start(p, r); if (err) { this.inv.take(h.type); this.ui.toast(err); return; } this.held = null; this.props.remove(h); this.player.setTool(this.tool); } };
+    }
+    if (d.container && !hd.bulky && (p.owner === 'player' || !p.town)) {
+      return { label: `Put in the ${d.name.toLowerCase()}`, fn: () => { const items = this.stations.data(p).items = p.data.items || {}; items[h.type] = (items[h.type] || 0) + 1; this.held = null; this.props.remove(h); this.player.setTool(this.tool); this.audio.pop(); } };
+    }
+    return null;
+  }
+
+  // E on an object: furniture and workstations do something, the rest gets picked up
+  useAction(p) {
+    const d = p.def;
+    if (d.station === 'workbench') return { label: 'Use workbench', fn: () => this.openStation(p) };
+    if (d.station && FIRE_STATIONS.has(d.station)) return { label: `Use ${d.name.toLowerCase()}`, fn: () => this.openStation(p) };
+    if (d.station === 'quern') return { label: 'Grind at the millstone', fn: () => this.openStation(p) };
+    if (d.station === 'counter') {
+      if (p.owner === 'player') return { label: 'Manage your shop', fn: () => this.openShop(p) };
+      const keeper = [...this.people.active].find((n) => n.work && n.plan?.key === 'work' && Math.hypot(n.x - p.x, n.z - p.z) < 3);
+      if (keeper && this.economy.isTrader(keeper)) return { label: `Trade with ${keeper.name}`, fn: () => this.openTrade(keeper) };
+      return null;
+    }
+    if (d.station === 'sign') {
+      if (p.data?.forSale) return { label: `House for sale: ${p.data.price} gold`, fn: () => this.openSale(p) };
+      if (p.owner === 'player') return { label: 'Paint your shop sign', fn: () => this.openSign(p) };
+      return null;
+    }
+    if (d.bed) return { label: 'Sleep', fn: () => this.openBed(p) };
+    if (d.seat) return { label: 'Sit', fn: () => this.sitOn(p) };
+    if (d.container) return { label: `Open ${d.name.toLowerCase()}`, fn: () => this.openContainer(p) };
+    if (p.type === 'lantern') return { label: p.data?.off ? 'Light the lantern' : 'Put out the lantern', fn: () => { this.stations.data(p).off = !p.data.off; this.stations.lightT = 0; } };
+    return null;
+  }
+
+  takeProp(p) {
+    if (!this.inv.fits(p.type)) { this.ui.toast('Your pack is too heavy. Carry it instead (F).'); return; }
+    if (p.town) this.noteTaking(p);
+    this.props.remove(p);
+    this.inv.add(p.type);
+    this.audio.pop();
+  }
+
+  sitOn(p) {
+    const at = new THREE.Vector3(p.x, p.y + 0.0, p.z);
+    const P = this.player;
+    const stand = P.pos.clone();
+    P.sit(new THREE.Vector3(at.x, p.y + p.def.seat - 0.6, at.z), stand, p.rot + Math.PI);
+  }
+
+  // ----- tool impacts (called at the moment the swing lands) -----
+  onSwingHit() {
+    const a = this.aim(3.4), tool = this.tool, P = this.player;
+    if (!a) return;
+    if (a.kind === 'nature') {
+      const o = a.obj, def = NATURE[o.type];
+      if (!def.tool) return;
+      if (def.tool !== tool) { this.ui.toast(def.tool === 'axe' ? 'You need an axe for that.' : 'You need a pickaxe for that.'); return; }
+      if (tool === 'axe') this.audio.chop(); else this.audio.mine();
+      this.nature.shake(o, P.pos.x, P.pos.z);
+      o.hp -= 1;
+      this.chips(a.point, tool === 'axe' ? [0.75, 0.6, 0.4] : [0.6, 0.6, 0.6]);
+      if (tool === 'pickaxe' && o.hp > 0 && Math.random() < 0.35) this.props.pop(def.drops[0][0], a.point.x, a.point.y, a.point.z, 1.5);
+      if (o.hp <= 0) {
+        const fell = def.falls;
+        this.nature.fell(o, P.pos.x, P.pos.z, (dir) => {
+          if (fell && dir) {
+            this.audio.crash();
+            const n = def.drops.find((x) => x[0] === 'log')[1];
+            for (let k = 0; k < n; k++) {
+              const dd = (1.6 + k * 2.0) * o.s;
+              const x = o.x + dir.x * dd, z = o.z + dir.z * dd;
+              const lg = this.props.spawn('log', x, this.props.surfaceAt(x, z, 0.2, o.y + 8) + 0.6, z, Math.atan2(-dir.z, dir.x) + (Math.random() - 0.5) * 0.3);
+              lg.vy = -1;
+            }
+            for (const [it, m] of def.drops) if (it !== 'log') for (let k = 0; k < m; k++) this.props.pop(it, o.x + dir.x * 3 * o.s, o.y + 2, o.z + dir.z * 3 * o.s, 2);
+            if (Math.random() < (def.sapling || 0)) this.props.pop(o.base === 'pine' ? 'pine_cone' : 'sapling', o.x + dir.x * 4, o.y + 2, o.z + dir.z * 4, 1.5);
+            if (o.base === 'apple') for (let k = 0; k < 2; k++) this.props.pop('apple', o.x + dir.x * 4, o.y + 2, o.z + dir.z * 4, 2);
+            this.goal('fell');
+            this.stats.trees = (this.stats.trees || 0) + 1;
+          } else {
+            const drops = o.type === 'stump' || o.base !== o.type ? NATURE.stump.drops : def.drops;
+            for (const [it, m] of (tool === 'pickaxe' ? def.drops.map(([i2, n2]) => [i2, Math.max(1, Math.round(n2 * 0.6))]) : drops)) for (let k = 0; k < m; k++) this.props.pop(it, o.x, o.y + 0.8, o.z, 1.6);
+            if (tool === 'pickaxe') this.audio.crash();
+          }
+        });
+      }
+      return;
+    }
+    if (a.kind === 'prop' && a.prop.type === 'log' && tool === 'axe') {
+      const p = a.prop;
+      this.audio.chop();
+      p.chops = (p.chops || 0) + 1;
+      this.chips(a.point, [0.8, 0.66, 0.45]);
+      if (p.chops >= 2) {
+        this.props.remove(p);
+        for (let k = 0; k < 3; k++) this.props.pop('firewood', p.x, p.y + 0.4, p.z, 1.2);
+      }
+      return;
+    }
+    if (a.kind === 'prop' && tool && tool !== 'hoe') {
+      // knock it about
+      const p = a.prop;
+      if (p.def.w < 40) { this.props.wake(p); const f = new THREE.Vector3(); this.camera.getWorldDirection(f); p.vx = f.x * 3; p.vz = f.z * 3; p.vy = 2; this.audio.knock(); }
+      return;
+    }
+    if (a.kind === 'animal') {
+      const dmg = tool === 'sword' ? 2 : tool === 'axe' || tool === 'pickaxe' ? 1 : 0.5;
+      if (this.animals.hit(a.animal, dmg, P.pos)) this.stats.hunted = (this.stats.hunted || 0) + 1;
+      return;
+    }
+    if (a.kind === 'npc') { if (!a.npc.visitor) this.people.hurt(a.npc); return; }
+    if (a.kind === 'ground' && tool === 'hoe') {
+      if (a.plot) return;
+      if (!this.farming.canTill(a.point.x, a.point.z)) { this.ui.toast('You can\'t dig here.'); return; }
+      this.farming.till(a.point.x, a.point.z);
+      this.audio.thud(0.5);
+      this.chips(a.point, [0.35, 0.25, 0.15]);
+      return;
+    }
+    if (a.kind === 'piece' || a.kind === 'door') this.audio.knock();
+  }
+
+  // little flying chips when you hit something
+  chips(pt, col) {
+    if (!this.chipGeo) { this.chipGeo = new THREE.BoxGeometry(0.06, 0.06, 0.06); this.chipList = []; }
+    for (let k = 0; k < 6; k++) {
+      const m = new THREE.Mesh(this.chipGeo, new THREE.MeshLambertMaterial({ color: new THREE.Color(...col) }));
+      m.position.copy(pt);
+      m.userData.v = new THREE.Vector3((Math.random() - 0.5) * 4, 2 + Math.random() * 3, (Math.random() - 0.5) * 4);
+      m.userData.life = 0.8;
+      this.scene.add(m);
+      this.chipList.push(m);
+    }
+  }
+
+  updateChips(dt) {
+    if (!this.chipList) return;
+    for (let i = this.chipList.length - 1; i >= 0; i--) {
+      const m = this.chipList[i];
+      m.userData.life -= dt;
+      m.userData.v.y -= 15 * dt;
+      m.position.addScaledVector(m.userData.v, dt);
+      m.rotation.x += dt * 8;
+      if (m.userData.life <= 0) { this.scene.remove(m); m.material.dispose(); this.chipList.splice(i, 1); }
+    }
+  }
+
+  pickNature(o) {
+    const [it, n] = NATURE[o.type].pick;
+    this.nature.pick(o);
+    this.give(it, n);
+    this.audio.pop();
+  }
+
+  // ----- farming -----
+  firstSeed() { return ['wheat_seeds', 'carrot_seeds', 'potato'].find((s) => this.inv.count(s)); }
+  plantFrom(pl, seed) { if (!this.inv.take(seed)) return; this.farming.plant(pl, SEED_TO_CROP[seed], this.now()); this.audio.pop(); this.goal('plant'); }
+  plantHeld(pl) {
+    const h = this.held; this.held = null; this.props.remove(h); this.player.setTool(this.tool);
+    this.farming.plant(pl, SEED_TO_CROP[h.type], this.now()); this.audio.pop(); this.goal('plant');
+  }
+  plantTree(pt) {
+    const h = this.held;
+    if (!['grass', 'forest'].includes(this.world.groundAt(pt.x, pt.z))) { this.ui.toast('It won\'t grow here.'); return; }
+    this.held = null; this.props.remove(h); this.player.setTool(this.tool);
+    this.nature.plant(ITEMS[h.type].tree === 'pine' ? 'pine' : Math.random() < 0.3 ? 'apple' : ['oak', 'birch'][Math.floor(Math.random() * 2)], pt.x, pt.z, this.sky.day);
+    this.ui.toast('You plant it. It will be a young tree in a couple of days.');
+    this.goal('plant');
+  }
+  harvest(pl) {
+    const out = this.farming.harvest(pl);
+    for (const [it, n] of out) for (let k = 0; k < n; k++) this.props.pop(it, pl.x, pl.y + 0.4, pl.z, 1.2);
+    this.audio.pop();
+    this.stats.harvested = (this.stats.harvested || 0) + 1;
+  }
+
+  // ----- fishing -----
+  fish(a) {
+    const f = this.fishing;
+    if (f) {
+      // reel in
+      this.scene.remove(f.bob); this.scene.remove(f.line);
+      this.fishing = null;
+      if (f.bite > 0) { this.give('raw_fish', 1); this.audio.splash(); this.stats.fish = (this.stats.fish || 0) + 1; this.ui.toast('You caught a fish!'); }
+      else this.ui.toast(f.state === 'wait' ? 'Too soon. Wait for a bite.' : 'It got away.');
+      return;
+    }
+    // cast toward the water you are facing (up to ~18 m away)
+    const cam = this.camera, yaw = this.player.yaw;
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    let pt = null;
+    for (let d = 3; d <= 18 && !pt; d += 0.75) {
+      const x = cam.position.x + fx * d, z = cam.position.z + fz * d;
+      if (this.world.height(x, z) < WATER - 0.25) pt = new THREE.Vector3(x, WATER, z);
+    }
+    if (!pt) { this.ui.toast('Face the water to cast your line.'); return; }
+    const bob = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshLambertMaterial({ color: 0xdd3322 }));
+    bob.position.copy(pt);
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([cam.position, pt]), new THREE.LineBasicMaterial({ color: 0xdddddd }));
+    this.scene.add(bob); this.scene.add(line);
+    this.fishing = { bob, line, pt, state: 'wait', t: 3 + Math.random() * 7, bite: 0 };
+    this.audio.plop();
+    this.player.startSwing(); this.player.hitDone = true;
+  }
+
+  updateFishing(dt) {
+    const f = this.fishing;
+    if (!f) return;
+    if (this.tool !== 'fishing_rod' || f.pt.distanceTo(this.player.pos) > 25) { this.scene.remove(f.bob); this.scene.remove(f.line); this.fishing = null; return; }
+    f.t -= dt;
+    if (f.state === 'wait' && f.t <= 0) { f.state = 'bite'; f.bite = 1.3; this.audio.plop(); this.ui.toast('A bite! Click now!'); }
+    else if (f.state === 'bite') { f.bite -= dt; if (f.bite <= 0) { f.state = 'wait'; f.t = 3 + Math.random() * 6; f.bite = 0; } }
+    f.bob.position.y = WATER + Math.sin(this.time * 3) * 0.02 - (f.state === 'bite' ? 0.08 + Math.sin(this.time * 30) * 0.04 : 0);
+    const tip = this.camera.position.clone().add(new THREE.Vector3(0.3, -0.1, -0.9).applyQuaternion(this.camera.quaternion)).add(new THREE.Vector3(0, 0.8, 0));
+    f.line.geometry.setFromPoints([tip, f.bob.position]);
+  }
+
+  // ---------------- panels ----------------
+  reqHtml(req) {
+    return Object.entries(req).map(([k, n]) => `<span class="${this.inv.count(k) >= n ? 'have' : 'need'}">${this.inv.count(k)}/${n} ${esc(ITEMS[k].name.toLowerCase())}</span>`).join(', ');
+  }
+
+  openInventory() {
+    const hand = RECIPES.filter((r) => r.at === 'hand');
+    this.ui.open({
+      id: 'inv', title: 'Backpack',
+      sub: () => `${this.inv.weight().toFixed(1)} / ${this.inv.capacity} kg · ${this.gold} gold · Food ${Math.round(this.player.hunger)}%`,
+      body: () => {
+        const list = this.inv.list();
+        return `<div class="cols"><div><h3>Carrying</h3>${list.length ? list.map((id) => {
+          const d = ITEMS[id];
+          return `<div class="row"><span class="name">${esc(d.name)} ×${this.inv.count(id)}<small>${d.w} kg each · worth ${d.value}g${d.food ? ` · food +${d.food}` : ''}</small></span><span class="btns">${d.food ? `<button class="btn" data-act="eat" data-arg="${id}">Eat</button>` : ''}${d.tool ? `<button class="btn" data-act="equip" data-arg="${id}">Equip</button>` : ''}<button class="btn" data-act="hold" data-arg="${id}" ${this.held ? 'disabled' : ''}>Hold</button><button class="btn" data-act="drop" data-arg="${id}">Drop</button></span></div>`;
+        }).join('') : '<p class="note">Empty.</p>'}</div>
+        <div><h3>Make by hand</h3>${hand.map((r, i) => `<div class="row"><span class="name">${esc(ITEMS[r.out].name)}<small>${this.reqHtml(r.in)}</small></span><span class="btns"><button class="btn primary" data-act="craft" data-arg="${i}" ${this.inv.has(r.in) ? '' : 'disabled'}>Make</button></span></div>`).join('')}
+        <p class="note">A workbench makes everything else: planks, tools, furniture, shop counters, stoves and ovens.</p>
+        <h3>Your life so far</h3><p class="note">${this.statsText()}</p></div></div>`;
+      },
+      actions: {
+        eat: (id) => this.eat(id),
+        equip: (id) => { this.tool = id; this.player.setTool(id); this.ui.closePanel(); },
+        hold: (id) => { const r = this.takeOut(id); if (!r) this.ui.closePanel(); return r; },
+        drop: (id) => { if (!this.inv.take(id)) return null; const p = this.player.pos; this.props.pop(id, p.x - Math.sin(this.player.yaw), p.y + 1, p.z - Math.cos(this.player.yaw), 0.5); if (TOOLS.includes(id) && this.tool === id && !this.inv.count(id)) { this.tool = null; this.player.setTool(null); } return null; },
+        craft: (i) => { const r = hand[+i]; return this.stations.craft(r, null); },
+      },
+    });
+  }
+
+  statsText() {
+    const s = this.stats;
+    const parts = [`Day ${this.sky.day + 1}`, `${s.trees || 0} trees felled`, `${s.crafted || 0} things made`, `${s.cooked || 0} meals cooked`, `${s.sales || 0} sales in your shops`, `${s.jobs || 0} jobs done`];
+    return parts.join(' · ');
+  }
+
+  openStation(p) {
+    const st = p.def.station;
+    const list = recipesAt(st);
+    const fire = FIRE_STATIONS.has(st);
+    this.ui.open({
+      id: 'station', title: p.def.name,
+      sub: () => fire ? `Firewood: ${Math.ceil((p.data?.fuel || 0) / 2)} (you have ${this.inv.count('firewood')})` : st === 'workbench' ? 'Things you make appear on the bench, or in your pack' : '',
+      body: () => {
+        const q = p.data?.queue || [];
+        return `${fire ? `<div class="row"><span class="name">Fuel<small>Each piece of firewood cooks a couple of dishes.</small></span><span class="btns"><button class="btn" data-act="fuel" data-arg="1" ${this.inv.count('firewood') ? '' : 'disabled'}>Add 1</button><button class="btn" data-act="fuel" data-arg="5" ${this.inv.count('firewood') >= 5 ? '' : 'disabled'}>Add 5</button></span></div>` : ''}
+        ${q.length ? `<h3>Cooking</h3>${q.map((j) => `<div class="row"><span class="name">${esc(ITEMS[j.out].name)}${j.n > 1 ? ' ×' + j.n : ''}<div class="progress"><i style="width:${Math.min(100, j.t / j.time * 100)}%"></i></div></span></div>`).join('')}` : ''}
+        <h3>${st === 'workbench' ? 'Make' : 'Recipes'}</h3>
+        ${list.map((r, i) => `<div class="row"><span class="name">${esc(ITEMS[r.out].name)}${r.n > 1 ? ' ×' + r.n : ''}<small>${this.reqHtml(r.in)}${ITEMS[r.out].bulky ? ' · carry it away in your arms' : ''}</small></span><span class="btns"><button class="btn primary" data-act="make" data-arg="${i}" ${this.inv.has(r.in) ? '' : 'disabled'}>${st === 'workbench' ? 'Make' : 'Cook'}</button></span></div>`).join('')}`;
+      },
+      actions: {
+        fuel: (n) => { n = Math.min(+n, this.inv.count('firewood')); this.inv.take('firewood', n); this.stations.addFuel(p, n); },
+        make: (i) => {
+          const r = list[+i];
+          if (st === 'workbench') { const e = this.stations.craft(r, p); if (!e) this.goal('craft:' + r.out); return e; }
+          return this.stations.start(p, r);
+        },
+      },
+      onOpen: () => { if (this._liveT) clearInterval(this._liveT); this._liveT = setInterval(() => { if (this.ui.panelDef?.id === 'station') this.ui.refresh(); else clearInterval(this._liveT); }, 500); },
+    });
+  }
+
+  openContainer(p) {
+    const d = this.stations.data(p);
+    d.items = d.items || {};
+    const theirs = p.town && p.owner !== 'player';
+    this.ui.open({
+      id: 'box', title: p.def.name,
+      sub: theirs ? 'This belongs to someone in town.' : 'Your storage',
+      body: () => `<div class="cols"><div><h3>Inside</h3>${Object.keys(d.items).length ? Object.entries(d.items).map(([id, n]) => `<div class="row"><span class="name">${esc(ITEMS[id].name)} ×${n}</span><span class="btns"><button class="btn" data-act="take" data-arg="${id}">Take</button><button class="btn" data-act="takeall" data-arg="${id}">All</button></span></div>`).join('') : '<p class="note">Empty.</p>'}</div>
+        <div><h3>Your pack</h3>${this.inv.list().filter((id) => !ITEMS[id].bulky).map((id) => `<div class="row"><span class="name">${esc(ITEMS[id].name)} ×${this.inv.count(id)}</span><span class="btns"><button class="btn" data-act="put" data-arg="${id}">Put</button><button class="btn" data-act="putall" data-arg="${id}">All</button></span></div>`).join('') || '<p class="note">Nothing to store.</p>'}</div></div>`,
+      actions: {
+        take: (id) => this.moveOut(d.items, id, 1, p),
+        takeall: (id) => this.moveOut(d.items, id, d.items[id], p),
+        put: (id) => { this.inv.take(id); d.items[id] = (d.items[id] || 0) + 1; },
+        putall: (id) => { const n = this.inv.count(id); this.inv.take(id, n); d.items[id] = (d.items[id] || 0) + n; },
+      },
+    });
+  }
+
+  moveOut(items, id, n, p) {
+    for (let k = 0; k < n; k++) {
+      if (!this.inv.fits(id)) return 'Your pack is full';
+      this.inv.add(id); items[id]--;
+      if (!items[id]) { delete items[id]; break; }
+    }
+    if (p?.town && p.owner !== 'player') this.noteTaking(p);
+    return null;
+  }
+
+  openShop(p) {
+    const d = this.stations.data(p);
+    this.business.shops();
+    const s = d.shop, items = d.items;
+    this.ui.open({
+      id: 'shop', title: () => s.name,
+      sub: () => `${s.open ? '<span class="have">Open</span>' : '<span class="need">Closed</span>'} · customers come 7:00–21:00 · reputation ${Math.round(s.rep * 100)}`,
+      body: () => {
+        const appeal = this.business.appeal({ counter: p, info: s, items });
+        return `<div class="field"><input id="shop-name" type="text" maxlength="40" value="${esc(s.name)}" /><button class="btn" data-act="name">Rename</button><button class="btn primary" data-act="open">${s.open ? 'Close shop' : 'Open shop'}</button></div>
+        <div><span class="stat">Till: <b>${s.till}g</b></span><span class="stat">Sold: <b>${s.sold}</b></span><span class="stat">Prices: <b>${Math.round(s.markup * 100)}%</b> of value</span><span class="stat">Draw: <b>${appeal.toFixed(2)}</b></span></div>
+        <div class="dlg-opts"><button class="btn" data-act="collect" ${s.till ? '' : 'disabled'}>Collect ${s.till}g</button><button class="btn" data-act="price" data-arg="-0.1">Cheaper</button><button class="btn" data-act="price" data-arg="0.1">Dearer</button></div>
+        <p class="note">Customers buy what is stocked here. Cooked dishes sell best. More customers come if you're in or near a town or road, keep your prices fair, have seats nearby (chairs, stools, benches), a shop sign, and a little decoration. Sales continue while you're away.</p>
+        <div class="cols"><div><h3>For sale</h3>${Object.keys(items).length ? Object.entries(items).map(([id, n]) => `<div class="row"><span class="name">${esc(ITEMS[id].name)} ×${n}<small>${Math.max(1, Math.round(ITEMS[id].value * s.markup))}g each</small></span><span class="btns"><button class="btn" data-act="take" data-arg="${id}">Take back</button></span></div>`).join('') : '<p class="note">Nothing stocked.</p>'}</div>
+        <div><h3>Your pack</h3>${this.inv.list().filter((id) => !ITEMS[id].bulky && ITEMS[id].cat !== 'tool').map((id) => `<div class="row"><span class="name">${esc(ITEMS[id].name)} ×${this.inv.count(id)}</span><span class="btns"><button class="btn" data-act="put" data-arg="${id}">Stock 1</button><button class="btn" data-act="putall" data-arg="${id}">All</button></span></div>`).join('') || '<p class="note">Nothing to stock.</p>'}</div></div>`;
+      },
+      actions: {
+        name: () => { const v = document.getElementById('shop-name').value.trim(); if (v) s.name = v.slice(0, 40); },
+        open: () => { s.open = !s.open; if (s.open) this.goal('shop'); },
+        collect: () => { this.gold += s.till; s.till = 0; this.audio.coins(); },
+        price: (v) => { s.markup = Math.max(0.6, Math.min(2.5, +(s.markup + +v).toFixed(2))); },
+        take: (id) => this.moveOut(items, id, 1),
+        put: (id) => { this.inv.take(id); items[id] = (items[id] || 0) + 1; },
+        putall: (id) => { const n = this.inv.count(id); this.inv.take(id, n); items[id] = (items[id] || 0) + n; },
+      },
+      after: (body) => { const inp = body.querySelector('#shop-name'); inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') { s.name = inp.value.trim().slice(0, 40) || s.name; this.ui.refresh(); } }; },
+    });
+  }
+
+  openSign(p) {
+    const shop = this.business.shops().filter((s) => Math.hypot(s.counter.x - p.x, s.counter.z - p.z) < 30).sort((a, b) => Math.hypot(a.counter.x - p.x, a.counter.z - p.z) - Math.hypot(b.counter.x - p.x, b.counter.z - p.z))[0];
+    if (!shop) { this.ui.toast('A sign advertises a shop counter nearby. Place a counter first.'); return; }
+    this.openShop(shop.counter);
+  }
+
+  openTrade(n) {
+    const stock = this.economy.stockFor(n);
+    const shop = this.economy.shopOf(n);
+    this.people.talking = n;
+    this.ui.open({
+      id: 'trade', title: `Trading with ${n.name}`,
+      sub: () => `You have ${this.gold} gold · pack ${this.inv.weight().toFixed(0)}/${this.inv.capacity} kg`,
+      body: () => `<div class="cols"><div><h3>Buy</h3>${Object.entries(stock).filter(([, q]) => q > 0).map(([id, q]) => `<div class="row"><span class="name">${esc(ITEMS[id].name)}<small>${q} in stock${ITEMS[id].bulky ? ' · you carry it out' : ''}</small></span><span class="btns"><button class="btn primary" data-act="buy" data-arg="${id}" ${this.gold >= buyPrice(id) ? '' : 'disabled'}>${buyPrice(id)}g</button></span></div>`).join('') || '<p class="note">Sold out today.</p>'}</div>
+        <div><h3>Sell</h3>${this.inv.list().filter((id) => this.economy.willBuy(n, id)).map((id) => `<div class="row"><span class="name">${esc(ITEMS[id].name)} ×${this.inv.count(id)}</span><span class="btns"><button class="btn" data-act="sell" data-arg="${id}">${sellPrice(id)}g</button><button class="btn" data-act="sellall" data-arg="${id}">All</button></span></div>`).join('') || `<p class="note">${shop === 'store' ? 'You have nothing to sell.' : 'Nothing they want. The general store buys anything.'}</p>`}</div></div>`,
+      actions: {
+        buy: (id) => this.economy.buy(n, id),
+        sell: (id) => { const e = this.economy.sell(n, id); if (!e) this.goal('sell'); return e; },
+        sellall: (id) => { let c = this.inv.count(id); while (c-- > 0) this.economy.sell(n, id); this.goal('sell'); return null; },
+      },
+      onClose: () => { if (this.people.talking === n) this.people.talking = null; },
+    });
+  }
+
+  openBoard(t) {
+    if (!t) return;
+    const list = () => this.economy.contracts.get(t.id) || [];
+    this.ui.open({
+      id: 'board', title: `${t.name} notice board`, sub: 'Bring what is asked for and get paid on the spot. New notices each morning.',
+      body: () => `${list().map((c, i) => `<div class="row"><span class="name">${esc(c.from)} wants ${c.n} × ${esc(ITEMS[c.item].name)}<small>You have ${this.inv.count(c.item)}</small></span><span class="btns"><button class="btn primary" data-act="deliver" data-arg="${i}" ${this.inv.count(c.item) >= c.n ? '' : 'disabled'}>Deliver · ${c.reward}g</button></span></div>`).join('') || '<p class="note">All done for today. Check back tomorrow.</p>'}
+        ${this.towns.byTown.get(t.id)?.houses.some((h) => h.forSale && h.owner !== 'player') ? '<p class="note">There are empty houses for sale in town: look for the signs by their doors, or ask the reeve at the town hall.</p>' : ''}`,
+      actions: { deliver: (i) => { const e = this.economy.deliver(list()[+i]); if (!e) this.goal('job'); return e; } },
+    });
+  }
+
+  openHouses(t) {
+    const info = this.towns.byTown.get(t.id);
+    const houses = info.houses.filter((h) => h.forSale && h.owner !== 'player');
+    this.ui.open({
+      id: 'houses', title: `Houses for sale in ${t.name}`,
+      body: () => houses.filter((h) => h.owner !== 'player').map((h, i) => `<div class="row"><span class="name">${h.w * 3} × 6 m house, ${h.floors} floor${h.floors > 1 ? 's' : ''}<small>Look for the sign by its door</small></span><span class="btns"><button class="btn primary" data-act="buy" data-arg="${i}" ${this.gold >= h.price ? '' : 'disabled'}>Buy · ${h.price}g</button></span></div>`).join('') || '<p class="note">Nothing for sale.</p>',
+      actions: { buy: (i) => this.buyHouse(houses[+i]) },
+    });
+  }
+
+  openSale(p) {
+    const h = this.building.houses.get(p.data.forSale);
+    if (!h || h.owner === 'player') return;
+    this.ui.open({
+      id: 'sale', title: 'For sale', sub: `${this.world.towns.find((t) => t.id === h.town).name}`,
+      body: () => `<p class="note">A ${h.w * 3} × 6 m house with ${h.floors} floor${h.floors > 1 ? 's' : ''}. Yours to live in, furnish, remodel or turn into a shop.</p><div class="row"><span class="name">Price<small>You have ${this.gold} gold</small></span><span class="btns"><button class="btn primary" data-act="buy" ${this.gold >= h.price ? '' : 'disabled'}>Buy · ${h.price}g</button></span></div>`,
+      actions: { buy: () => { const e = this.buyHouse(h); if (!e) this.ui.closePanel(); return e; } },
+    });
+  }
+
+  buyHouse(h) {
+    if (this.gold < h.price) return 'Not enough gold';
+    this.gold -= h.price;
+    h.owner = 'player';
+    this.audio.coins();
+    // everything inside is yours now; the sign comes down
+    for (const p of [...this.props.list]) {
+      if (p.data?.forSale === h.id) { this.props.remove(p); continue; }
+      const c = h.center;
+      if (Math.abs(p.x - c.x) < h.w * 1.5 + 0.5 && Math.abs(p.z - c.z) < 3.5 && p.town === h.town) { p.owner = 'player'; p.town = null; }
+    }
+    this.ui.toast('The house is yours! Sleep in its bed to make it your home.');
+    return null;
+  }
+
+  openBed(p) {
+    const h = this.sky.hour;
+    const night = h >= 19 || h < 6;
+    const theirs = p.town && p.owner !== 'player';
+    this.ui.open({
+      id: 'bed', title: 'Bed', sub: theirs ? 'Someone else\'s bed…' : 'Rest here',
+      body: () => `<div class="row"><span class="name">${night ? 'Sleep until morning' : 'Take a nap (3 hours)'}<small>Restores health and stamina${theirs ? '' : ', and makes this bed your home'}</small></span><span class="btns"><button class="btn primary" data-act="sleep">Sleep</button></span></div>`,
+      actions: { sleep: () => { if (!theirs) this.home = { x: p.x, y: p.y + 0.6, z: p.z }; this.ui.closePanel(); this.sleep(night, theirs ? null : p); } },
+    });
+  }
+
+  sleep(full) {
+    const fade = $('#fade');
+    fade.classList.add('on');
+    setTimeout(() => {
+      const target = full ? (this.sky.hour >= 6 ? 24 - this.sky.hour + 6.5 : 6.5 - this.sky.hour) : 3;
+      this.passTime(target);
+      this.player.health = 100; this.player.stamina = 100;
+      this.player.hunger = Math.max(5, this.player.hunger - target * 2);
+      fade.classList.remove('on');
+      this.ui.toast(full ? `Good morning! Day ${this.sky.day + 1}.` : 'You wake up refreshed.');
+      this.save();
+    }, 700);
+  }
+
+  passTime(hours) {
+    let left = hours;
+    while (left > 0) {
+      const step = Math.min(left, 0.5);
+      this.sky.hour += step;
+      left -= step;
+      if (this.sky.hour >= 24) { this.sky.hour -= 24; this.sky.day++; this.newDay(); }
+      // shops keep trading while time passes
+      this.business.update(step * this.sky.minutesPerDay * 60 / 24, this.sky.hour);
+    }
+    for (const info of this.towns.byTown.values()) if (info.active) { this.people.deactivate(info); }
+  }
+
+  travelTo(t, hours) {
+    if (this.held) this.dropHeld(true);
+    $('#fade').classList.add('on');
+    setTimeout(() => {
+      this.passTime(hours);
+      const arm = t.arms[0];
+      const D = [[1, 0], [0, 1], [-1, 0], [0, -1]][arm];
+      this.player.place(t.x + D[0] * 12 - D[1] * 1.5, t.z + D[1] * 12 + D[0] * 1.5, Math.atan2(D[0], D[1]) + Math.PI);
+      for (let k = 0; k < 40; k++) this.terrain.update(this.player.pos, 6);
+      this.nature.dirty = true;
+      $('#fade').classList.remove('on');
+      this.ui.toast(`You arrive in ${t.name}.`);
+    }, 700);
+  }
+
+  newDay() {
+    this.nature.newDay(this.sky.day);
+    this.farming.newDay(this.now());
+    this.economy.newDay(this.sky.day);
+  }
+
+  onDeath(cause) {
+    const fade = $('#fade');
+    if (this.dying) return;
+    this.dying = true;
+    if (this.held) this.dropHeld(true);
+    fade.classList.add('on');
+    setTimeout(() => {
+      const lost = Math.floor(this.gold * 0.2);
+      this.gold -= lost;
+      this.passTime(6);
+      const h = this.home;
+      const cap = this.world.towns[0];
+      if (h) this.player.place(h.x + 1, h.z, this.player.yaw, h.y);
+      else this.player.place(cap.x + 3, cap.z + 13, 0);
+      this.player.health = 60; this.player.hunger = Math.max(this.player.hunger, 40);
+      fade.classList.remove('on');
+      this.dying = false;
+      this.ui.toast(`You wake up some hours later, sore from ${cause || 'your injuries'}${lost ? `, and ${lost} gold lighter` : ''}.`);
+    }, 900);
+  }
+
+  // ---------------- ideas ----------------
+  goal(key) {
+    const k = key.startsWith('cook:') ? 'cook' : key;
+    if (GOALS.some(([g]) => g === k) && !this.goals.has(k)) { this.goals.add(k); this.audio.chime(); }
+  }
+
+  goalList() {
+    const all = GOALS.map(([k, text]) => ({ k, text, done: this.goals.has(k) }));
+    const open = all.filter((x) => !x.done);
+    if (!open.length) return [];
+    return [...all.filter((x) => x.done).slice(-2), ...open.slice(0, 4)];
+  }
+
+  buildList() { return BUILD_ORDER.map((id) => ({ id, def: PIECES[id], ok: this.inv.has(PIECES[id].cost) })); }
+
+  openBuildMenu() {
+    this.ui.open({
+      id: 'build', title: 'Build', sub: 'Pick a piece, then left click to place it. R rotates, X or right click takes down your own pieces.',
+      body: () => this.buildList().map(({ id, def, ok }) => `<div class="row"><span class="name">${esc(def.name)}${id === this.buildType ? ' <span class="have">(selected)</span>' : ''}<small>${this.reqHtml(def.cost)}${def.desc ? ' · ' + esc(def.desc) : ''}</small></span><span class="btns"><button class="btn ${ok ? 'primary' : ''}" data-act="pick" data-arg="${id}">Choose</button></span></div>`).join('')
+        + '<p class="note">Start with foundations (they level the ground), put walls on their edges, a door piece for the way in, then a roof. Roof pieces slope upward away from you; place a second row facing back to make a ridge, then fill the ends with gables. Floors on top of walls make an upper storey; stairs lead up. Walls and fences can also stand on bare ground.</p>',
+      actions: { pick: (id) => { this.buildType = id; this.ui.closePanel(); } },
+    });
+  }
+
+  // ---------------- main loop ----------------
+  loop(t) {
+    requestAnimationFrame((tt) => this.loop(tt));
+    const dt = Math.min(0.05, (t - this.last) / 1000);
+    this.last = t;
+    if (!this.world) return;
+    this.time += dt;
+    this.frames = (this.frames || 0) + 1;
+    const P = this.player;
+    if (this.playing && !this.paused) {
+      const active = !this.ui.panelOpen && !this.ui.mapOpen;
+      if (this.sky.tick(dt)) this.newDay();
+      if (active && this.input.enabled) {
+        P.update(dt, this.input);
+        this.interact(dt);
+      } else P.applyCamera(0, false, dt, false);
+      this.input.endFrame();
+      const hour = this.sky.hour;
+      this.props.update(dt, P.pos);
+      this.people.update(dt, hour);
+      this.animals.update(dt, P.pos);
+      this.stations.update(dt);
+      this.business.update(dt, hour);
+      this.updateFishing(dt);
+      this.updateChips(dt);
+      // visiting towns
+      const tw = this.world.townAt(P.pos.x, P.pos.z, 0);
+      if (tw && !this.visited.has(tw.id)) { this.visited.add(tw.id); this.ui.toast(`${tw.name}, a ${tw.label.toLowerCase()}.`); }
+      // indoors: dim the sky light
+      const roof = this.collision.ceilingAt(P.pos.x, P.pos.z, 0.2, P.pos.y) < P.pos.y + 6 || this.building.byKey.size && this.underRoof(P.pos);
+      this.sky.inside += ((roof ? 1 : 0) - this.sky.inside) * Math.min(1, dt * 3);
+      this.audio.env.forest = this.world.forestMask(P.pos.x, P.pos.z);
+      this.audio.env.day = 1 - this.sky.night;
+      this.audio.env.water = Math.max(0, 1 - Math.max(0, this.world.height(P.pos.x, P.pos.z) - WATER) / 6);
+      this.audio.update(dt);
+      this.autosaveT = (this.autosaveT || 0) + dt;
+      if (this.autosaveT > 45) { this.autosaveT = 0; this.save(); }
+      this.ui.hud();
+    } else if (!this.playing) {
+      // title screen: drift over the valley
+      const a = this.time * 0.03;
+      const cap = this.world.towns[0];
+      this.camera.position.set(cap.x + Math.cos(a) * 220, this.world.height(cap.x, cap.z) + 70, cap.z + Math.sin(a) * 220);
+      this.camera.lookAt(cap.x, this.world.height(cap.x, cap.z) + 5, cap.z);
+    }
+    const cam = this.camera.position;
+    this.terrain.update(cam, 2);
+    this.nature.update(cam, dt);
+    this.farming.update(cam, this.now());
+    this.building.update(dt, cam);
+    this.water.position.set(Math.round(cam.x / 50) * 50, WATER, Math.round(cam.z / 50) * 50);
+    this.sky.update(cam, this.fogFar);
+    this.renderer.autoClear = true;
+    this.renderer.render(this.scene, this.camera);
+    if (this.playing && P.hand.visible) {
+      this.renderer.autoClear = false;
+      this.renderer.clearDepth();
+      this.renderer.render(P.viewScene, P.viewCam);
+    }
+  }
+
+  underRoof(pos) {
+    let found = false;
+    this.building.near(pos.x, pos.z, 2, (p, c) => {
+      if (found) return;
+      if ((p.type === 'roof' || p.type === 'floor') && p.y > pos.y + 1 && Math.abs(c.x - pos.x) < 1.5 && Math.abs(c.z - pos.z) < 1.5) found = true;
+    });
+    return found;
+  }
+}
+
+const game = new Game();
+game.load().catch((e) => { console.error(e); $('#loading').textContent = 'Something went wrong while loading: ' + e.message; });
+export default game;
+void HALF;

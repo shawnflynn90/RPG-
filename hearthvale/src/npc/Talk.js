@@ -1,0 +1,177 @@
+// Conversations. When the game runs as a published Claude artifact, each townsperson's replies are written
+// live by Claude from who they are, what they are doing, what their town needs, and what they remember of
+// you. Everywhere else a small scripted conversation answers instead.
+import { esc } from '../ui/UI.js';
+import { ITEMS } from '../items/Items.js';
+
+const JOB = { shopkeeper: 'shopkeeper of the general store', smith: 'blacksmith', baker: 'baker', carpenter: 'carpenter', innkeeper: 'innkeeper of the tavern', server: 'server at the tavern', reeve: 'reeve (the town official who keeps the records and sells empty houses)', farmer: 'farmer', woodcutter: 'woodcutter', fisher: 'fisher', labourer: 'labourer', townsfolk: 'townsperson', vendor: 'market vendor', customer: 'customer' };
+const DIRS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+const dirTo = (fx, fz, tx, tz) => DIRS[Math.round(((Math.atan2(tx - fx, -(tz - fz)) * 180 / Math.PI + 360) % 360) / 45) % 8];
+
+export class Talk {
+  constructor(game) {
+    this.game = game;
+    this.ai = null;
+    this.npc = null;
+    this.log = [];
+    this.busy = false;
+    this.detect();
+  }
+
+  async detect() {
+    try {
+      if (!window.claude?.use) return;
+      this.ai = (await window.claude.use('sample')) || null;
+    } catch { this.ai = null; }
+  }
+
+  town(n) { return this.game.world.towns.find((t) => t.id === n.town) || this.game.world.nearestTown(n.x, n.z).town; }
+
+  facts(n) {
+    const g = this.game, t = this.town(n), info = g.towns.byTown.get(t.id);
+    const near = g.world.towns.filter((o) => o !== t).map((o) => ({ o, d: Math.hypot(o.x - t.x, o.z - t.z) })).sort((a, b) => a.d - b.d).slice(0, 4)
+      .map(({ o, d }) => `${o.name} (${o.label.toLowerCase()}, ${(d / 1000).toFixed(1)} km ${dirTo(t.x, t.z, o.x, o.z)})`);
+    const shops = info ? info.houses.filter((h) => h.kind !== 'home').map((h) => h.title) : [];
+    const sale = info ? info.houses.filter((h) => h.forSale && h.owner !== 'player').map((h) => `${h.w * 3}x6 m house for ${h.price} gold`) : [];
+    const jobs = (g.economy.contracts.get(t.id) || []).map((c) => `${c.from} wants ${c.n} ${ITEMS[c.item].name.toLowerCase()} for ${c.reward} gold`);
+    const mine = g.business.shops().map((s) => `"${s.info.name}" (${s.info.open ? 'open' : 'closed'}, ${g.world.nearestTown(s.counter.x, s.counter.z).town?.name || 'the wilds'})`);
+    const owned = [...g.building.houses.values()].filter((h) => h.owner === 'player').length;
+    return { t, near, shops, sale, jobs, mine, owned };
+  }
+
+  persona(n) {
+    const g = this.game, f = this.facts(n);
+    const mem = n.memory.length ? n.memory.slice(-8).map((m) => `- ${m}`).join('\n') : '- You have never met this newcomer before.';
+    const disp = n.disposition > 2 ? 'You like the newcomer.' : n.disposition < -2 ? 'You dislike and distrust the newcomer.' : 'You are neutral towards the newcomer.';
+    const doing = n.plan?.pose === 'sleep' ? 'you were asleep and have just been woken' : n.plan?.key === 'work' || n.plan?.key === 'stall' ? 'working' : n.plan?.key === 'tavern' ? 'relaxing in the tavern' : n.plan?.key === 'home' ? 'at home' : 'going about your day';
+    return `You are role-playing ${n.name}, ${n.female ? 'a woman' : 'a man'}${n.age === 'old' ? ' getting on in years' : ''}, the ${JOB[n.job] || n.job} in ${f.t.name}, a ${f.t.label.toLowerCase()} in the peaceful medieval valley of Hearthvale.
+Personality: ${n.traits.join(', ') || 'ordinary'}.
+It is ${g.sky.timeString()} on day ${g.sky.day + 1}; you are ${doing}.
+${f.t.name} has: ${f.shops.join(', ') || 'no shops'}; a market square with a well and stalls; a notice board where people post paid jobs.
+Jobs posted today: ${f.jobs.join('; ') || 'none'}.
+Empty houses the reeve is selling: ${f.sale.join('; ') || 'none'}.
+Nearby places: ${f.near.join('; ')}.
+How life works here (only mention if relevant): anyone may fell trees, mine rocks, farm, build a house anywhere, cook, and open a shop by setting up a counter and stocking it; merchants buy and sell goods; the valley has no wars or monsters.
+The newcomer ${f.owned ? `owns ${f.owned} house(s) in the valley` : 'owns no house yet'}${f.mine.length ? ` and runs these shops: ${f.mine.join(', ')}` : ''}. They have ${g.gold} gold.
+What you remember of the newcomer:
+${mem}
+${disp}
+Rules: stay fully in character; speak plainly with a light old-fashioned flavour; 1-3 sentences per reply; only know what someone in your position would; never mention being an AI or anything modern. You can gossip, give advice and directions, haggle, ask questions, or ask the newcomer for a favour.
+Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoyed", "remember": "short note worth remembering, or empty", "options": ["three short things", "the newcomer", "might say next"]}`;
+  }
+
+  greeting(n) {
+    const g = this.game;
+    if (n.visitor) return ['Smells good in here!', 'What have you got today?', 'I heard about this place from a friend.'][Math.floor(Math.random() * 3)];
+    if (n.plan?.pose === 'sleep') return '*yawns* Wha— it\'s the middle of the night!';
+    if (n.disposition < -2) return 'You again. What do you want?';
+    const h = g.sky.hour;
+    const tod = h < 12 ? 'Good morning' : h < 18 ? 'Good day' : 'Good evening';
+    if (n.memory.length) return `${tod} again! What can I do for you?`;
+    const intro = { smith: 'Need something forged?', baker: 'Fresh bread, still warm.', innkeeper: 'Welcome! Food, drink, or a bed?', shopkeeper: 'Have a look around, I stock a bit of everything.', carpenter: 'Planks, furniture, you name it.', reeve: 'Looking to settle here? I have houses for sale.', vendor: 'Best produce in the valley!', farmer: 'Hard work, the fields, but honest.' }[n.job] || 'Haven\'t seen you about before.';
+    return `${tod}, stranger. ${intro}`;
+  }
+
+  open(n) {
+    const g = this.game;
+    this.npc = n;
+    g.people.talking = n;
+    n.face = Math.atan2(g.player.pos.x - n.x, g.player.pos.z - n.z);
+    this.log = [{ who: n.name, text: this.greeting(n) }];
+    this.options = ['Any work going?', 'Tell me about this place.', 'Any advice for a newcomer?'];
+    const trader = g.economy.isTrader(n);
+    g.ui.open({
+      title: n.name,
+      sub: `${(JOB[n.job] || n.job).replace(/ \(.*/, '')}${n.visitor ? '' : ' · ' + (this.town(n)?.name || '')}${this.ai ? ' · replies written by Claude' : ''}`,
+      body: () => `
+        <div class="dlg-log" id="dlg-log">${this.log.map((l) => (l.me ? `<p class="me">“${esc(l.text)}”</p>` : `<p><b>${esc(l.who)}:</b> ${esc(l.text)}</p>`)).join('')}${this.busy ? '<p class="me">…</p>' : ''}</div>
+        <div class="dlg-opts">${this.options.map((o, i) => `<button class="btn" data-act="opt" data-arg="${i}" ${this.busy ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div>
+        <div class="field"><input id="dlg-input" type="text" maxlength="200" placeholder="Say anything…" autocomplete="off" /><button class="btn primary" data-act="say">Say</button></div>
+        <div class="dlg-opts">${trader ? '<button class="btn" data-act="trade">Trade</button>' : ''}${n.job === 'reeve' ? '<button class="btn" data-act="houses">Houses for sale</button>' : ''}${n.job === 'innkeeper' ? '<button class="btn" data-act="room">Rent a bed (10g)</button>' : ''}<button class="btn" data-act="board">Jobs board</button><button class="btn" data-act="bye">Goodbye</button></div>`,
+      after: (body) => {
+        const inp = body.querySelector('#dlg-input');
+        if (this.draft) inp.value = this.draft;
+        inp.oninput = () => (this.draft = inp.value);
+        inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') { this.say(inp.value); } if (e.key === 'Escape') g.ui.closePanel(); };
+        if (!g.input.isTouch) setTimeout(() => inp.focus(), 0);
+        const lg = body.querySelector('#dlg-log'); lg.scrollTop = lg.scrollHeight;
+      },
+      actions: {
+        opt: (i) => { this.say(this.options[+i]); },
+        say: () => { this.say(document.getElementById('dlg-input').value); },
+        trade: () => { g.ui.closePanel(); g.openTrade(n); },
+        houses: () => { g.ui.closePanel(); g.openHouses(this.town(n)); },
+        room: () => {
+          if (g.gold < 10) return 'Not enough gold';
+          g.gold -= 10; g.audio.coins(); g.ui.closePanel(); g.sleep(true); return null;
+        },
+        board: () => { g.ui.closePanel(); g.openBoard(this.town(n)); },
+        bye: () => g.ui.closePanel(),
+      },
+      onClose: () => { if (g.people.talking === n) g.people.talking = null; this.npc = null; this.draft = ''; },
+    });
+  }
+
+  async say(text) {
+    text = (text || '').trim();
+    if (!text || this.busy || !this.npc) return;
+    const n = this.npc, g = this.game;
+    this.draft = '';
+    this.log.push({ me: true, text });
+    this.busy = true;
+    g.ui.refresh();
+    let reply = null;
+    if (this.ai) {
+      try {
+        const messages = [{ role: 'user', content: this.persona(n) + '\n\n(The newcomer walks up to you.)' }];
+        for (const l of this.log.slice(-12)) {
+          const m = { role: l.me ? 'user' : 'assistant', content: l.me ? l.text : JSON.stringify({ say: l.text }) };
+          if (messages[messages.length - 1].role === m.role) messages[messages.length - 1].content += '\n' + m.content;
+          else messages.push(m);
+        }
+        if (messages[messages.length - 1].role !== 'user') messages.push({ role: 'user', content: text });
+        const r = await this.ai.json(messages, { modelTier: 'quick', cache: false });
+        if (r && r.say) reply = r;
+      } catch (e) {
+        if (['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled'].includes(e?.code)) this.ai = null;
+      }
+    }
+    if (!reply) reply = this.scripted(n, text);
+    if (this.npc !== n) return;
+    this.busy = false;
+    this.log.push({ who: n.name, text: reply.say });
+    if (Array.isArray(reply.options) && reply.options.length) this.options = reply.options.slice(0, 3).map(String);
+    if (reply.remember) { n.memory.push(String(reply.remember).slice(0, 160)); if (n.memory.length > 12) n.memory.shift(); }
+    if (reply.mood === 'friendly') n.disposition = Math.min(5, (n.disposition || 0) + 0.5);
+    if (reply.mood === 'annoyed') n.disposition = Math.max(-5, (n.disposition || 0) - 0.5);
+    if (reply.action) reply.action();
+    g.ui.refresh();
+  }
+
+  scripted(n, text) {
+    const g = this.game, f = this.facts(n), t = text.toLowerCase();
+    const say = (s, options) => ({ say: s, options });
+    if (/work|job|money|earn|help/.test(t)) {
+      return say(f.jobs.length ? `Folk post jobs on the board by the well. Today: ${f.jobs[0]}${f.jobs[1] ? `, and ${f.jobs[1]}` : ''}.` : 'Nothing on the board today. Fell some timber and sell it to the carpenter, that always pays.', ['Where is the board?', 'What sells well?', 'Thanks.']);
+    }
+    if (/sell|buy|trade|price|pay/.test(t)) {
+      if (g.economy.isTrader(n)) return { say: 'Let\'s see what you need.', action: () => { g.ui.closePanel(); g.openTrade(n); } };
+      return say(`Try ${f.shops.slice(0, 2).join(' or ') || 'the market stalls'}. Cooked food fetches a fair price, and fine furniture more.`, ['Where can I cook?', 'Thanks.']);
+    }
+    if (/house|home|live|settle|land|build/.test(t)) {
+      return say(f.sale.length ? `The reeve is selling: ${f.sale.join('; ')}. Or take a hammer and build your own, anywhere you like.` : 'No houses empty here just now. Plenty of land, though. A hammer, some planks and stone, and you can build your own.', ['How do I build?', 'Where do I get planks?']);
+    }
+    if (/plank|wood|timber|tree|log/.test(t)) return say('Fell a tree with an axe, and the logs fall where it lands. Saw them into planks at a workbench, or split them into firewood with a few axe blows.', ['And stone?', 'Thanks.']);
+    if (/stone|rock|iron|ore|mine/.test(t)) return say('Take a pickaxe to the rocks. Iron ore shows rusty in the hills; smelt two ore to a bar in a furnace with some firewood.', ['Thanks.']);
+    if (/cook|food|eat|hungry|restaurant|inn|meal/.test(t)) {
+      if (/restaurant|shop|business/.test(t)) return say('Want to run your own place? Build a shop counter, stock it with good cooking, hang a sign and add some chairs. Open it up and people will come, more if you\'re near a town or a road.', ['What sells best?', 'Thanks.']);
+      return say('A campfire roasts fish and meat. A stove makes stews and soups, an oven bakes bread and pies. Keep firewood in them.', ['Where do I get flour?', 'Thanks.']);
+    }
+    if (/flour|wheat|farm|seed|crop|grow/.test(t)) return say('Till the ground with a hoe and plant seeds. Wheat and carrots take two days, potatoes three. Grind wheat at a millstone for flour.', ['Thanks.']);
+    if (/where|town|place|direction|travel|go/.test(t)) return say(`Closest are ${f.near.slice(0, 3).join(', ')}. Follow the roads.`, ['Tell me about this place.', 'Thanks.']);
+    if (/place|about|town|here/.test(t)) return say(`${f.t.name}? Quiet, mostly. We have ${f.shops.join(', ').toLowerCase() || 'not much'}, and a market by the well.`, ['Any work going?', 'Any houses for sale?']);
+    if (/advice|tip|newcomer|start/.test(t)) return say('Get yourself an axe, a workbench and a roof over your head. After that the valley\'s yours. Folk pay well for a hot meal.', ['How do I build?', 'Any work going?']);
+    if (/bye|thank/.test(t)) return say('Fare you well.', ['Goodbye.']);
+    return say(['Is that so?', 'Hm. Can\'t say I know much about that.', 'You\'re a curious one.', 'Well, the harvest won\'t bring itself in.'][Math.floor(Math.random() * 4)], ['Any work going?', 'Tell me about this place.', 'Goodbye.']);
+  }
+}
