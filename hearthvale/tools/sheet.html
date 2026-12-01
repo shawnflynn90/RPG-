@@ -1,0 +1,29 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Item sheet</title><style>body{margin:0;background:#9ab}canvas{display:block}</style></head>
+<body><script type="module">
+// Developer tool: renders every item model in a grid with its name (npm run dev, then open /tools/sheet.html)
+import * as THREE from 'three';
+import { ITEMS, buildItemModels } from '../src/items/Items.js';
+const models = buildItemModels();
+const ids = Object.keys(ITEMS).filter((k) => !location.hash || location.hash.slice(1).split(',').includes(k));
+const cols = 10, cell = 160;
+const W = cols * cell, Hh = Math.ceil(ids.length / cols) * cell;
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, Hh); document.body.appendChild(r.domElement);
+r.setScissorTest(true);
+const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xc8d4dc);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x667788, 1.6)); const d = new THREE.DirectionalLight(0xffffff, 1.6); d.position.set(2, 3, 1.5); scene.add(d);
+const mesh = new THREE.Mesh(undefined, mat); scene.add(mesh);
+const cam = new THREE.PerspectiveCamera(30, 1, 0.01, 100);
+ids.forEach((id, i) => {
+  const g = models[id]; mesh.geometry = g; g.computeBoundingSphere();
+  const s = g.boundingSphere; const R = s.radius;
+  cam.position.set(s.center.x + R * 1.6, s.center.y + R * 2.0, s.center.z + R * 2.6); cam.lookAt(s.center);
+  const x = (i % cols) * cell, y = Hh - (Math.floor(i / cols) + 1) * cell;
+  r.setViewport(x, y, cell, cell); r.setScissor(x, y, cell, cell); r.render(scene, cam);
+});
+const c2 = document.createElement('canvas'); c2.width = W; c2.height = Hh; c2.style.position = 'absolute'; c2.style.left = '0'; c2.style.top = '0';
+document.body.appendChild(c2); const ctx = c2.getContext('2d'); ctx.font = '12px sans-serif'; ctx.fillStyle = '#123';
+ids.forEach((id, i) => ctx.fillText(ITEMS[id].name, (i % cols) * cell + 4, Math.floor(i / cols) * cell + 14));
+window.done = true;
+</script></body></html>

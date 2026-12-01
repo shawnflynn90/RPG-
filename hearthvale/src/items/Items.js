@@ -1,149 +1,334 @@
 // Every kind of thing that can exist as a loose object in the world: what it is called, how heavy it is,
-// what it is worth, what it does, and what it looks like. Models are built at the origin with their base at y=0.
+// what it is worth, what it does, and what it looks like. Models are built lying down at the origin (long
+// things along +x, tools with the handle at -x and the working end at +x), then centred with the base at y=0.
 import { Geo, C } from '../core/Geo.js';
 
 const H = Math.PI / 2;
+const BRASS = [0.78, 0.6, 0.28], LEATHER = [0.36, 0.22, 0.13], ASH = [0.62, 0.47, 0.3], STEEL = [0.78, 0.8, 0.84], DARKSTEEL = [0.5, 0.52, 0.56];
 
-// ---------- small model helpers ----------
-function bowl(g, liquid) {
-  g.cyl(0.13, 0.09, 0.08, 9, { y: 0.04, color: C.wood });
-  g.cyl(0.115, 0.115, 0.01, 9, { y: 0.075, color: liquid, vary: 0.03 });
+// ---------- model helpers ----------
+function handle(g, x0, x1, r = 0.02, color = ASH) {
+  g.cyl(r * 0.9, r, x1 - x0, 7, { x: (x0 + x1) / 2, y: r, rz: H, color });
 }
-function pie(g, top) {
-  g.cyl(0.17, 0.15, 0.06, 10, { y: 0.03, color: C.bread });
-  g.cyl(0.14, 0.14, 0.01, 10, { y: 0.065, color: top });
+// a flat shape lying on the ground: outline given as (x, z) pairs, `t` thick, resting at height y
+function flat(g, pts, t, y, color, vary = 0.05) {
+  g.prism(pts, t, { y: y + t / 2, rx: H, color, vary });
+}
+function plate(g, x, z, r = 0.16) {
+  g.cyl(r, r * 0.82, 0.025, 12, { x, y: 0.0125, z, color: [0.9, 0.88, 0.82], vary: 0.02 });
+  g.cyl(r * 0.7, r * 0.7, 0.002, 12, { x, y: 0.026, z, color: [0.83, 0.8, 0.74], vary: 0 });
+}
+function bowl(g, liquid, bits) {
+  g.cyl(0.13, 0.08, 0.09, 12, { y: 0.045, color: [0.55, 0.38, 0.22], vary: 0.04 });
+  g.cyl(0.115, 0.115, 0.006, 12, { y: 0.085, color: liquid, vary: 0.02 });
+  for (let i = 0; i < (bits?.length ? 7 : 0); i++) g.box(0.03, 0.02, 0.03, { x: Math.cos(i * 2.3) * 0.06, y: 0.09, z: Math.sin(i * 2.3) * 0.06, ry: i, color: bits[i % bits.length] });
+}
+function pie(g, fill) {
+  g.cyl(0.17, 0.14, 0.05, 14, { y: 0.025, color: [0.82, 0.6, 0.32] });
+  g.cyl(0.16, 0.16, 0.012, 14, { y: 0.056, color: fill, vary: 0.02 });
+  // lattice crust
+  for (let k = -2; k <= 2; k++) {
+    g.box(0.3 - Math.abs(k) * 0.07, 0.012, 0.022, { y: 0.066, z: k * 0.055, color: [0.88, 0.66, 0.36] });
+    g.box(0.022, 0.014, 0.3 - Math.abs(k) * 0.07, { y: 0.068, x: k * 0.055, color: [0.88, 0.66, 0.36] });
+  }
+  g.cyl(0.175, 0.175, 0.02, 14, { y: 0.06, color: [0.86, 0.63, 0.33] }); // rim
 }
 function pouch(g, tie) {
-  g.sphere(0.07, { y: 0.06, sy: 0.85, color: C.cloth });
-  g.cyl(0.02, 0.03, 0.04, 6, { y: 0.13, color: tie });
+  g.sphere(0.07, { y: 0.06, sy: 0.85, color: [0.72, 0.64, 0.5] });
+  g.cyl(0.025, 0.04, 0.035, 7, { y: 0.125, color: [0.72, 0.64, 0.5] });
+  g.cyl(0.03, 0.03, 0.012, 7, { y: 0.11, color: tie });
 }
-function tool(g, head) {
-  g.cyl(0.022, 0.026, 0.85, 6, { x: 0, y: 0.03, rz: H, color: C.darkWood });
-  head(g);
+function fishBody(g, col, fin, y = 0) {
+  g.sphere(0.14, { y: 0.055 + y, sx: 1.9, sy: 0.42, sz: 0.5, color: col });
+  g.sphere(0.1, { x: 0.08, y: 0.045 + y, sx: 1.6, sy: 0.3, sz: 0.48, color: col.map((c) => c * 1.12) }); // pale belly
+  g.tris([0, 0, 0, 0.12, 0.09, 0, 0.12, -0.09, 0, 0, 0, 0, 0.12, -0.09, 0, 0.12, 0.09, 0], { x: -0.37 + 0.12, y: 0.055 + y, ry: Math.PI, color: fin });
+  g.tris([0, 0, 0, 0.14, 0, 0, 0.05, 0.07, 0, 0, 0, 0, 0.05, 0.07, 0, 0.14, 0, 0], { x: -0.06, y: 0.1 + y, color: fin }); // dorsal fin
+  for (const s of [-1, 1]) g.sphere(0.014, { x: 0.21, y: 0.07 + y, z: s * 0.045, color: C.black }); // eyes
 }
 
 export const ITEMS = {
   // ----- materials -----
-  log: { name: 'Log', w: 12, value: 4, cat: 'material', model: (g) => { g.cyl(0.2, 0.2, 1.8, 8, { y: 0.2, rz: H, color: C.bark }); g.cyl(0.17, 0.17, 1.81, 8, { y: 0.2, rz: H, color: [0.8, 0.66, 0.45] }); } },
-  plank: { name: 'Plank', w: 2, value: 2, cat: 'material', model: (g) => g.block(1.4, 0.06, 0.24, { color: C.plank }) },
-  firewood: { name: 'Firewood', w: 1, value: 1, cat: 'material', fuel: 1, model: (g) => { g.block(0.45, 0.12, 0.13, { color: [0.78, 0.62, 0.42] }); g.block(0.45, 0.03, 0.13, { y: 0.12, color: C.bark }); } },
-  stick: { name: 'Stick', w: 0.3, value: 1, cat: 'material', model: (g) => { g.cyl(0.025, 0.03, 0.9, 5, { y: 0.03, rz: H, color: C.bark }); g.cyl(0.012, 0.015, 0.25, 4, { x: 0.15, y: 0.07, z: 0.05, rz: H, ry: 0.6, color: C.bark }); } },
-  stone: { name: 'Stone', w: 2, value: 1, cat: 'material', model: (g) => g.dodec(0.14, { y: 0.1, sy: 0.75, color: C.rock, jitter: 0.06 }) },
-  iron_ore: { name: 'Iron ore', w: 3, value: 6, cat: 'material', model: (g) => { g.dodec(0.15, { y: 0.11, sy: 0.75, color: [0.42, 0.38, 0.36], jitter: 0.06 }); g.box(0.07, 0.06, 0.07, { x: 0.08, y: 0.17, rz: 0.5, color: C.copper }); g.box(0.06, 0.05, 0.06, { x: -0.07, y: 0.15, z: 0.06, rx: 0.4, color: C.copper }); } },
-  iron_ingot: { name: 'Iron ingot', w: 2, value: 15, cat: 'material', model: (g) => { g.block(0.3, 0.07, 0.12, { color: C.iron }); g.block(0.24, 0.02, 0.08, { y: 0.07, color: C.steel }); } },
+  log: { name: 'Log', w: 12, value: 4, cat: 'material', model: (g) => {
+    g.cyl(0.2, 0.21, 1.8, 9, { y: 0.21, rz: H, color: C.bark, vary: 0.12 });
+    for (const x of [-0.905, 0.905]) { g.cyl(0.175, 0.175, 0.012, 9, { x, y: 0.21, rz: H, color: [0.82, 0.68, 0.46] }); g.cyl(0.08, 0.08, 0.014, 9, { x, y: 0.21, rz: H, color: [0.72, 0.56, 0.36] }); }
+    g.cyl(0.04, 0.05, 0.25, 5, { x: 0.3, y: 0.38, z: 0.08, rx: 0.5, color: C.bark }); // a branch stub
+  } },
+  plank: { name: 'Plank', w: 2, value: 2, cat: 'material', model: (g) => {
+    g.block(1.4, 0.05, 0.24, { color: C.plank, vary: 0.03 });
+    for (const z of [-0.07, 0.02, 0.08]) g.box(1.2 - Math.abs(z) * 2, 0.004, 0.008, { y: 0.051, z, color: [0.6, 0.44, 0.27], vary: 0 });
+    g.cyl(0.012, 0.012, 0.004, 6, { x: 0.3, y: 0.051, z: -0.03, color: [0.45, 0.3, 0.18] }); // knot
+  } },
+  firewood: { name: 'Firewood', w: 1, value: 1, cat: 'material', fuel: 1, model: (g) => {
+    g.prism([-0.07, 0, 0.07, 0, 0.05, 0.1, -0.05, 0.1], 0.45, { ry: H, color: [0.85, 0.7, 0.48] });
+    g.prism([-0.05, 0.1, 0.05, 0.1, 0.0, 0.125], 0.452, { ry: H, color: C.bark });
+  } },
+  stick: { name: 'Stick', w: 0.3, value: 1, cat: 'material', model: (g) => { g.cyl(0.022, 0.03, 0.9, 6, { y: 0.03, rz: H, color: C.bark }); g.cyl(0.01, 0.016, 0.22, 5, { x: 0.18, y: 0.05, z: 0.06, rz: H, ry: 0.7, color: C.bark }); g.ico(0.03, { x: 0.45, y: 0.04, color: C.leaf2 }); } },
+  rope: { name: 'Rope', w: 0.5, value: 4, cat: 'material', model: null },
+  stone: { name: 'Stone', w: 2, value: 1, cat: 'material', model: (g) => g.dodec(0.14, { y: 0.1, sx: 1.2, sy: 0.72, color: C.rock, jitter: 0.06 }) },
+  iron_ore: { name: 'Iron ore', w: 3, value: 6, cat: 'material', model: (g) => {
+    g.dodec(0.15, { y: 0.11, sy: 0.75, color: [0.4, 0.36, 0.34], jitter: 0.06 });
+    for (let i = 0; i < 5; i++) g.box(0.05, 0.04, 0.05, { x: Math.cos(i * 1.3) * 0.09, y: 0.12 + (i % 2) * 0.05, z: Math.sin(i * 1.3) * 0.09, rx: i, ry: i * 2, color: [0.72, 0.38, 0.2] });
+  } },
+  iron_ingot: { name: 'Iron bar', w: 2, value: 15, cat: 'material', model: (g) => g.prism([-0.15, 0, 0.15, 0, 0.12, 0.07, -0.12, 0.07], 0.12, { color: DARKSTEEL, vary: 0.04 }) },
+  hide: { name: 'Hide', w: 2, value: 8, cat: 'material', model: (g) => flat(g, [-0.4, -0.2, -0.1, -0.3, 0.2, -0.25, 0.45, -0.1, 0.4, 0.2, 0.1, 0.3, -0.25, 0.25, -0.45, 0.05], 0.03, 0, [0.6, 0.42, 0.27], 0.1) },
+  leather: { name: 'Leather', w: 1, value: 18, cat: 'material', model: (g) => { g.cyl(0.08, 0.08, 0.5, 10, { y: 0.08, rz: H, color: [0.48, 0.28, 0.15] }); g.cyl(0.082, 0.082, 0.03, 10, { x: 0.1, y: 0.08, rz: H, color: C.cloth }); } },
+  herbs: { name: 'Herbs', w: 0.1, value: 3, cat: 'food', food: 2, model: (g) => { for (let i = 0; i < 6; i++) g.cyl(0.006, 0.008, 0.22, 4, { x: -0.05 + i * 0.02, y: 0.01, z: (i % 2) * 0.02, rz: H + (i - 3) * 0.08, color: [0.35, 0.55, 0.2] }); for (let i = 0; i < 9; i++) g.ico(0.03, { x: 0.1 + (i % 3) * 0.03, y: 0.025, z: (i - 4) * 0.015, sy: 0.5, color: [0.38, 0.62, 0.26] }); g.cyl(0.02, 0.02, 0.03, 6, { x: -0.06, y: 0.012, rz: H, color: C.cloth }); } },
 
   // ----- produce -----
-  berries: { name: 'Berries', w: 0.2, value: 2, cat: 'food', food: 6, model: (g) => { g.cyl(0.1, 0.1, 0.01, 6, { y: 0.005, color: C.leaf }); for (let i = 0; i < 7; i++) g.ico(0.035, { x: Math.cos(i * 2.4) * 0.05 * (i % 3), y: 0.04 + (i % 2) * 0.03, z: Math.sin(i * 2.4) * 0.05 * (i % 3), color: C.berry }); } },
-  apple: { name: 'Apple', w: 0.2, value: 2, cat: 'food', food: 8, model: (g) => { g.ico(0.07, { y: 0.065, color: C.apple }, 1); g.cyl(0.005, 0.005, 0.04, 4, { y: 0.14, color: C.bark }); } },
-  mushroom: { name: 'Mushroom', w: 0.1, value: 2, cat: 'food', food: 4, model: (g) => { g.cyl(0.03, 0.04, 0.1, 6, { y: 0.05, color: C.white }); g.cone(0.09, 0.07, 8, { y: 0.13, color: C.mush }); } },
-  wheat: { name: 'Wheat', w: 0.5, value: 2, cat: 'crop', model: (g) => { g.cyl(0.05, 0.05, 0.75, 6, { y: 0.05, rz: H, color: C.straw }); g.cyl(0.07, 0.04, 0.28, 6, { x: 0.45, y: 0.06, rz: H, color: C.wheat }); g.cyl(0.055, 0.055, 0.05, 6, { x: -0.1, y: 0.05, rz: H, color: C.darkWood }); } },
-  flour: { name: 'Flour', w: 1, value: 6, cat: 'material', model: (g) => { g.sphere(0.16, { y: 0.13, sy: 0.85, color: C.white }); g.cyl(0.04, 0.06, 0.08, 6, { y: 0.28, color: C.cloth }); } },
-  carrot: { name: 'Carrot', w: 0.2, value: 3, cat: 'food', food: 6, model: (g) => { g.cone(0.035, 0.2, 6, { x: 0.02, y: 0.035, rz: -H, color: C.carrot }); g.cone(0.03, 0.1, 5, { x: -0.12, y: 0.04, rz: H, color: C.green }); } },
+  berries: { name: 'Berries', w: 0.2, value: 2, cat: 'food', food: 6, model: (g) => {
+    g.cyl(0.1, 0.07, 0.06, 10, { y: 0.03, color: [0.66, 0.5, 0.3] }); // small basket
+    for (let i = 0; i < 10; i++) g.ico(0.028, { x: Math.cos(i * 2.4) * 0.055 * (i % 3) * 0.6, y: 0.07 + (i % 2) * 0.02, z: Math.sin(i * 2.4) * 0.055 * (i % 3) * 0.6, color: i % 3 ? C.berry : [0.25, 0.15, 0.45] });
+  } },
+  apple: { name: 'Apple', w: 0.2, value: 2, cat: 'food', food: 8, model: (g) => { g.sphere(0.065, { y: 0.06, sy: 0.9, color: C.apple }); g.cyl(0.004, 0.005, 0.035, 4, { y: 0.13, rz: 0.2, color: C.bark }); g.tris([0, 0, 0, 0.05, 0.02, 0.02, 0.06, 0, 0], { x: 0.005, y: 0.14, color: C.leaf2 }); } },
+  mushroom: { name: 'Mushroom', w: 0.1, value: 2, cat: 'food', food: 4, model: (g) => { g.cyl(0.025, 0.035, 0.09, 7, { y: 0.045, color: [0.94, 0.92, 0.86] }); g.sphere(0.075, { y: 0.1, sy: 0.55, color: C.mush }); for (let i = 0; i < 5; i++) g.sphere(0.012, { x: Math.cos(i * 1.3) * 0.045, y: 0.13, z: Math.sin(i * 1.3) * 0.045, color: C.white }); } },
+  wheat: { name: 'Wheat', w: 0.5, value: 2, cat: 'crop', model: (g) => {
+    for (let i = 0; i < 7; i++) { const z = (i - 3) * 0.018, y = 0.03 + (i % 2) * 0.02; g.cyl(0.006, 0.006, 0.7, 4, { x: -0.1, y, z, rz: H, color: C.straw }); g.cyl(0.018, 0.008, 0.15, 5, { x: 0.32, y, z, rz: H, color: C.wheat }); }
+    g.cyl(0.05, 0.05, 0.04, 8, { x: -0.05, y: 0.04, rz: H, color: [0.55, 0.4, 0.2] });
+  } },
+  flour: { name: 'Flour', w: 1, value: 6, cat: 'material', model: (g) => { g.sphere(0.15, { y: 0.13, sy: 0.9, color: [0.92, 0.9, 0.84] }); g.cyl(0.05, 0.08, 0.08, 8, { y: 0.28, color: [0.92, 0.9, 0.84] }); g.cyl(0.055, 0.055, 0.02, 8, { y: 0.27, color: [0.55, 0.4, 0.2] }); g.box(0.1, 0.06, 0.005, { y: 0.15, z: 0.145, color: [0.6, 0.5, 0.35] }); } },
+  carrot: { name: 'Carrot', w: 0.2, value: 3, cat: 'food', food: 6, model: (g) => { g.cone(0.035, 0.22, 7, { x: 0.05, y: 0.035, rz: -H, color: C.carrot }); for (let i = 0; i < 3; i++) g.cone(0.015, 0.14, 4, { x: -0.12, y: 0.04, z: (i - 1) * 0.02, rz: H + (i - 1) * 0.2, color: C.green }); } },
   potato: { name: 'Potato', w: 0.3, value: 2, cat: 'food', food: 3, model: (g) => g.dodec(0.065, { y: 0.045, sx: 1.3, sy: 0.75, color: C.potato, jitter: 0.02 }) },
-  raw_fish: { name: 'Raw fish', w: 0.6, value: 6, cat: 'food', food: 3, model: (g) => { g.sphere(0.13, { y: 0.05, sx: 1.9, sy: 0.4, sz: 0.55, color: C.fish }); g.tris([0, 0, 0, 0.1, 0.07, 0, 0.1, -0.07, 0], { x: -0.24, y: 0.05, color: C.fish }); g.tris([0, 0, 0, 0.1, -0.07, 0, 0.1, 0.07, 0], { x: -0.24, y: 0.05, color: C.fish }); } },
-  raw_meat: { name: 'Raw meat', w: 1, value: 8, cat: 'food', food: 2, model: (g) => { g.block(0.22, 0.08, 0.15, { color: C.meat }); g.cyl(0.015, 0.015, 0.1, 5, { x: 0.14, y: 0.04, rz: H, color: C.white }); } },
-  egg: { name: 'Egg', w: 0.1, value: 2, cat: 'food', food: 3, model: (g) => g.sphere(0.035, { y: 0.04, sy: 1.3, color: [0.92, 0.86, 0.74] }) },
+  raw_fish: { name: 'Raw fish', w: 0.6, value: 6, cat: 'food', food: 3, model: (g) => fishBody(g, [0.55, 0.62, 0.68], [0.45, 0.5, 0.55]) },
+  raw_meat: { name: 'Raw meat', w: 1, value: 8, cat: 'food', food: 2, model: (g) => {
+    flat(g, [-0.13, -0.08, 0.1, -0.1, 0.15, 0.0, 0.1, 0.09, -0.12, 0.08], 0.06, 0, [0.72, 0.22, 0.22]);
+    flat(g, [-0.13, 0.08, 0.1, 0.09, 0.1, 0.11, -0.12, 0.1], 0.062, 0, [0.95, 0.9, 0.82]); // fat
+    g.cyl(0.02, 0.02, 0.012, 8, { x: 0.02, y: 0.062, color: [0.95, 0.94, 0.9] }); // bone
+  } },
+  egg: { name: 'Egg', w: 0.1, value: 2, cat: 'food', food: 3, model: (g) => g.sphere(0.035, { y: 0.04, sy: 1.3, color: [0.93, 0.87, 0.75] }) },
 
   // ----- dishes -----
-  bread: { name: 'Bread', w: 0.5, value: 14, cat: 'dish', food: 30, model: (g) => { g.sphere(0.15, { y: 0.06, sx: 1.4, sy: 0.55, color: C.bread }); g.box(0.02, 0.02, 0.15, { x: 0.05, y: 0.13, ry: 0.4, color: [0.6, 0.4, 0.2] }); } },
-  cooked_fish: { name: 'Grilled fish', w: 0.5, value: 14, cat: 'dish', food: 25, model: (g) => { g.sphere(0.13, { y: 0.05, sx: 1.9, sy: 0.4, sz: 0.55, color: [0.72, 0.5, 0.28] }); g.tris([0, 0, 0, 0.1, 0.07, 0, 0.1, -0.07, 0], { x: -0.24, y: 0.05, color: [0.6, 0.4, 0.2] }); } },
-  roast_meat: { name: 'Roast meat', w: 0.8, value: 18, cat: 'dish', food: 35, model: (g) => { g.sphere(0.11, { y: 0.08, sx: 1.3, color: C.cooked }); g.cyl(0.018, 0.018, 0.16, 5, { x: 0.18, y: 0.08, rz: H, color: C.white }); } },
-  baked_potato: { name: 'Baked potato', w: 0.3, value: 6, cat: 'dish', food: 18, model: (g) => { g.dodec(0.07, { y: 0.05, sx: 1.3, sy: 0.75, color: [0.5, 0.36, 0.2], jitter: 0.02 }); g.box(0.05, 0.01, 0.03, { y: 0.1, color: [0.95, 0.85, 0.4] }); } },
-  grilled_mushroom: { name: 'Grilled mushrooms', w: 0.2, value: 6, cat: 'dish', food: 12, model: (g) => { g.cyl(0.008, 0.008, 0.4, 4, { y: 0.04, rz: H, color: C.wood }); for (let i = 0; i < 3; i++) g.sphere(0.04, { x: -0.08 + i * 0.08, y: 0.05, sy: 0.7, color: [0.55, 0.35, 0.2] }); } },
-  stew: { name: 'Hearty stew', w: 1, value: 30, cat: 'dish', food: 60, model: (g) => bowl(g, [0.55, 0.3, 0.15]) },
-  mushroom_soup: { name: 'Mushroom soup', w: 0.8, value: 16, cat: 'dish', food: 40, model: (g) => bowl(g, [0.7, 0.6, 0.45]) },
-  fish_chowder: { name: 'Fish chowder', w: 1, value: 28, cat: 'dish', food: 55, model: (g) => bowl(g, [0.9, 0.85, 0.7]) },
-  berry_pie: { name: 'Berry pie', w: 0.8, value: 26, cat: 'dish', food: 45, model: (g) => pie(g, C.berry) },
-  apple_pie: { name: 'Apple pie', w: 0.8, value: 26, cat: 'dish', food: 45, model: (g) => pie(g, [0.85, 0.65, 0.3]) },
+  bread: { name: 'Bread', w: 0.5, value: 14, cat: 'dish', food: 30, model: (g) => { g.sphere(0.16, { y: 0.07, sx: 1.5, sy: 0.55, color: [0.78, 0.52, 0.25] }); for (let k = -1; k <= 1; k++) g.box(0.035, 0.02, 0.17, { x: k * 0.08, y: 0.15, ry: 0.5, color: [0.92, 0.78, 0.52] }); } },
+  cooked_fish: { name: 'Grilled fish', w: 0.6, value: 14, cat: 'dish', food: 25, model: (g) => { plate(g, 0, 0, 0.22); fishBody(g, [0.72, 0.48, 0.24], [0.55, 0.35, 0.18], 0.025); g.box(0.02, 0.005, 0.12, { x: 0.05, y: 0.12, color: [0.35, 0.2, 0.1] }); g.box(0.02, 0.005, 0.12, { x: -0.05, y: 0.12, color: [0.35, 0.2, 0.1] }); } },
+  roast_meat: { name: 'Roast meat', w: 0.8, value: 18, cat: 'dish', food: 35, model: (g) => { plate(g, 0, 0, 0.2); g.sphere(0.1, { x: -0.03, y: 0.09, sx: 1.4, sy: 0.75, color: [0.5, 0.27, 0.13] }); g.cyl(0.018, 0.018, 0.14, 6, { x: 0.13, y: 0.08, rz: H, color: [0.95, 0.93, 0.88] }); g.sphere(0.025, { x: 0.2, y: 0.08, color: [0.95, 0.93, 0.88] }); g.ico(0.03, { x: -0.12, y: 0.05, z: 0.1, color: C.green }); } },
+  baked_potato: { name: 'Baked potato', w: 0.3, value: 6, cat: 'dish', food: 18, model: (g) => { g.dodec(0.075, { y: 0.05, sx: 1.3, sy: 0.75, color: [0.45, 0.32, 0.18], jitter: 0.02 }); g.box(0.07, 0.015, 0.05, { y: 0.1, color: [0.98, 0.9, 0.55] }); g.box(0.03, 0.012, 0.03, { y: 0.11, color: [1, 0.85, 0.3] }); } },
+  grilled_mushroom: { name: 'Mushroom skewer', w: 0.2, value: 6, cat: 'dish', food: 12, model: (g) => { g.cyl(0.006, 0.006, 0.42, 4, { y: 0.045, rz: H, color: C.wood }); for (let i = 0; i < 4; i++) g.sphere(0.04, { x: -0.12 + i * 0.08, y: 0.05, sy: 0.7, color: [0.55, 0.36, 0.2] }); } },
+  stew: { name: 'Hearty stew', w: 1, value: 30, cat: 'dish', food: 60, model: (g) => bowl(g, [0.5, 0.27, 0.14], [C.carrot, [0.6, 0.3, 0.2], [0.85, 0.75, 0.5]]) },
+  mushroom_soup: { name: 'Mushroom soup', w: 0.8, value: 16, cat: 'dish', food: 40, model: (g) => bowl(g, [0.72, 0.62, 0.46], [[0.5, 0.35, 0.22]]) },
+  fish_chowder: { name: 'Fish chowder', w: 1, value: 28, cat: 'dish', food: 55, model: (g) => bowl(g, [0.92, 0.88, 0.74], [[0.95, 0.75, 0.6], [0.85, 0.75, 0.5]]) },
+  carrot_soup: { name: 'Carrot soup', w: 0.8, value: 14, cat: 'dish', food: 32, model: (g) => bowl(g, [0.95, 0.55, 0.2], [C.green]) },
+  omelette: { name: 'Omelette', w: 0.4, value: 10, cat: 'dish', food: 24, model: (g) => { plate(g, 0, 0, 0.18); flat(g, [-0.12, -0.05, 0.0, -0.09, 0.12, -0.05, 0.12, 0.04, 0, 0.08, -0.12, 0.04], 0.03, 0.025, [0.98, 0.82, 0.35]); g.ico(0.02, { x: 0.03, y: 0.06, color: C.green }); } },
+  berry_pie: { name: 'Berry pie', w: 0.8, value: 26, cat: 'dish', food: 45, model: (g) => pie(g, [0.45, 0.08, 0.25]) },
+  apple_pie: { name: 'Apple pie', w: 0.8, value: 26, cat: 'dish', food: 45, model: (g) => pie(g, [0.85, 0.62, 0.28]) },
+  fish_pie: { name: 'Fish pie', w: 0.9, value: 32, cat: 'dish', food: 55, model: (g) => { pie(g, [0.92, 0.86, 0.7]); fishBody(g, [0.85, 0.6, 0.35], [0.7, 0.45, 0.25], 0.03); } },
+  herbal_tea: { name: 'Herbal tea', w: 0.4, value: 8, cat: 'dish', food: 6, heal: 30, model: (g) => { g.cyl(0.05, 0.045, 0.09, 10, { y: 0.045, color: [0.9, 0.88, 0.82] }); g.cyl(0.044, 0.044, 0.004, 10, { y: 0.087, color: [0.55, 0.55, 0.2] }); g.prism([0, 0, 0.035, 0, 0.035, 0.05, 0, 0.05, 0, 0.04, 0.025, 0.04, 0.025, 0.01, 0, 0.01], 0.012, { x: 0.045, y: 0.02, color: [0.9, 0.88, 0.82] }); } },
+  ale: { name: 'Ale', w: 0.8, value: 9, cat: 'dish', food: 8, drink: true, model: (g) => { g.cyl(0.06, 0.065, 0.16, 10, { y: 0.08, color: [0.55, 0.38, 0.22] }); for (const y of [0.03, 0.13]) g.cyl(0.067, 0.067, 0.012, 10, { y, color: DARKSTEEL }); g.cyl(0.062, 0.062, 0.03, 10, { y: 0.17, color: [0.98, 0.95, 0.85] }); g.prism([0, 0, 0.05, 0, 0.05, 0.11, 0, 0.11, 0, 0.09, 0.03, 0.09, 0.03, 0.02, 0, 0.02], 0.018, { x: 0.06, y: 0.03, color: [0.55, 0.38, 0.22] }); } },
+  cider: { name: 'Cider', w: 0.9, value: 11, cat: 'dish', food: 8, drink: true, model: (g) => { g.cyl(0.055, 0.06, 0.2, 10, { y: 0.1, color: [0.35, 0.5, 0.3] }); g.cyl(0.02, 0.04, 0.06, 8, { y: 0.23, color: [0.35, 0.5, 0.3] }); g.cyl(0.018, 0.018, 0.03, 6, { y: 0.27, color: [0.7, 0.55, 0.35] }); g.box(0.07, 0.07, 0.005, { y: 0.1, z: 0.057, color: [0.95, 0.9, 0.75] }); } },
+  berry_wine: { name: 'Berry wine', w: 0.9, value: 22, cat: 'dish', food: 8, drink: true, model: (g) => { g.cyl(0.055, 0.06, 0.2, 10, { y: 0.1, color: [0.35, 0.06, 0.15] }); g.cyl(0.018, 0.04, 0.08, 8, { y: 0.24, color: [0.35, 0.06, 0.15] }); g.cyl(0.02, 0.02, 0.03, 6, { y: 0.29, color: [0.6, 0.45, 0.3] }); g.box(0.07, 0.06, 0.005, { y: 0.1, z: 0.057, color: [0.9, 0.82, 0.55] }); } },
 
   // ----- seeds -----
   wheat_seeds: { name: 'Wheat seeds', w: 0.1, value: 2, cat: 'seed', grows: 'wheat', model: (g) => pouch(g, C.wheat) },
   carrot_seeds: { name: 'Carrot seeds', w: 0.1, value: 3, cat: 'seed', grows: 'carrot', model: (g) => pouch(g, C.carrot) },
-  sapling: { name: 'Sapling', w: 1, value: 4, cat: 'seed', tree: 'oak', model: (g) => { g.sphere(0.1, { y: 0.08, sy: 0.8, color: C.soil }); g.cyl(0.01, 0.015, 0.4, 4, { y: 0.3, color: C.bark }); g.ico(0.12, { y: 0.5, color: C.leaf2 }); } },
-  pine_cone: { name: 'Pine cone', w: 0.1, value: 2, cat: 'seed', tree: 'pine', model: (g) => g.cone(0.045, 0.1, 7, { y: 0.05, rz: H, color: [0.45, 0.3, 0.18] }) },
+  sapling: { name: 'Sapling', w: 1, value: 4, cat: 'seed', tree: 'oak', model: (g) => { g.sphere(0.1, { y: 0.08, sy: 0.8, color: [0.6, 0.48, 0.32] }); g.cyl(0.012, 0.018, 0.45, 5, { y: 0.35, color: C.bark }); g.ico(0.08, { y: 0.55, color: C.leaf2 }); g.ico(0.06, { x: 0.06, y: 0.45, color: C.leaf }); } },
+  pine_cone: { name: 'Pine cone', w: 0.1, value: 2, cat: 'seed', tree: 'pine', model: (g) => { for (let k = 0; k < 5; k++) g.cone(0.045 - k * 0.006, 0.03, 7, { x: -0.04 + k * 0.022, y: 0.045, rz: -H, color: [0.48, 0.32, 0.18] }); } },
 
   // ----- tools -----
-  axe: { name: 'Axe', w: 2, value: 40, cat: 'tool', tool: 'axe', model: (g) => tool(g, (t) => { t.block(0.08, 0.035, 0.14, { x: 0.38, y: 0.015, color: C.iron }); t.block(0.05, 0.03, 0.2, { x: 0.38, y: 0.017, z: 0.08, color: C.steel }); }) },
-  pickaxe: { name: 'Pickaxe', w: 3, value: 55, cat: 'tool', tool: 'pickaxe', model: (g) => tool(g, (t) => { t.cyl(0.02, 0.035, 0.5, 5, { x: 0.38, y: 0.03, rx: H, color: C.iron }); }) },
-  hammer: { name: 'Hammer', w: 1.5, value: 30, cat: 'tool', tool: 'hammer', model: (g) => tool(g, (t) => t.block(0.09, 0.08, 0.2, { x: 0.38, y: 0, color: C.iron })) },
-  hoe: { name: 'Hoe', w: 1.5, value: 30, cat: 'tool', tool: 'hoe', model: (g) => tool(g, (t) => t.block(0.04, 0.03, 0.16, { x: 0.4, y: 0.015, z: 0.07, color: C.iron })) },
-  fishing_rod: { name: 'Fishing rod', w: 1, value: 15, cat: 'tool', tool: 'rod', model: (g) => { g.cyl(0.01, 0.022, 1.6, 5, { x: 0.3, y: 0.025, rz: H, color: C.wood }); g.cyl(0.04, 0.04, 0.04, 8, { x: -0.3, y: 0.05, rx: H, color: C.iron }); } },
-  sword: { name: 'Sword', w: 2.5, value: 70, cat: 'tool', tool: 'sword', model: (g) => { g.block(0.75, 0.02, 0.06, { x: 0.32, color: C.steel }); g.block(0.04, 0.03, 0.22, { x: -0.06, color: C.iron }); g.cyl(0.02, 0.02, 0.16, 6, { x: -0.16, y: 0.02, rz: H, color: C.darkWood }); } },
+  axe: { name: 'Axe', w: 2, value: 40, cat: 'tool', tool: 'axe', model: (g) => {
+    handle(g, -0.4, 0.42, 0.019);
+    g.box(0.12, 0.05, 0.05, { x: 0.36, y: 0.025, color: DARKSTEEL }); // eye
+    flat(g, [0.31, 0.02, 0.41, 0.02, 0.43, 0.08, 0.48, 0.17, 0.23, 0.17, 0.29, 0.08], 0.03, 0.01, DARKSTEEL);
+    g.box(0.25, 0.034, 0.018, { x: 0.355, y: 0.025, z: 0.165, color: STEEL }); // sharpened edge
+    g.cyl(0.022, 0.022, 0.08, 7, { x: -0.35, y: 0.02, rz: H, color: LEATHER });
+  }, view: { ry: 0 } },
+  pickaxe: { name: 'Pickaxe', w: 3, value: 55, cat: 'tool', tool: 'pickaxe', model: (g) => {
+    handle(g, -0.4, 0.4, 0.02);
+    g.box(0.07, 0.06, 0.08, { x: 0.37, y: 0.03, color: DARKSTEEL });
+    g.cone(0.028, 0.3, 6, { x: 0.37, y: 0.03, z: 0.19, rx: H + 0.15, color: DARKSTEEL });
+    g.cone(0.028, 0.3, 6, { x: 0.37, y: 0.03, z: -0.19, rx: -H - 0.15, color: DARKSTEEL });
+    g.cyl(0.023, 0.023, 0.08, 7, { x: -0.35, y: 0.02, rz: H, color: LEATHER });
+  }, view: { ry: 0 } },
+  hammer: { name: 'Hammer', w: 1.5, value: 30, cat: 'tool', tool: 'hammer', model: (g) => {
+    handle(g, -0.25, 0.27, 0.017);
+    g.box(0.06, 0.06, 0.14, { x: 0.25, y: 0.03, color: DARKSTEEL });
+    g.cyl(0.035, 0.035, 0.03, 8, { x: 0.25, y: 0.03, z: 0.08, rx: H, color: STEEL });
+    flat(g, [0.23, -0.07, 0.27, -0.07, 0.27, -0.12, 0.24, -0.17, 0.23, -0.12], 0.04, 0.01, DARKSTEEL); // claw
+  }, view: { ry: 0 } },
+  hoe: { name: 'Hoe', w: 1.5, value: 30, cat: 'tool', tool: 'hoe', model: (g) => {
+    handle(g, -0.5, 0.5, 0.018);
+    g.box(0.05, 0.03, 0.1, { x: 0.49, y: 0.02, z: 0.05, color: DARKSTEEL });
+    flat(g, [0.42, 0.09, 0.56, 0.09, 0.55, 0.19, 0.43, 0.19], 0.012, 0.015, DARKSTEEL);
+    g.box(0.13, 0.014, 0.01, { x: 0.49, y: 0.021, z: 0.19, color: STEEL });
+  }, view: { ry: 0 } },
+  fishing_rod: { name: 'Fishing rod', w: 1, value: 15, cat: 'tool', tool: 'rod', model: (g) => {
+    g.cyl(0.005, 0.016, 1.7, 6, { x: 0.25, y: 0.02, rz: H, color: [0.65, 0.5, 0.3] });
+    g.cyl(0.022, 0.022, 0.25, 8, { x: -0.48, y: 0.022, rz: H, color: [0.72, 0.58, 0.4] }); // cork grip
+    g.cyl(0.045, 0.045, 0.03, 10, { x: -0.3, y: 0.05, rx: H, color: [0.35, 0.3, 0.25] }); // reel
+    g.box(0.008, 0.008, 0.06, { x: -0.3, y: 0.05, z: 0.045, color: C.black });
+    for (const x of [0.1, 0.45, 0.8]) g.cyl(0.012, 0.012, 0.004, 6, { x, y: 0.035, rz: H, color: DARKSTEEL });
+  }, view: { ry: 0.5 } },
+  sword: { name: 'Sword', w: 2.5, value: 70, cat: 'tool', tool: 'sword', model: (g) => {
+    flat(g, [0.0, -0.025, 0.68, -0.02, 0.76, 0.0, 0.68, 0.02, 0.0, 0.025], 0.012, 0.02, STEEL, 0.02); // blade
+    g.box(0.52, 0.016, 0.01, { x: 0.3, y: 0.026, color: [0.6, 0.62, 0.66], vary: 0 }); // fuller
+    g.box(0.035, 0.03, 0.2, { x: -0.015, y: 0.026, color: BRASS }); // crossguard
+    for (const z of [-0.105, 0.105]) g.sphere(0.018, { x: -0.015, y: 0.026, z, color: BRASS });
+    g.cyl(0.017, 0.017, 0.15, 8, { x: -0.11, y: 0.026, rz: H, color: LEATHER });
+    for (let k = 0; k < 4; k++) g.cyl(0.0185, 0.0185, 0.008, 8, { x: -0.16 + k * 0.035, y: 0.026, rz: H, color: [0.25, 0.15, 0.08] });
+    g.sphere(0.028, { x: -0.205, y: 0.026, color: BRASS }); // pommel
+  }, view: { ry: 0.9 } },
+  knife: { name: 'Hunting knife', w: 0.4, value: 25, cat: 'tool', tool: 'knife', model: (g) => {
+    flat(g, [0.0, -0.016, 0.2, -0.012, 0.25, 0.012, 0.0, 0.016], 0.008, 0.012, STEEL, 0.02);
+    g.box(0.015, 0.02, 0.06, { x: -0.005, y: 0.016, color: BRASS });
+    g.cyl(0.016, 0.014, 0.11, 7, { x: -0.07, y: 0.016, rz: H, color: [0.42, 0.28, 0.16] });
+  }, view: { ry: 0.9 } },
+  torch: { name: 'Torch', w: 0.6, value: 6, cat: 'tool', tool: 'torch', model: (g) => {
+    handle(g, -0.3, 0.2, 0.02, C.bark);
+    g.cyl(0.04, 0.035, 0.13, 8, { x: 0.24, y: 0.04, rz: H, color: [0.55, 0.48, 0.35] });
+    g.cyl(0.042, 0.042, 0.02, 8, { x: 0.2, y: 0.04, rz: H, color: [0.3, 0.25, 0.2] });
+    g.cyl(0.03, 0.035, 0.03, 8, { x: 0.315, y: 0.04, rz: H, color: [0.15, 0.12, 0.1] });
+  }, view: { ry: 0 } },
+
+  // ----- special -----
+  leather_pack: { name: 'Leather pack', w: 2, value: 90, cat: 'gear', model: (g) => { g.block(0.4, 0.45, 0.22, { color: [0.48, 0.3, 0.17] }); g.block(0.42, 0.18, 0.24, { y: 0.32, color: [0.42, 0.25, 0.14] }); g.box(0.06, 0.06, 0.02, { y: 0.32, z: 0.125, color: BRASS }); for (const x of [-0.12, 0.12]) g.box(0.05, 0.4, 0.02, { x, y: 0.22, z: -0.12, color: [0.35, 0.2, 0.1] }); g.block(0.3, 0.15, 0.06, { y: 0.06, z: 0.13, color: [0.44, 0.27, 0.15] }); } },
+  locket: { name: 'Silver locket', w: 0.1, value: 40, cat: 'quest', model: (g) => { g.cyl(0.04, 0.04, 0.014, 12, { y: 0.007, color: [0.82, 0.84, 0.88] }); g.cyl(0.03, 0.03, 0.016, 12, { y: 0.008, color: [0.7, 0.72, 0.78] }); g.cyl(0.006, 0.006, 0.12, 4, { x: 0.08, y: 0.004, rz: H, color: [0.82, 0.84, 0.88] }); } },
+  letter: { name: 'Sealed letter', w: 0.05, value: 1, cat: 'quest', model: (g) => { g.block(0.2, 0.01, 0.13, { color: [0.93, 0.89, 0.78] }); g.cyl(0.018, 0.018, 0.006, 8, { y: 0.012, color: [0.7, 0.1, 0.1] }); g.box(0.2, 0.002, 0.004, { y: 0.011, rx: 0, ry: 0.55, color: [0.8, 0.76, 0.66] }); g.box(0.2, 0.002, 0.004, { y: 0.011, ry: -0.55, color: [0.8, 0.76, 0.66] }); } },
 
   // ----- furniture & workstations (too bulky for the backpack: carry them in your arms) -----
-  workbench: { name: 'Workbench', w: 30, value: 30, cat: 'station', bulky: true, station: 'workbench', model: (g) => { g.block(1.6, 0.1, 0.8, { y: 0.8, color: C.wood }); for (const [x, z] of [[-0.7, -0.32], [0.7, -0.32], [-0.7, 0.32], [0.7, 0.32]]) g.block(0.1, 0.8, 0.1, { x, z, color: C.darkWood }); g.block(1.4, 0.04, 0.6, { y: 0.25, color: C.darkWood }); g.block(0.5, 0.02, 0.15, { x: 0.3, y: 0.9, z: 0.1, ry: 0.3, color: C.steel }); g.block(0.15, 0.12, 0.15, { x: -0.6, y: 0.9, z: -0.2, color: C.iron }); } },
-  campfire: { name: 'Campfire', w: 10, value: 15, cat: 'station', bulky: true, station: 'campfire', fire: 0.45, model: (g) => { for (let i = 0; i < 8; i++) g.dodec(0.13, { x: Math.cos(i * 0.785) * 0.45, y: 0.08, z: Math.sin(i * 0.785) * 0.45, color: C.rock }); for (let i = 0; i < 4; i++) g.cyl(0.05, 0.06, 0.7, 5, { x: Math.cos(i * 1.57) * 0.12, y: 0.25, z: Math.sin(i * 1.57) * 0.12, rx: Math.sin(i * 1.57) * 0.5, rz: -Math.cos(i * 1.57) * 0.5, color: C.bark }); g.block(0.8, 0.12, 0.05, { y: 0.75, z: 0, color: C.darkWood }); g.cyl(0.02, 0.02, 0.8, 4, { x: -0.4, y: 0.4, color: C.darkWood }); g.cyl(0.02, 0.02, 0.8, 4, { x: 0.4, y: 0.4, color: C.darkWood }); } },
-  stove: { name: 'Stove', w: 60, value: 90, cat: 'station', bulky: true, station: 'stove', fire: 0.5, model: (g) => { g.block(1.1, 0.85, 0.75, { color: C.stone }); g.block(0.5, 0.3, 0.05, { y: 0.15, z: 0.37, color: C.black }); g.block(1.15, 0.08, 0.8, { y: 0.85, color: C.iron }); g.cyl(0.08, 0.08, 1.4, 6, { x: -0.4, y: 1.6, z: -0.25, color: C.black }); g.cyl(0.2, 0.17, 0.25, 8, { x: 0.15, y: 1.05, color: C.black }); } },
-  oven: { name: 'Bread oven', w: 80, value: 70, cat: 'station', bulky: true, station: 'oven', fire: 0.4, model: (g) => { g.block(1.4, 0.7, 1.2, { color: C.stone }); g.sphere(0.6, { y: 0.7, sy: 0.75, color: [0.66, 0.5, 0.42] }); g.block(0.4, 0.3, 0.1, { y: 0.75, z: 0.55, color: C.black }); } },
-  quern: { name: 'Millstone', w: 40, value: 35, cat: 'station', bulky: true, station: 'quern', model: (g) => { g.block(0.8, 0.5, 0.8, { color: C.wood }); g.cyl(0.35, 0.35, 0.12, 10, { y: 0.56, color: C.stone }); g.cyl(0.33, 0.33, 0.12, 10, { y: 0.68, color: C.rock }); g.cyl(0.02, 0.02, 0.3, 5, { x: 0.22, y: 0.85, color: C.darkWood }); } },
-  furnace: { name: 'Furnace', w: 90, value: 60, cat: 'station', bulky: true, station: 'furnace', fire: 0.6, model: (g) => { g.cyl(0.45, 0.65, 1.5, 8, { y: 0.75, color: C.stone }); g.cyl(0.25, 0.35, 0.6, 8, { y: 1.8, color: [0.5, 0.45, 0.4] }); g.block(0.35, 0.35, 0.1, { y: 0.25, z: 0.58, color: C.black }); } },
-  chest: { name: 'Chest', w: 15, value: 35, cat: 'furniture', bulky: true, container: 24, model: (g) => { g.block(0.9, 0.45, 0.55, { color: C.wood }); g.block(0.92, 0.12, 0.57, { y: 0.45, color: C.darkWood }); g.block(0.06, 0.58, 0.58, { x: -0.3, color: C.iron }); g.block(0.06, 0.58, 0.58, { x: 0.3, color: C.iron }); g.block(0.08, 0.1, 0.02, { y: 0.42, z: 0.29, color: C.gold }); } },
-  barrel: { name: 'Barrel', w: 12, value: 25, cat: 'furniture', bulky: true, container: 12, model: (g) => { g.cyl(0.3, 0.27, 0.85, 10, { y: 0.425, color: C.wood }); g.cyl(0.31, 0.31, 0.05, 10, { y: 0.2, color: C.iron }); g.cyl(0.31, 0.31, 0.05, 10, { y: 0.65, color: C.iron }); g.cyl(0.26, 0.26, 0.02, 10, { y: 0.85, color: C.darkWood }); } },
-  crate: { name: 'Crate', w: 6, value: 10, cat: 'furniture', bulky: true, container: 8, model: (g) => { g.block(0.6, 0.6, 0.6, { color: C.plank }); g.block(0.62, 0.08, 0.62, { y: 0.52, color: C.wood }); g.block(0.62, 0.08, 0.62, { y: 0, color: C.wood }); g.box(0.05, 0.75, 0.62, { y: 0.3, rz: 0.78, x: 0, color: C.wood }); } },
-  bed: { name: 'Bed', w: 30, value: 60, cat: 'furniture', bulky: true, bed: true, model: (g) => { g.block(1.05, 0.3, 2.1, { color: C.darkWood }); g.block(0.95, 0.16, 2.0, { y: 0.3, color: C.cloth }); g.block(0.97, 0.06, 1.3, { y: 0.44, z: 0.32, color: [0.55, 0.22, 0.2] }); g.block(0.6, 0.12, 0.35, { y: 0.44, z: -0.75, color: C.white }); g.block(1.05, 0.9, 0.08, { z: -1.05, color: C.darkWood }); } },
-  chair: { name: 'Chair', w: 5, value: 15, cat: 'furniture', bulky: true, seat: 0.47, model: (g) => { g.block(0.46, 0.05, 0.46, { y: 0.44, color: C.wood }); for (const [x, z] of [[-0.19, -0.19], [0.19, -0.19], [-0.19, 0.19], [0.19, 0.19]]) g.block(0.05, 0.44, 0.05, { x, z, color: C.darkWood }); g.block(0.46, 0.5, 0.05, { y: 0.49, z: -0.21, color: C.wood }); } },
-  stool: { name: 'Stool', w: 3, value: 8, cat: 'furniture', bulky: true, seat: 0.5, model: (g) => { g.cyl(0.2, 0.2, 0.05, 8, { y: 0.48, color: C.wood }); for (let i = 0; i < 3; i++) g.cyl(0.025, 0.03, 0.48, 5, { x: Math.cos(i * 2.09) * 0.13, y: 0.24, z: Math.sin(i * 2.09) * 0.13, color: C.darkWood }); } },
-  table: { name: 'Table', w: 15, value: 25, cat: 'furniture', bulky: true, model: (g) => { g.block(1.6, 0.07, 0.9, { y: 0.73, color: C.wood }); for (const [x, z] of [[-0.7, -0.35], [0.7, -0.35], [-0.7, 0.35], [0.7, 0.35]]) g.block(0.08, 0.73, 0.08, { x, z, color: C.darkWood }); } },
-  bench: { name: 'Bench', w: 10, value: 18, cat: 'furniture', bulky: true, seat: 0.46, model: (g) => { g.block(1.6, 0.06, 0.35, { y: 0.42, color: C.wood }); g.block(0.06, 0.42, 0.3, { x: -0.65, color: C.darkWood }); g.block(0.06, 0.42, 0.3, { x: 0.65, color: C.darkWood }); } },
-  shelf: { name: 'Shelf', w: 10, value: 20, cat: 'furniture', bulky: true, model: (g) => { g.block(1.2, 1.7, 0.04, { z: -0.16, color: C.darkWood }); for (const y of [0.05, 0.6, 1.15, 1.65]) g.block(1.2, 0.04, 0.36, { y, color: C.wood }); g.block(0.04, 1.7, 0.36, { x: -0.58, color: C.darkWood }); g.block(0.04, 1.7, 0.36, { x: 0.58, color: C.darkWood }); } },
-  counter: { name: 'Shop counter', w: 25, value: 40, cat: 'station', bulky: true, station: 'counter', container: 30, model: (g) => { g.block(1.8, 0.95, 0.6, { color: C.wood }); g.block(1.9, 0.06, 0.7, { y: 0.95, color: C.darkWood }); g.block(1.7, 0.7, 0.02, { y: 0.12, z: 0.3, color: C.plank }); g.block(0.25, 0.12, 0.18, { x: 0.65, y: 1.01, color: C.iron }); } },
-  sign: { name: 'Shop sign', w: 4, value: 10, cat: 'station', bulky: true, station: 'sign', model: (g) => { g.cyl(0.05, 0.06, 2.2, 6, { y: 1.1, color: C.darkWood }); g.block(0.9, 0.04, 0.05, { y: 2.1, x: 0.4, color: C.darkWood }); g.block(0.8, 0.5, 0.05, { x: 0.45, y: 1.5, color: C.plank }); g.block(0.6, 0.06, 0.06, { x: 0.45, y: 1.6, color: C.gold }); } },
-  lantern: { name: 'Lantern', w: 1.5, value: 30, cat: 'furniture', light: true, model: (g) => { g.block(0.2, 0.02, 0.2, { color: C.black }); g.block(0.16, 0.24, 0.16, { y: 0.02, color: [1.0, 0.85, 0.45], vary: 0 }); g.block(0.22, 0.03, 0.22, { y: 0.26, color: C.black }); g.cone(0.12, 0.08, 4, { y: 0.33, ry: 0.78, color: C.black }); g.cyl(0.03, 0.03, 0.02, 6, { y: 0.39, rx: H, color: C.black }); for (const [x, z] of [[-0.09, -0.09], [0.09, -0.09], [-0.09, 0.09], [0.09, 0.09]]) g.block(0.02, 0.26, 0.02, { x, z, color: C.black }); } },
-  rug: { name: 'Rug', w: 3, value: 12, cat: 'furniture', flat: true, model: (g) => { g.block(1.8, 0.015, 1.2, { color: [0.6, 0.22, 0.18] }); g.block(1.5, 0.017, 0.9, { color: [0.75, 0.6, 0.3] }); g.block(1.2, 0.019, 0.6, { color: [0.3, 0.32, 0.5] }); } },
-  flowers: { name: 'Flower pot', w: 2, value: 8, cat: 'furniture', model: (g) => { g.cyl(0.14, 0.1, 0.22, 8, { y: 0.11, color: [0.7, 0.38, 0.25] }); g.ico(0.15, { y: 0.32, color: C.leaf2 }); for (let i = 0; i < 5; i++) g.ico(0.045, { x: Math.cos(i * 1.26) * 0.11, y: 0.4, z: Math.sin(i * 1.26) * 0.11, color: [[0.9, 0.3, 0.4], [0.95, 0.85, 0.3], [0.6, 0.4, 0.85]][i % 3] }); } },
+  workbench: { name: 'Workbench', w: 30, value: 30, cat: 'station', bulky: true, station: 'workbench', model: (g) => {
+    g.block(1.6, 0.1, 0.8, { y: 0.8, color: [0.66, 0.5, 0.32] });
+    for (const [x, z] of [[-0.7, -0.32], [0.7, -0.32], [-0.7, 0.32], [0.7, 0.32]]) g.block(0.1, 0.8, 0.1, { x, z, color: C.darkWood });
+    g.block(1.4, 0.04, 0.6, { y: 0.25, color: C.darkWood });
+    g.block(0.18, 0.12, 0.14, { x: -0.62, y: 0.9, z: 0.3, color: C.iron }); // vise
+    g.box(0.5, 0.008, 0.12, { x: 0.3, y: 0.905, z: 0.05, ry: 0.3, color: STEEL }); // saw blade
+    g.box(0.12, 0.05, 0.05, { x: 0.02, y: 0.925, z: 0.13, ry: 0.3, color: C.darkWood }); // saw handle
+    g.box(0.25, 0.04, 0.04, { x: 0.45, y: 0.92, z: -0.25, ry: -0.4, color: ASH }); // chisel
+    for (let k = 0; k < 3; k++) g.block(1.3, 0.05, 0.22, { y: 0.29 + k * 0.05, z: -0.1, color: C.plank }); // planks below
+  } },
+  campfire: { name: 'Campfire', w: 10, value: 15, cat: 'station', bulky: true, station: 'campfire', fire: 0.45, model: (g) => {
+    for (let i = 0; i < 9; i++) g.dodec(0.12, { x: Math.cos(i * 0.7) * 0.45, y: 0.07, z: Math.sin(i * 0.7) * 0.45, sy: 0.7, color: C.rock, jitter: 0.03 });
+    g.cyl(0.38, 0.38, 0.02, 10, { y: 0.01, color: [0.15, 0.12, 0.1] });
+    for (let i = 0; i < 5; i++) g.cyl(0.04, 0.055, 0.6, 6, { x: Math.cos(i * 1.26) * 0.12, y: 0.22, z: Math.sin(i * 1.26) * 0.12, rx: Math.sin(i * 1.26) * 0.55, rz: -Math.cos(i * 1.26) * 0.55, color: C.bark });
+    for (const x of [-0.5, 0.5]) { g.cyl(0.02, 0.025, 0.85, 5, { x, y: 0.42, color: C.darkWood }); g.box(0.06, 0.02, 0.02, { x, y: 0.83, color: C.darkWood }); }
+    g.cyl(0.012, 0.012, 1.1, 5, { y: 0.82, rz: H, color: [0.5, 0.4, 0.3] }); // spit
+  } },
+  stove: { name: 'Stove', w: 60, value: 90, cat: 'station', bulky: true, station: 'stove', fire: 0.5, model: (g) => {
+    g.block(1.1, 0.85, 0.75, { color: C.stone, vary: 0.1 });
+    g.block(0.45, 0.32, 0.05, { y: 0.12, z: 0.36, color: [0.12, 0.1, 0.09] });
+    g.block(0.5, 0.05, 0.06, { y: 0.45, z: 0.37, color: C.iron });
+    g.block(1.15, 0.06, 0.8, { y: 0.85, color: [0.25, 0.25, 0.27] });
+    g.cyl(0.08, 0.08, 1.3, 7, { x: -0.4, y: 1.56, z: -0.25, color: [0.2, 0.2, 0.22] });
+    g.cyl(0.2, 0.16, 0.24, 10, { x: 0.18, y: 1.03, color: [0.22, 0.22, 0.24] }); g.cyl(0.21, 0.21, 0.02, 10, { x: 0.18, y: 1.14, color: [0.3, 0.3, 0.32] });
+    g.box(0.14, 0.015, 0.015, { x: 0.38, y: 1.1, color: [0.22, 0.22, 0.24] });
+  } },
+  oven: { name: 'Bread oven', w: 80, value: 70, cat: 'station', bulky: true, station: 'oven', fire: 0.4, model: (g) => {
+    g.block(1.4, 0.7, 1.2, { color: C.stone, vary: 0.12 });
+    g.sphere(0.62, { y: 0.7, sy: 0.75, color: [0.72, 0.52, 0.42], vary: 0.1 });
+    g.prism([-0.22, 0, 0.22, 0, 0.22, 0.2, 0.15, 0.3, 0, 0.34, -0.15, 0.3, -0.22, 0.2], 0.08, { y: 0.7, z: 0.56, color: [0.1, 0.08, 0.07] });
+    g.cyl(0.07, 0.07, 0.3, 7, { y: 1.25, z: -0.2, color: C.stone });
+  } },
+  quern: { name: 'Millstone', w: 40, value: 35, cat: 'station', bulky: true, station: 'quern', model: (g) => { g.block(0.8, 0.5, 0.8, { color: C.wood }); g.cyl(0.36, 0.36, 0.12, 14, { y: 0.56, color: C.stone }); g.cyl(0.34, 0.34, 0.12, 14, { y: 0.68, color: C.rock }); g.cyl(0.05, 0.05, 0.02, 8, { y: 0.75, color: [0.2, 0.2, 0.2] }); g.cyl(0.02, 0.02, 0.3, 5, { x: 0.24, y: 0.88, color: C.darkWood }); g.block(0.2, 0.06, 0.1, { y: 0.45, z: 0.42, color: [0.92, 0.9, 0.84] }); } },
+  furnace: { name: 'Furnace', w: 90, value: 60, cat: 'station', bulky: true, station: 'furnace', fire: 0.6, model: (g) => { g.cyl(0.45, 0.65, 1.5, 9, { y: 0.75, color: C.stone, vary: 0.12 }); g.cyl(0.25, 0.35, 0.6, 8, { y: 1.8, color: [0.5, 0.45, 0.4] }); g.block(0.36, 0.36, 0.12, { y: 0.2, z: 0.57, color: [0.1, 0.08, 0.07] }); g.block(0.5, 0.05, 0.3, { y: 0.15, z: 0.7, color: C.iron }); } },
+  anvil: { name: 'Anvil', w: 70, value: 80, cat: 'station', bulky: true, station: 'anvil', model: (g) => {
+    g.cyl(0.25, 0.3, 0.5, 8, { y: 0.25, color: C.bark }); // stump base
+    g.prism([-0.2, 0, 0.2, 0, 0.14, 0.12, -0.14, 0.12], 0.2, { y: 0.5, color: [0.3, 0.3, 0.33] });
+    g.block(0.5, 0.1, 0.22, { y: 0.62, color: [0.35, 0.35, 0.38] });
+    g.cone(0.08, 0.25, 4, { x: 0.36, y: 0.67, rz: -H, ry: 0.78, color: [0.35, 0.35, 0.38] });
+    g.box(0.18, 0.025, 0.05, { x: -0.12, y: 0.73, z: 0.04, ry: 0.4, color: [0.25, 0.25, 0.25] }); // tongs
+  } },
+  tanning_rack: { name: 'Tanning rack', w: 12, value: 25, cat: 'station', bulky: true, station: 'tanning', model: null },
+  keg: { name: 'Brewing keg', w: 30, value: 60, cat: 'station', bulky: true, station: 'brewing', model: (g) => {
+    g.cyl(0.32, 0.32, 0.9, 12, { y: 0.55, rz: H, color: [0.6, 0.42, 0.24] });
+    for (const x of [-0.3, 0, 0.3]) g.cyl(0.335, 0.335, 0.04, 12, { x, y: 0.55, rz: H, color: C.iron });
+    for (const x of [-0.35, 0.35]) g.block(0.08, 0.25, 0.6, { x, color: C.darkWood });
+    g.cyl(0.03, 0.03, 0.1, 6, { x: 0.47, y: 0.42, rz: H, color: BRASS });
+  } },
+  chest: { name: 'Chest', w: 15, value: 35, cat: 'furniture', bulky: true, container: 24, model: (g) => { g.block(0.9, 0.45, 0.55, { color: C.wood }); g.cyl(0.275, 0.275, 0.92, 10, { y: 0.45, rz: H, sy: 0.5, color: C.darkWood }); for (const x of [-0.3, 0.3]) { g.block(0.06, 0.46, 0.57, { x, color: C.iron }); } g.box(0.08, 0.1, 0.02, { y: 0.42, z: 0.285, color: BRASS }); } },
+  barrel: { name: 'Barrel', w: 12, value: 25, cat: 'furniture', bulky: true, container: 12, model: (g) => { g.cyl(0.29, 0.26, 0.42, 12, { y: 0.21, color: C.wood }); g.cyl(0.26, 0.29, 0.42, 12, { y: 0.63, color: C.wood }); for (const y of [0.12, 0.42, 0.72]) g.cyl(0.3, 0.3, 0.04, 12, { y, color: C.iron }); g.cyl(0.25, 0.25, 0.02, 12, { y: 0.84, color: C.darkWood }); } },
+  crate: { name: 'Crate', w: 6, value: 10, cat: 'furniture', bulky: true, container: 8, model: (g) => { g.block(0.58, 0.58, 0.58, { y: 0.01, color: C.plank }); for (const y of [0, 0.52]) for (const s of [-1, 1]) { g.box(0.62, 0.08, 0.06, { y: y + 0.04, z: s * 0.29, color: C.wood }); g.box(0.06, 0.08, 0.62, { y: y + 0.04, x: s * 0.29, color: C.wood }); } for (const s of [-1, 1]) g.box(0.06, 0.75, 0.02, { y: 0.3, z: s * 0.3, rz: 0.75, color: C.wood }); } },
+  bed: { name: 'Bed', w: 30, value: 60, cat: 'furniture', bulky: true, bed: true, model: (g) => { g.block(1.05, 0.3, 2.1, { color: C.darkWood }); g.block(0.95, 0.16, 2.0, { y: 0.3, color: [0.9, 0.86, 0.76] }); g.block(0.99, 0.08, 1.3, { y: 0.44, z: 0.32, color: [0.55, 0.22, 0.2] }); g.block(0.99, 0.02, 0.3, { y: 0.52, z: -0.18, color: [0.92, 0.88, 0.8] }); g.block(0.6, 0.12, 0.35, { y: 0.44, z: -0.72, color: C.white }); g.block(1.05, 0.95, 0.08, { z: -1.05, color: C.darkWood }); g.block(1.05, 0.5, 0.08, { z: 1.03, color: C.darkWood }); } },
+  chair: { name: 'Chair', w: 5, value: 15, cat: 'furniture', bulky: true, seat: 0.47, model: (g) => { g.block(0.46, 0.05, 0.46, { y: 0.42, color: C.wood }); for (const [x, z] of [[-0.19, -0.19], [0.19, -0.19], [-0.19, 0.19], [0.19, 0.19]]) g.block(0.05, 0.42, 0.05, { x, z, color: C.darkWood }); for (const x of [-0.19, 0.19]) g.block(0.05, 0.55, 0.05, { x, y: 0.47, z: -0.19, color: C.darkWood }); for (const y of [0.65, 0.9]) g.block(0.43, 0.08, 0.03, { y, z: -0.19, color: C.wood }); } },
+  stool: { name: 'Stool', w: 3, value: 8, cat: 'furniture', bulky: true, seat: 0.5, model: (g) => { g.cyl(0.2, 0.2, 0.05, 10, { y: 0.48, color: C.wood }); for (let i = 0; i < 3; i++) g.cyl(0.022, 0.03, 0.5, 5, { x: Math.cos(i * 2.09) * 0.12, y: 0.24, z: Math.sin(i * 2.09) * 0.12, rx: Math.sin(i * 2.09) * 0.12, rz: -Math.cos(i * 2.09) * 0.12, color: C.darkWood }); } },
+  table: { name: 'Table', w: 15, value: 25, cat: 'furniture', bulky: true, model: (g) => { for (let k = 0; k < 4; k++) g.block(1.6, 0.06, 0.22, { y: 0.71, z: -0.33 + k * 0.22, color: C.wood, vary: 0.08 }); for (const [x, z] of [[-0.68, -0.33], [0.68, -0.33], [-0.68, 0.33], [0.68, 0.33]]) g.block(0.09, 0.71, 0.09, { x, z, color: C.darkWood }); for (const z of [-0.33, 0.33]) g.block(1.3, 0.06, 0.04, { y: 0.6, z, color: C.darkWood }); } },
+  bench: { name: 'Bench', w: 10, value: 18, cat: 'furniture', bulky: true, seat: 0.46, model: (g) => { g.block(1.6, 0.06, 0.35, { y: 0.4, color: C.wood }); for (const x of [-0.65, 0.65]) g.prism([-0.15, 0, 0.15, 0, 0.1, 0.4, -0.1, 0.4], 0.06, { x, ry: H, color: C.darkWood }); } },
+  shelf: { name: 'Shelf', w: 10, value: 20, cat: 'furniture', bulky: true, model: (g) => { g.block(1.2, 1.7, 0.03, { z: -0.165, color: C.darkWood }); for (const y of [0.05, 0.6, 1.15, 1.67]) g.block(1.2, 0.04, 0.36, { y, color: C.wood }); for (const x of [-0.58, 0.58]) g.block(0.04, 1.71, 0.36, { x, color: C.darkWood }); for (let k = 0; k < 4; k++) g.cyl(0.05, 0.05, 0.14, 8, { x: -0.4 + k * 0.12, y: 1.26, color: [[0.3, 0.45, 0.35], [0.6, 0.4, 0.25], [0.7, 0.7, 0.65], [0.4, 0.25, 0.2]][k] }); } },
+  counter: { name: 'Shop counter', w: 25, value: 40, cat: 'station', bulky: true, station: 'counter', container: 30, model: (g) => { g.block(1.8, 0.95, 0.6, { color: C.wood }); g.block(1.9, 0.06, 0.7, { y: 0.95, color: C.darkWood }); for (let k = 0; k < 6; k++) g.block(0.28, 0.75, 0.02, { x: -0.75 + k * 0.3, y: 0.1, z: 0.305, color: k % 2 ? C.plank : [0.66, 0.5, 0.31] }); g.block(0.22, 0.14, 0.16, { x: 0.65, y: 1.01, color: [0.45, 0.3, 0.18] }); g.box(0.18, 0.02, 0.12, { x: 0.65, y: 1.16, color: BRASS }); } },
+  sign: { name: 'Shop sign', w: 4, value: 10, cat: 'station', bulky: true, station: 'sign', model: (g) => { g.cyl(0.05, 0.06, 2.3, 7, { y: 1.15, color: C.darkWood }); g.block(0.95, 0.05, 0.05, { y: 2.05, x: 0.42, color: C.darkWood }); g.box(0.4, 0.04, 0.04, { x: 0.18, y: 1.86, rz: 0.75, color: C.darkWood }); for (const x of [0.15, 0.75]) g.cyl(0.005, 0.005, 0.15, 4, { x, y: 1.97, color: C.iron }); g.block(0.8, 0.5, 0.05, { x: 0.45, y: 1.4, color: C.plank }); g.block(0.82, 0.04, 0.06, { x: 0.45, y: 1.88, color: C.darkWood }); g.cyl(0.11, 0.11, 0.02, 10, { x: 0.45, y: 1.65, rx: H, color: BRASS }); } },
+  lantern: { name: 'Lantern', w: 1.5, value: 30, cat: 'furniture', light: true, model: (g) => { g.block(0.2, 0.03, 0.2, { color: C.black }); g.block(0.15, 0.22, 0.15, { y: 0.03, color: [1.0, 0.85, 0.45], vary: 0 }); g.block(0.22, 0.03, 0.22, { y: 0.25, color: C.black }); g.cone(0.13, 0.1, 4, { y: 0.33, ry: 0.78, color: C.black }); g.cyl(0.03, 0.03, 0.015, 8, { y: 0.4, rx: H, color: C.black }); for (const [x, z] of [[-0.09, -0.09], [0.09, -0.09], [-0.09, 0.09], [0.09, 0.09]]) g.block(0.02, 0.24, 0.02, { x, y: 0.02, z, color: C.black }); } },
+  rug: { name: 'Rug', w: 3, value: 12, cat: 'furniture', flat: true, model: (g) => { g.block(1.8, 0.012, 1.2, { color: [0.6, 0.22, 0.18] }); g.block(1.55, 0.014, 0.95, { color: [0.78, 0.62, 0.32] }); g.block(1.3, 0.016, 0.7, { color: [0.3, 0.32, 0.5] }); g.block(0.4, 0.018, 0.4, { ry: 0.78, color: [0.78, 0.62, 0.32] }); } },
+  flowers: { name: 'Flower pot', w: 2, value: 8, cat: 'furniture', model: (g) => { g.cyl(0.14, 0.1, 0.22, 10, { y: 0.11, color: [0.72, 0.4, 0.26] }); g.cyl(0.15, 0.15, 0.03, 10, { y: 0.215, color: [0.65, 0.35, 0.22] }); for (let i = 0; i < 6; i++) { const a = i * 1.05, r = 0.07; g.cyl(0.006, 0.006, 0.18, 4, { x: Math.cos(a) * r, y: 0.3, z: Math.sin(a) * r, color: C.green }); g.ico(0.04, { x: Math.cos(a) * r, y: 0.4, z: Math.sin(a) * r, color: [[0.9, 0.3, 0.4], [0.95, 0.85, 0.3], [0.6, 0.4, 0.85]][i % 3] }); } } },
+  scarecrow: { name: 'Scarecrow', w: 6, value: 20, cat: 'furniture', bulky: true, model: (g) => { g.cyl(0.04, 0.05, 1.9, 6, { y: 0.95, color: C.bark }); g.cyl(0.03, 0.03, 1.3, 6, { y: 1.45, rz: H, color: C.bark }); g.block(0.45, 0.55, 0.22, { y: 1.05, color: [0.55, 0.35, 0.3] }); g.sphere(0.15, { y: 1.75, color: [0.85, 0.75, 0.45] }); g.cone(0.3, 0.25, 9, { y: 1.95, color: C.straw }); g.cyl(0.32, 0.32, 0.02, 10, { y: 1.85, color: C.straw }); for (const x of [-0.6, 0.6]) g.cone(0.05, 0.15, 5, { x, y: 1.4, rz: Math.sign(x) * -H, color: C.straw }); } },
+};
+
+// models for the rack and the rope
+ITEMS.tanning_rack.model = (g) => {
+  for (const x of [-0.6, 0.6]) g.cyl(0.04, 0.05, 1.6, 6, { x, y: 0.8, color: C.bark });
+  for (const y of [0.25, 1.45]) g.cyl(0.03, 0.03, 1.3, 6, { y, rz: H, color: C.bark });
+  g.prism([-0.45, 0.3, 0.45, 0.28, 0.5, 1.4, 0.0, 1.45, -0.5, 1.38], 0.02, { color: [0.62, 0.45, 0.3], vary: 0.1 });
+  for (const [x, y] of [[-0.45, 0.32], [0.45, 0.3], [-0.5, 1.36], [0.5, 1.38]]) g.cyl(0.004, 0.004, 0.12, 3, { x: x * 1.1, y, rz: H, color: [0.85, 0.8, 0.6] });
+};
+ITEMS.rope.model = (g) => {
+  for (let k = 0; k < 4; k++) g.torus(0.11 - k * 0.012, 0.016, { y: 0.017 + k * 0.026, rx: H, rz: k * 0.4, color: k % 2 ? [0.72, 0.58, 0.35] : [0.78, 0.64, 0.4] });
+  g.cyl(0.015, 0.015, 0.12, 5, { x: 0.14, y: 0.02, z: 0.04, rz: H, ry: 0.5, color: [0.75, 0.62, 0.38] });
 };
 
 for (const [id, d] of Object.entries(ITEMS)) d.id = id;
 
-// what you can make, and where
+// what you can make, where, and the skill level it takes
 export const RECIPES = [
   // by hand, anywhere
-  { out: 'workbench', n: 1, at: 'hand', in: { log: 3 } },
-  { out: 'campfire', n: 1, at: 'hand', in: { stone: 5, firewood: 3 } },
-  { out: 'fishing_rod', n: 1, at: 'hand', in: { stick: 3 } },
+  { out: 'workbench', n: 1, at: 'hand', in: { log: 3 }, skill: 'crafting' },
+  { out: 'campfire', n: 1, at: 'hand', in: { stone: 5, firewood: 3 }, skill: 'crafting' },
+  { out: 'torch', n: 1, at: 'hand', in: { stick: 1, wheat: 1 }, skill: 'crafting' },
   // at a workbench
-  { out: 'plank', n: 4, at: 'workbench', in: { log: 1 } },
-  { out: 'stick', n: 4, at: 'workbench', in: { plank: 1 } },
-  { out: 'axe', n: 1, at: 'workbench', in: { stick: 2, iron_ingot: 1 } },
-  { out: 'pickaxe', n: 1, at: 'workbench', in: { stick: 2, iron_ingot: 2 } },
-  { out: 'hammer', n: 1, at: 'workbench', in: { stick: 1, iron_ingot: 1 } },
-  { out: 'hoe', n: 1, at: 'workbench', in: { stick: 2, iron_ingot: 1 } },
-  { out: 'sword', n: 1, at: 'workbench', in: { stick: 1, iron_ingot: 3 } },
-  { out: 'chair', n: 1, at: 'workbench', in: { plank: 3 } },
-  { out: 'stool', n: 1, at: 'workbench', in: { plank: 2 } },
-  { out: 'table', n: 1, at: 'workbench', in: { plank: 5 } },
-  { out: 'bench', n: 1, at: 'workbench', in: { plank: 4 } },
-  { out: 'bed', n: 1, at: 'workbench', in: { plank: 6, wheat: 4 } },
-  { out: 'chest', n: 1, at: 'workbench', in: { plank: 6, iron_ingot: 1 } },
-  { out: 'barrel', n: 1, at: 'workbench', in: { plank: 5 } },
-  { out: 'crate', n: 1, at: 'workbench', in: { plank: 3 } },
-  { out: 'shelf', n: 1, at: 'workbench', in: { plank: 4 } },
-  { out: 'counter', n: 1, at: 'workbench', in: { plank: 8 } },
-  { out: 'sign', n: 1, at: 'workbench', in: { plank: 2, stick: 1 } },
-  { out: 'lantern', n: 1, at: 'workbench', in: { iron_ingot: 1, stick: 1 } },
-  { out: 'rug', n: 1, at: 'workbench', in: { wheat: 6 } },
-  { out: 'flowers', n: 1, at: 'workbench', in: { stone: 1, berries: 2 } },
-  { out: 'quern', n: 1, at: 'workbench', in: { stone: 6, stick: 2 } },
-  { out: 'stove', n: 1, at: 'workbench', in: { stone: 10, iron_ingot: 2 } },
-  { out: 'oven', n: 1, at: 'workbench', in: { stone: 14 } },
-  { out: 'furnace', n: 1, at: 'workbench', in: { stone: 16 } },
-  // milling (no fuel)
-  { out: 'flour', n: 1, at: 'quern', in: { wheat: 3 }, time: 4 },
+  { out: 'plank', n: 4, at: 'workbench', in: { log: 1 }, skill: 'crafting' },
+  { out: 'stick', n: 4, at: 'workbench', in: { plank: 1 }, skill: 'crafting' },
+  { out: 'rope', n: 1, at: 'workbench', in: { wheat: 3 }, skill: 'crafting' },
+  { out: 'fishing_rod', n: 1, at: 'workbench', in: { stick: 2, rope: 1 }, skill: 'crafting' },
+  { out: 'chair', n: 1, at: 'workbench', in: { plank: 3 }, skill: 'crafting' },
+  { out: 'stool', n: 1, at: 'workbench', in: { plank: 2 }, skill: 'crafting' },
+  { out: 'crate', n: 1, at: 'workbench', in: { plank: 3 }, skill: 'crafting' },
+  { out: 'flowers', n: 1, at: 'workbench', in: { stone: 1, berries: 2 }, skill: 'crafting' },
+  { out: 'table', n: 1, at: 'workbench', in: { plank: 5 }, skill: 'crafting', lvl: 2 },
+  { out: 'bench', n: 1, at: 'workbench', in: { plank: 4 }, skill: 'crafting', lvl: 2 },
+  { out: 'barrel', n: 1, at: 'workbench', in: { plank: 5, rope: 1 }, skill: 'crafting', lvl: 2 },
+  { out: 'sign', n: 1, at: 'workbench', in: { plank: 2, stick: 1 }, skill: 'crafting', lvl: 2 },
+  { out: 'rug', n: 1, at: 'workbench', in: { wheat: 6 }, skill: 'crafting', lvl: 2 },
+  { out: 'tanning_rack', n: 1, at: 'workbench', in: { stick: 6, rope: 2 }, skill: 'crafting', lvl: 2 },
+  { out: 'scarecrow', n: 1, at: 'workbench', in: { stick: 3, wheat: 4 }, skill: 'crafting', lvl: 2 },
+  { out: 'shelf', n: 1, at: 'workbench', in: { plank: 4 }, skill: 'crafting', lvl: 3 },
+  { out: 'chest', n: 1, at: 'workbench', in: { plank: 6, iron_ingot: 1 }, skill: 'crafting', lvl: 3 },
+  { out: 'bed', n: 1, at: 'workbench', in: { plank: 6, wheat: 4 }, skill: 'crafting', lvl: 3 },
+  { out: 'lantern', n: 1, at: 'workbench', in: { iron_ingot: 1, stick: 1 }, skill: 'crafting', lvl: 3 },
+  { out: 'quern', n: 1, at: 'workbench', in: { stone: 6, stick: 2 }, skill: 'crafting', lvl: 3 },
+  { out: 'furnace', n: 1, at: 'workbench', in: { stone: 16 }, skill: 'crafting', lvl: 3 },
+  { out: 'anvil', n: 1, at: 'workbench', in: { iron_ingot: 4, log: 1 }, skill: 'crafting', lvl: 3 },
+  { out: 'counter', n: 1, at: 'workbench', in: { plank: 8 }, skill: 'crafting', lvl: 4 },
+  { out: 'stove', n: 1, at: 'workbench', in: { stone: 10, iron_ingot: 2 }, skill: 'crafting', lvl: 4 },
+  { out: 'oven', n: 1, at: 'workbench', in: { stone: 14 }, skill: 'crafting', lvl: 4 },
+  { out: 'keg', n: 1, at: 'workbench', in: { plank: 6, iron_ingot: 1 }, skill: 'crafting', lvl: 4 },
+  { out: 'leather_pack', n: 1, at: 'workbench', in: { leather: 4, rope: 2 }, skill: 'crafting', lvl: 5 },
+  // at an anvil
+  { out: 'knife', n: 1, at: 'anvil', in: { iron_ingot: 1, stick: 1 }, skill: 'smithing' },
+  { out: 'hammer', n: 1, at: 'anvil', in: { iron_ingot: 1, stick: 1 }, skill: 'smithing' },
+  { out: 'hoe', n: 1, at: 'anvil', in: { iron_ingot: 1, stick: 2 }, skill: 'smithing' },
+  { out: 'axe', n: 1, at: 'anvil', in: { iron_ingot: 2, stick: 2 }, skill: 'smithing', lvl: 2 },
+  { out: 'pickaxe', n: 1, at: 'anvil', in: { iron_ingot: 2, stick: 2 }, skill: 'smithing', lvl: 3 },
+  { out: 'sword', n: 1, at: 'anvil', in: { iron_ingot: 3, leather: 1 }, skill: 'smithing', lvl: 5 },
+  // milling and tanning (no fuel)
+  { out: 'flour', n: 1, at: 'quern', in: { wheat: 3 }, time: 4, skill: 'farming' },
+  { out: 'leather', n: 1, at: 'tanning', in: { hide: 1 }, time: 20, skill: 'hunting' },
+  // brewing: slow, no fire
+  { out: 'ale', n: 3, at: 'brewing', in: { wheat: 4 }, time: 60, skill: 'cooking', lvl: 3 },
+  { out: 'cider', n: 3, at: 'brewing', in: { apple: 4 }, time: 60, skill: 'cooking', lvl: 3 },
+  { out: 'berry_wine', n: 2, at: 'brewing', in: { berries: 6 }, time: 90, skill: 'cooking', lvl: 5 },
   // cooking and smelting (needs firewood in the station)
-  { out: 'cooked_fish', n: 1, at: ['campfire', 'stove'], in: { raw_fish: 1 }, time: 6 },
-  { out: 'roast_meat', n: 1, at: ['campfire', 'stove'], in: { raw_meat: 1 }, time: 8 },
-  { out: 'baked_potato', n: 1, at: ['campfire', 'oven'], in: { potato: 1 }, time: 6 },
-  { out: 'grilled_mushroom', n: 1, at: ['campfire'], in: { mushroom: 2 }, time: 4 },
-  { out: 'stew', n: 1, at: 'stove', in: { raw_meat: 1, carrot: 1, potato: 1 }, time: 12 },
-  { out: 'mushroom_soup', n: 1, at: 'stove', in: { mushroom: 3 }, time: 8 },
-  { out: 'fish_chowder', n: 1, at: 'stove', in: { raw_fish: 1, potato: 2 }, time: 10 },
-  { out: 'bread', n: 2, at: 'oven', in: { flour: 2 }, time: 10 },
-  { out: 'berry_pie', n: 1, at: 'oven', in: { flour: 1, berries: 3 }, time: 12 },
-  { out: 'apple_pie', n: 1, at: 'oven', in: { flour: 1, apple: 2 }, time: 12 },
-  { out: 'iron_ingot', n: 1, at: 'furnace', in: { iron_ore: 2 }, time: 10 },
+  { out: 'cooked_fish', n: 1, at: ['campfire', 'stove'], in: { raw_fish: 1 }, time: 6, skill: 'cooking' },
+  { out: 'roast_meat', n: 1, at: ['campfire', 'stove'], in: { raw_meat: 1 }, time: 8, skill: 'cooking' },
+  { out: 'baked_potato', n: 1, at: ['campfire', 'oven'], in: { potato: 1 }, time: 6, skill: 'cooking' },
+  { out: 'grilled_mushroom', n: 1, at: ['campfire'], in: { mushroom: 2 }, time: 4, skill: 'cooking' },
+  { out: 'herbal_tea', n: 1, at: ['campfire', 'stove'], in: { herbs: 2 }, time: 4, skill: 'cooking' },
+  { out: 'omelette', n: 1, at: 'stove', in: { egg: 2 }, time: 5, skill: 'cooking', lvl: 2 },
+  { out: 'carrot_soup', n: 1, at: 'stove', in: { carrot: 3 }, time: 8, skill: 'cooking', lvl: 2 },
+  { out: 'mushroom_soup', n: 1, at: 'stove', in: { mushroom: 3 }, time: 8, skill: 'cooking', lvl: 2 },
+  { out: 'bread', n: 2, at: 'oven', in: { flour: 2 }, time: 10, skill: 'cooking', lvl: 2 },
+  { out: 'stew', n: 1, at: 'stove', in: { raw_meat: 1, carrot: 1, potato: 1 }, time: 12, skill: 'cooking', lvl: 3 },
+  { out: 'fish_chowder', n: 1, at: 'stove', in: { raw_fish: 1, potato: 2 }, time: 10, skill: 'cooking', lvl: 3 },
+  { out: 'berry_pie', n: 1, at: 'oven', in: { flour: 1, berries: 3 }, time: 12, skill: 'cooking', lvl: 4 },
+  { out: 'apple_pie', n: 1, at: 'oven', in: { flour: 1, apple: 2 }, time: 12, skill: 'cooking', lvl: 4 },
+  { out: 'fish_pie', n: 1, at: 'oven', in: { flour: 1, raw_fish: 1, potato: 1 }, time: 14, skill: 'cooking', lvl: 5 },
+  { out: 'iron_ingot', n: 1, at: 'furnace', in: { iron_ore: 2 }, time: 10, skill: 'smithing' },
 ];
 
 export const FIRE_STATIONS = new Set(['campfire', 'stove', 'oven', 'furnace']);
+export const TIMED_STATIONS = new Set(['campfire', 'stove', 'oven', 'furnace', 'quern', 'tanning', 'brewing']);
 
 export function recipesAt(station) {
   return RECIPES.filter((r) => (Array.isArray(r.at) ? r.at.includes(station) : r.at === station));

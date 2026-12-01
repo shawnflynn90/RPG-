@@ -78,6 +78,35 @@ export class UI {
     this.subT = setTimeout(() => ($('#subtitle').innerHTML = ''), secs * 1000);
   }
 
+  levelUp(name, lvl) {
+    const el = document.getElementById('levelup');
+    el.innerHTML = `<small>Level up</small>${esc(name)} ${lvl}`;
+    el.classList.add('on');
+    clearTimeout(this.lvT);
+    this.lvT = setTimeout(() => el.classList.remove('on'), 2600);
+  }
+
+  xpPop(text) {
+    const el = document.getElementById('xp');
+    el.textContent = text;
+    el.classList.add('on');
+    clearTimeout(this.xpT);
+    this.xpT = setTimeout(() => el.classList.remove('on'), 1400);
+  }
+
+  // the quest you're following, top right
+  tracker() {
+    const g = this.game, Q = g.quests;
+    let q = Q.list.find((x) => x.id === g.tracked && x.state === 'active') || Q.active()[0];
+    let html = '';
+    if (q) {
+      html = `<b>${esc(q.title)}</b>` + q.steps.map((st) => `<div class="${Q.stepDone(q, st) ? 'ok' : ''}">${Q.stepDone(q, st) ? '✓' : '•'} ${esc(Q.progressText(q, st))}</div>`).join('') + (Q.ready(q) ? `<div class="ok">Return to ${esc(q.giverName)}</div>` : '');
+    }
+    const owed = Object.entries(g.law.bounty).filter(([, v]) => v > 0);
+    if (owed.length) html += `<div style="color:var(--bad)">Wanted: ${owed.map(([t, v]) => `${esc(g.world.towns.find((tt) => tt.id === t)?.name)} (${v}g)`).join(', ')}</div>`;
+    this.set('tracker', html, 'innerHTML');
+  }
+
   flash() {
     const f = $('#flash');
     f.classList.add('on');
@@ -201,6 +230,18 @@ export class UI {
     ctx.fillStyle = '#e8b65a';
     for (const p of g.building.pieces.values()) if (!p.town && p.type === 'foundation') { const [a, b] = P((p.i + 0.5) * 3, (p.j + 0.5) * 3); ctx.fillRect(a - 2, b - 2, 4, 4); }
     for (const s of g.business.shops()) { const [a, b] = P(s.counter.x, s.counter.z); ctx.beginPath(); ctx.arc(a, b, 5, 0, 6.3); ctx.fill(); }
+    // quests
+    ctx.font = '700 18px Georgia, serif';
+    for (const q of g.quests.active()) {
+      let tx = null, tz = null;
+      if (q.key === 'locket' && !g.inv.count('locket')) { tx = q.spot.x; tz = q.spot.z; }
+      else if (q.key === 'letter') { const n = g.towns.people.find((p) => p.id === q.to); const t = g.world.towns.find((tt) => tt.id === n?.town); if (t) { tx = t.x; tz = t.z; } }
+      else if (g.quests.ready(q)) { const t = g.world.towns.find((tt) => tt.id === q.town); tx = t.x; tz = t.z; }
+      if (tx === null) continue;
+      const [a, b] = P(tx, tz);
+      ctx.fillStyle = '#ffd45a'; ctx.strokeStyle = '#3a2412'; ctx.lineWidth = 3;
+      ctx.strokeText(q.key === 'locket' ? '✕' : '!', a + 10, b + 6); ctx.fillText(q.key === 'locket' ? '✕' : '!', a + 10, b + 6);
+    }
     // you
     const [px, pz] = P(g.player.pos.x, g.player.pos.z);
     ctx.save();
@@ -209,7 +250,7 @@ export class UI {
     ctx.fillStyle = '#d43a2a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(6, 7); ctx.lineTo(0, 3); ctx.lineTo(-6, 7); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.restore();
-    $('#map-info').textContent = 'Click a town you have visited to travel there. Gold squares are your buildings, gold dots your shops.';
+    $('#map-info').textContent = 'Click a town you have visited to travel there. Gold squares are your buildings, gold dots your shops, ! and ✕ mark quests.';
   }
 
   closeMap() {

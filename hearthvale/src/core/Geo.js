@@ -43,6 +43,7 @@ export class Geo {
   cone(r, h, seg, o = {}) { return this.add(prim(`cone${seg}`, () => new THREE.ConeGeometry(1, 1, seg)), { ...o, sx: r * (o.sx || 1), sy: h * (o.sy || 1), sz: r * (o.sz || 1) }); }
   ico(r, o = {}, detail = 0) { return this.add(prim(`ico${detail}`, () => new THREE.IcosahedronGeometry(1, detail)), { ...o, sx: r * (o.sx || 1), sy: r * (o.sy || 1), sz: r * (o.sz || 1) }); }
   dodec(r, o = {}) { return this.add(prim('dodec', () => new THREE.DodecahedronGeometry(1, 0)), { ...o, sx: r * (o.sx || 1), sy: r * (o.sy || 1), sz: r * (o.sz || 1) }); }
+  torus(r, tube, o = {}, seg = 12) { return this.add(prim(`tor${r}_${tube}_${seg}`, () => new THREE.TorusGeometry(r, tube, 5, seg)), o); }
   sphere(r, o = {}) { return this.add(prim('sph', () => new THREE.SphereGeometry(1, 7, 5)), { ...o, sx: r * (o.sx || 1), sy: r * (o.sy || 1), sz: r * (o.sz || 1) }); }
   // a raw triangle list in local coordinates
   tris(arr, o = {}) {

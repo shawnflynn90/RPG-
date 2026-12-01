@@ -1,6 +1,7 @@
 // Townsfolk. Each person has a home, a job and a daily routine (sleep, work, lunch, evenings at the tavern),
-// walks the streets between them and opens doors on the way. Only the towns near you are simulated;
-// everyone else is simply wherever their routine says they should be when you arrive.
+// walks the streets between them and opens doors on the way. They notice you: they turn to look, greet
+// you, comment on what you're doing, run from trouble, fight back when hit, and guards come after
+// lawbreakers. Only the towns near you are simulated; everyone else is wherever their routine puts them.
 // Also: customers who visit your shop.
 import * as THREE from 'three';
 import { Geo, C } from '../core/Geo.js';
@@ -11,30 +12,53 @@ const SKIN = [[0.96, 0.8, 0.66], [0.9, 0.7, 0.55], [0.78, 0.58, 0.42], [0.58, 0.
 const SHIRT = [[0.55, 0.2, 0.18], [0.2, 0.35, 0.55], [0.3, 0.45, 0.25], [0.6, 0.5, 0.3], [0.45, 0.3, 0.5], [0.75, 0.72, 0.62], [0.35, 0.3, 0.25], [0.6, 0.38, 0.15]];
 const HAIR = [[0.15, 0.1, 0.07], [0.4, 0.25, 0.12], [0.75, 0.6, 0.3], [0.55, 0.2, 0.08], [0.6, 0.6, 0.6], [0.1, 0.08, 0.06]];
 const APRON = { smith: [0.3, 0.22, 0.15], baker: [0.95, 0.94, 0.9], innkeeper: [0.85, 0.8, 0.7], server: [0.85, 0.8, 0.7], carpenter: [0.5, 0.38, 0.22] };
+export const TOWN_COLORS = [[0.6, 0.15, 0.15], [0.15, 0.3, 0.6], [0.2, 0.45, 0.25], [0.55, 0.45, 0.1], [0.4, 0.2, 0.5], [0.15, 0.45, 0.5], [0.5, 0.3, 0.15]];
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
-function bodyParts(n) {
-  const skin = SKIN[n.skin % 5], shirt = SHIRT[n.shirt % 8], hair = n.age === 'old' ? [0.78, 0.78, 0.76] : HAIR[n.hair % 6];
-  const legsCol = n.female ? shirt.map((c) => c * 0.8) : [0.3, 0.27, 0.24];
+function bodyParts(n, townIdx) {
+  const skin = SKIN[n.skin % 5], hair = n.age === 'old' ? [0.78, 0.78, 0.76] : HAIR[n.hair % 6];
+  const guard = n.job === 'guard';
+  const shirt = guard ? [0.45, 0.45, 0.48] : SHIRT[n.shirt % 8];
+  const legsCol = n.female && !guard ? shirt.map((c) => c * 0.8) : [0.3, 0.27, 0.24];
+  const tabard = TOWN_COLORS[townIdx % TOWN_COLORS.length];
   const mk = (seed, f) => { const g = new Geo(seed); f(g); return g.build(); };
   const torso = mk(1, (g) => {
     g.box(0.42, 0.55, 0.24, { y: 0.275, color: shirt });
-    g.box(0.44, 0.07, 0.26, { y: 0.02, color: C.darkWood });
-    if (APRON[n.job]) g.box(0.36, 0.5, 0.02, { y: 0.15, z: -0.13, color: APRON[n.job] });
-    if (n.female) g.cyl(0.21, 0.32, 0.6, 8, { y: -0.27, color: legsCol });
+    g.box(0.44, 0.07, 0.26, { y: 0.03, color: [0.3, 0.2, 0.12] }); // belt
+    g.box(0.06, 0.05, 0.02, { y: 0.03, z: -0.13, color: [0.75, 0.6, 0.3] }); // buckle
+    if (guard) { g.box(0.34, 0.62, 0.02, { y: 0.2, z: -0.125, color: tabard }); g.box(0.34, 0.62, 0.02, { y: 0.2, z: 0.125, color: tabard }); g.box(0.1, 0.1, 0.01, { y: 0.35, z: -0.137, color: [0.9, 0.8, 0.35] }); }
+    else if (APRON[n.job]) g.box(0.36, 0.55, 0.02, { y: 0.12, z: -0.13, color: APRON[n.job] });
+    if (n.female && !guard) g.cyl(0.21, 0.33, 0.62, 9, { y: -0.28, color: legsCol });
     // head
     g.box(0.24, 0.27, 0.24, { y: 0.72, color: skin });
-    g.box(0.25, 0.08, 0.25, { y: 0.88, color: hair });
-    g.box(0.25, 0.2, 0.06, { y: 0.78, z: 0.11, color: hair });
-    if (n.female) g.box(0.27, 0.32, 0.07, { y: 0.68, z: 0.12, color: hair });
-    else if (n.age === 'old' || n.hair % 3 === 0) g.box(0.2, 0.1, 0.04, { y: 0.62, z: -0.12, color: hair });
-    g.box(0.04, 0.035, 0.01, { x: -0.06, y: 0.75, z: -0.121, color: C.black });
-    g.box(0.04, 0.035, 0.01, { x: 0.06, y: 0.75, z: -0.121, color: C.black });
-    g.box(0.04, 0.06, 0.04, { y: 0.71, z: -0.13, color: skin.map((c) => c * 0.92) });
-    g.box(0.06, 0.08, 0.1, { y: 0.55, color: skin });
+    g.box(0.05, 0.07, 0.05, { y: 0.71, z: -0.135, color: skin.map((c) => c * 0.9) }); // nose
+    for (const s of [-1, 1]) { g.box(0.045, 0.035, 0.01, { x: s * 0.06, y: 0.76, z: -0.121, color: [0.98, 0.98, 0.96] }); g.box(0.022, 0.03, 0.012, { x: s * 0.06, y: 0.76, z: -0.124, color: C.black }); g.box(0.07, 0.015, 0.012, { x: s * 0.06, y: 0.8, z: -0.123, color: hair.map((c) => c * 0.8) }); }
+    g.box(0.08, 0.015, 0.01, { y: 0.655, z: -0.121, color: [0.6, 0.32, 0.28] }); // mouth
+    for (const s of [-1, 1]) g.box(0.03, 0.06, 0.05, { x: s * 0.13, y: 0.73, color: skin }); // ears
+    if (guard) {
+      g.sphere(0.15, { y: 0.84, sy: 0.75, color: [0.62, 0.64, 0.68] });
+      g.box(0.29, 0.03, 0.29, { y: 0.8, color: [0.5, 0.52, 0.56] });
+      g.box(0.025, 0.12, 0.02, { y: 0.74, z: -0.14, color: [0.55, 0.57, 0.6] }); // nasal guard
+    } else {
+      g.box(0.25, 0.08, 0.25, { y: 0.88, color: hair });
+      g.box(0.25, 0.2, 0.06, { y: 0.78, z: 0.11, color: hair });
+      if (n.female) g.box(0.27, 0.34, 0.07, { y: 0.67, z: 0.12, color: hair });
+      else if (n.age === 'old' || n.hair % 3 === 0) g.box(0.2, 0.11, 0.05, { y: 0.62, z: -0.12, color: hair }); // beard
+      if (n.job === 'farmer') { g.cyl(0.26, 0.26, 0.02, 10, { y: 0.92, color: C.straw }); g.cone(0.14, 0.14, 10, { y: 0.99, color: C.straw }); }
+      else if (n.job === 'baker') g.cyl(0.14, 0.12, 0.14, 10, { y: 0.96, color: C.white });
+      else if (n.female && n.hair % 4 === 1) g.sphere(0.145, { y: 0.83, sy: 0.75, color: [0.75, 0.68, 0.55] }); // headscarf
+    }
+    g.box(0.07, 0.08, 0.1, { y: 0.56, color: skin }); // neck
   });
-  const leg = mk(2, (g) => { g.box(0.15, 0.72, 0.16, { y: -0.36, color: legsCol }); g.box(0.16, 0.12, 0.24, { y: -0.74, z: -0.03, color: [0.22, 0.15, 0.1] }); });
-  const arm = mk(3, (g) => { g.box(0.12, 0.5, 0.13, { y: -0.25, color: shirt }); g.box(0.1, 0.12, 0.1, { y: -0.56, color: skin }); });
-  return { torso, leg, arm };
+  const leg = mk(2, (g) => { g.box(0.15, 0.72, 0.16, { y: -0.36, color: legsCol }); g.box(0.16, 0.13, 0.25, { y: -0.74, z: -0.035, color: [0.22, 0.15, 0.1] }); });
+  const armL = mk(3, (g) => { g.box(0.12, 0.5, 0.13, { y: -0.25, color: shirt }); g.box(0.1, 0.12, 0.1, { y: -0.56, color: skin }); });
+  const armR = mk(4, (g) => {
+    g.box(0.12, 0.5, 0.13, { y: -0.25, color: shirt }); g.box(0.1, 0.12, 0.1, { y: -0.56, color: skin });
+    if (guard) { g.cyl(0.02, 0.02, 2.0, 6, { y: -0.3, z: -0.05, color: C.darkWood }); g.cone(0.04, 0.22, 4, { y: 0.8, z: -0.05, color: [0.7, 0.72, 0.76] }); }
+    else if (n.job === 'woodcutter') { g.cyl(0.018, 0.018, 0.7, 6, { y: -0.55, z: -0.1, rx: 1.5, color: C.wood }); g.box(0.03, 0.12, 0.14, { y: -0.58, z: -0.44, color: [0.5, 0.52, 0.56] }); }
+    else if (n.job === 'smith') { g.cyl(0.016, 0.016, 0.35, 6, { y: -0.6, z: -0.1, rx: 1.5, color: C.wood }); g.box(0.07, 0.07, 0.13, { y: -0.6, z: -0.28, color: [0.4, 0.4, 0.42] }); }
+  });
+  return { torso, leg, armL, armR };
 }
 
 export class People {
@@ -43,13 +67,15 @@ export class People {
     this.active = new Set();
     this.visitors = [];
     this.talking = null;
+    this.commentT = 0;
   }
 
   get towns() { return this.game.towns.byTown; }
 
   // ---------- rendering ----------
   makeBody(n) {
-    const P = bodyParts(n);
+    const t = this.game.world.towns.find((tt) => tt.id === n.town);
+    const P = bodyParts(n, t ? t.idx : 0);
     const grp = new THREE.Group();
     const hips = new THREE.Group();
     hips.position.y = 0.86;
@@ -58,20 +84,20 @@ export class People {
     torso.castShadow = true;
     hips.add(torso);
     const legs = [-0.1, 0.1].map((x) => { const l = new THREE.Mesh(P.leg, this.game.mat); l.position.set(x, 0, 0); l.castShadow = true; hips.add(l); return l; });
-    const arms = [-0.28, 0.28].map((x) => { const a = new THREE.Mesh(P.arm, this.game.mat); a.position.set(x, 0.52, 0); hips.add(a); return a; });
-    if (n.female) legs.forEach((l) => (l.scale.y = 0.98));
+    const arms = [[-0.28, P.armL], [0.28, P.armR]].map(([x, geo]) => { const a = new THREE.Mesh(geo, this.game.mat); a.position.set(x, 0.52, 0); hips.add(a); return a; });
     const s = n.age === 'old' ? 0.95 : 1;
     grp.scale.setScalar(s * (0.95 + (n.hair % 3) * 0.04));
     grp.userData.npc = n;
     torso.userData.npc = n;
     n.body = { grp, hips, torso, legs, arms, phase: Math.random() * 6 };
+    if (n.hp === undefined) n.hp = n.maxHp = n.job === 'guard' ? 90 : 45;
     this.game.scene.add(grp);
   }
 
   dropBody(n) {
     if (!n.body) return;
     this.game.scene.remove(n.body.grp);
-    n.body.torso.geometry.dispose(); n.body.legs[0].geometry.dispose(); n.body.arms[0].geometry.dispose();
+    n.body.torso.geometry.dispose(); n.body.legs[0].geometry.dispose(); n.body.arms[0].geometry.dispose(); n.body.arms[1].geometry.dispose();
     n.body = null;
   }
 
@@ -88,7 +114,11 @@ export class People {
     if (moving) { leg = Math.sin(b.phase) * (n.run ? 0.8 : 0.5); arm = -leg * 0.8; }
     b.legs[0].rotation.set(leg, 0, 0); b.legs[1].rotation.set(-leg, 0, 0);
     b.arms[0].rotation.set(arm, 0, 0.05); b.arms[1].rotation.set(-arm, 0, -0.05);
-    if (n.pose === 'sit') {
+    if (n.down) {
+      b.hips.rotation.set(-Math.PI / 2, 0, 0.3);
+      b.hips.position.set(0, 0.15, 0.4);
+      b.arms[0].rotation.z = 0.6; b.arms[1].rotation.z = -0.6;
+    } else if (n.pose === 'sit') {
       b.hips.position.y = 0.48;
       b.legs[0].rotation.x = b.legs[1].rotation.x = -1.45;
       b.arms[0].rotation.x = b.arms[1].rotation.x = -0.4;
@@ -103,6 +133,14 @@ export class People {
       b.arms[1].rotation.x = -0.5 + Math.sin(b.phase * 1.5) * 0.25;
     } else if (n.pose === 'shop') {
       b.arms[0].rotation.x = b.arms[1].rotation.x = -0.5;
+    } else if (n.pose === 'fight') {
+      // fists up, or the guard's spear levelled; the swing comes down when they strike
+      const w = n.windup > 0 ? 1 - n.windup / 0.45 : 0;
+      b.arms[0].rotation.x = -1.3;
+      b.arms[1].rotation.x = n.job === 'guard' ? -1.5 + w * 0.6 : -2.2 + w * 1.8;
+    } else if (n.pose === 'cower') {
+      b.arms[0].rotation.set(-2.2, 0, 0.6); b.arms[1].rotation.set(-2.2, 0, -0.6);
+      b.hips.position.y = 0.6; b.legs[0].rotation.x = b.legs[1].rotation.x = -0.9;
     }
     b.grp.visible = !n.hidden && Math.abs(n.x - this.game.player.pos.x) + Math.abs(n.z - this.game.player.pos.z) < 150;
   }
@@ -110,10 +148,11 @@ export class People {
   // ---------- routines ----------
   plan(n, hour, info) {
     const h = n.home, t = info.town;
-    const r = (k) => ((n.id.length * 31 + n.name.charCodeAt(0) * 7 + k * 13) % 100) / 100;
+    const r = (k) => ((n.id.length * 31 + n.name.charCodeAt(0) * 7 + n.name.charCodeAt(2) * 3 + k * 13) % 100) / 100;
+    if (n.job === 'guard') return this.guardPlan(n, hour, info, r);
     const late = n.job === 'innkeeper' || n.job === 'server';
     const sleepFrom = late ? 23.5 : 21.5 + r(1) * 1.5, wake = late ? 7.5 : 5.8 + r(2);
-    if (hour >= sleepFrom || hour < wake) {
+    if ((hour >= sleepFrom || hour < wake) && !(n.wokenT > 0)) {
       if (h && h.beds?.length) {
         const k = (h.residents || []).indexOf(n);
         const bed = h.beds[k] && h.kind === 'home' ? h.beds[k] : null;
@@ -143,6 +182,11 @@ export class People {
         const e = (4 + t.L + 6) * G;
         return { key: `out${slot}`, x: t.x + DIRS[arm][0] * e + (r(slot) - 0.5) * 20, z: t.z + DIRS[arm][1] * e + (r(slot + 1) - 0.5) * 20, pose: n.job === 'woodcutter' ? 'work' : 'stand', face: r(slot) * 6 };
       }
+      if (h && h.kind === 'home' && r(slot + 9) < 0.3) {
+        // tending the garden out front
+        const g = h.H(h.w * 1.5 + (r(slot) - 0.5) * 3, -1.5);
+        return { key: `garden${slot}`, x: g.x, z: g.z, pose: 'work', face: Math.atan2(h.inward[0], h.inward[1]) };
+      }
       return { key: `wander${slot}`, ...this.streetSpot(t, r(slot) * 0.999, r(slot + 5)), pose: 'stand', face: r(slot) * 6 };
     }
     // lunch, evenings, mornings
@@ -157,6 +201,20 @@ export class People {
       return { key: 'home', house: h, x: s.x, z: s.z, y: s.y, pose: 'sit', face: k % 2 ? Math.atan2(-h.u[0], -h.u[1]) : Math.atan2(h.u[0], h.u[1]), seat: true };
     }
     return { key: `plaza${Math.floor(hour)}`, ...this.plazaSpot(t, r(7 + Math.floor(hour))), pose: 'stand', face: r(8) * 6 };
+  }
+
+  // guards walk a beat round the square and out to the ends of the streets, in day and night shifts
+  guardPlan(n, hour, info, r) {
+    const t = info.town;
+    const nightShift = r(9) < 0.4;
+    const onDuty = nightShift ? hour >= 20 || hour < 8 : hour >= 7 && hour < 21;
+    if (!onDuty) {
+      const hall = info.houses.find((h) => h.kind === 'hall') || n.home;
+      return { key: 'off', house: hall, ...(hall ? hall.idle : this.plazaSpot(t, r(3))), pose: 'stand', hidden: true };
+    }
+    const beat = [{ x: t.x + 9, z: t.z + 9 }, ...t.arms.map((a) => ({ x: t.x + DIRS[a][0] * (4 + t.L) * G - DIRS[a][1] * 2, z: t.z + DIRS[a][1] * (4 + t.L) * G + DIRS[a][0] * 2 })), { x: t.x - 9, z: t.z - 9 }];
+    const slot = Math.floor(hour * 3 + r(4) * beat.length) % beat.length;
+    return { key: `beat${slot}`, ...beat[slot], pose: 'stand', face: r(slot) * 6 };
   }
 
   plazaSpot(t, k) { const a = k * 6.283, r = 4 + (k * 37 % 1) * 6; return { x: t.x + Math.cos(a) * r, z: t.z + Math.sin(a) * r }; }
@@ -214,6 +272,7 @@ export class People {
       if (!info.active && d < 380) this.activate(info, hour);
       else if (info.active && d > 480) this.deactivate(info);
     }
+    this.commentT -= dt;
     for (const n of this.active) this.step(n, dt, hour);
     this.updateVisitors(dt);
   }
@@ -221,6 +280,7 @@ export class People {
   activate(info, hour) {
     info.active = true;
     for (const n of info.people) {
+      n.hostile = false; n.pursue = false; n.down = 0; n.fleeT = 0;
       const p = this.plan(n, hour, info);
       this.place(n, p);
       this.makeBody(n);
@@ -230,7 +290,7 @@ export class People {
 
   deactivate(info) {
     info.active = false;
-    for (const n of info.people) { this.dropBody(n); this.active.delete(n); }
+    for (const n of info.people) { this.dropBody(n); this.active.delete(n); n.hp = n.maxHp; }
   }
 
   place(n, p) {
@@ -244,8 +304,33 @@ export class People {
 
   step(n, dt, hour) {
     const info = this.towns.get(n.town);
+    const P = this.game.player;
+    if (n.sayT > 0) n.sayT -= dt;
+    if (n.wokenT > 0) n.wokenT -= dt;
+    // knocked out
+    if (n.down > 0) {
+      n.down -= dt;
+      n.moving = false;
+      if (n.down <= 0) {
+        n.down = 0; n.hp = Math.round(n.maxHp * 0.5);
+        this.calm(n);
+        this.say(n, pick(['Ugh... my head...', 'You... you brute!', 'Stay away from me!']));
+        this.flee(n, 8);
+      }
+      this.pose(n, dt);
+      return;
+    }
     if (n === this.talking) { n.moving = false; n.pose = n.plan?.seat ? 'sit' : 'talk'; this.pose(n, dt); return; }
-    if (n.fleeT > 0) n.fleeT -= dt;
+    if (n.hostile || n.pursue) { this.fight(n, dt); this.pose(n, dt); return; }
+    if (n.fleeT > 0) {
+      n.fleeT -= dt;
+      const a = Math.atan2(n.x - P.pos.x, n.z - P.pos.z);
+      this.moveToward(n, n.x + Math.sin(a) * 5, n.z + Math.cos(a) * 5, 4.2, dt);
+      n.run = true;
+      if (n.fleeT <= 0) { n.planKey = null; n.inside = null; }
+      this.pose(n, dt);
+      return;
+    }
     n.thinkT = (n.thinkT || 0) - dt;
     if (n.thinkT <= 0) {
       n.thinkT = 1 + Math.random();
@@ -261,15 +346,14 @@ export class People {
     if (n.path.length) {
       const tg = n.path[0];
       const dx = tg.x - n.x, dz = tg.z - n.z, d = Math.hypot(dx, dz);
-      const sp = n.fleeT > 0 ? 4.2 : 1.45;
-      n.run = n.fleeT > 0;
+      n.run = false;
       if (tg.door && d < 2.2) this.openDoor(tg.door, n);
       if (d < 0.25) {
         if (tg.y !== undefined) n.y = tg.y;
         n.path.shift();
         if (!n.path.length) this.arrive(n);
       } else {
-        const m = Math.min(d, sp * dt);
+        const m = Math.min(d, 1.45 * dt);
         n.x += dx / d * m; n.z += dz / d * m;
         n.face = Math.atan2(dx, dz);
         if (tg.y !== undefined) n.y += (tg.y - n.y) * Math.min(1, m / Math.max(0.3, d));
@@ -277,8 +361,155 @@ export class People {
         n.moving = true;
         n.pose = 'walk';
       }
-    } else n.moving = false;
+    } else {
+      n.moving = false;
+      this.notice(n, dt);
+    }
     this.pose(n, dt);
+  }
+
+  // standing about: turn to look at you when you're close, and sometimes say something
+  notice(n, dt) {
+    const P = this.game.player.pos;
+    const d = Math.hypot(n.x - P.x, n.z - P.z);
+    if (n.pose === 'sleep' || n.hidden || Math.abs(n.y - P.y) > 2.5) return;
+    if (d < 3.5 && n.pose !== 'sit' && n.pose !== 'work') {
+      const want = Math.atan2(P.x - n.x, P.z - n.z);
+      let diff = ((want - n.face + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      n.face += diff * Math.min(1, dt * 4);
+    } else if (n.plan && n.plan.face !== undefined && d > 6 && !n.moving) n.face = n.plan.face;
+    if (d < 4.5 && this.commentT <= 0 && !(n.sayT > 0) && !this.game.ui.panelOpen) {
+      const line = this.comment(n);
+      if (line) { this.say(n, line); this.commentT = 9 + Math.random() * 8; n.lastComment = this.game.time; }
+    }
+  }
+
+  comment(n) {
+    const g = this.game, P = g.player, t = n.town;
+    if (n.lastComment && g.time - n.lastComment < 90) return null;
+    const rep = g.law.repOf(t), owed = g.law.bounty[t] || 0;
+    const held = g.held?.def;
+    const hour = g.sky.hour;
+    const opts = [];
+    if (owed > 0) opts.push('I know what you did.', 'Criminal...', 'Guards should lock you up.');
+    if (n.disposition <= -3) opts.push('Keep away from me.', 'Hmph.', 'I\'ve got my eye on you.');
+    if (held && held.bulky) opts.push(`Moving house? That ${held.name.toLowerCase()} looks heavy.`, `Where are you off to with a ${held.name.toLowerCase()}?`);
+    else if (held && held.id === 'log') opts.push('Good bit of timber, that.');
+    else if (held && held.cat === 'dish') opts.push(`Mm, that ${held.name.toLowerCase()} smells good!`);
+    if (!g.held && g.tool === 'sword') opts.push('Put that blade away in town, will you?', 'No need for steel here, friend.');
+    if (P.health < 40) opts.push('You look hurt! See a bed and some food.', 'You\'re bleeding, friend.');
+    if (P.hunger < 15) opts.push('You look half starved. The tavern does a good stew.');
+    if (hour >= 21 || hour < 5) opts.push('Late to be out and about.', 'Shouldn\'t you be abed?');
+    if (hour >= 5 && hour < 9) opts.push('Morning!', 'Early start, eh?');
+    const shops = g.business.shops().filter((s) => s.info.sold > 5);
+    if (shops.length && rep >= 0) opts.push(`I hear ${shops[0].info.name} does good business.`, `Folk talk about ${shops[0].info.name}. Well done.`);
+    if (rep >= 15) opts.push(`Good to see you, friend!`, 'Ah, the town\'s favourite newcomer!');
+    else if (rep >= 5) opts.push('Hello again!', 'Good day to you.');
+    else if (!opts.length) opts.push('Hello there.', 'Afternoon.', 'Lovely weather.', 'Mind how you go.');
+    if (n.job === 'guard' && !owed) opts.push('Keep the peace, citizen.', 'All quiet today.');
+    return pick(opts);
+  }
+
+  say(n, text) {
+    n.sayT = 3;
+    const P = this.game.player.pos;
+    if (Math.hypot(n.x - P.x, n.z - P.z) < 30) this.game.ui.subtitle(n.name, text, 4);
+  }
+
+  lookAt(n) { const P = this.game.player.pos; n.face = Math.atan2(P.x - n.x, P.z - n.z); }
+
+  moveToward(n, x, z, speed, dt) {
+    const dx = x - n.x, dz = z - n.z, d = Math.hypot(dx, dz);
+    if (d < 0.05) { n.moving = false; return d; }
+    const m = Math.min(d, speed * dt);
+    n.x += dx / d * m; n.z += dz / d * m;
+    const tmp = { x: n.x, z: n.z };
+    this.game.collision.resolve(tmp, 0.3, n.y + 0.1, n.y + 1.7, n.y + 0.5);
+    n.x = tmp.x; n.z = tmp.z;
+    n.y = this.groundY(n.x, n.z, n.y);
+    n.face = Math.atan2(dx, dz);
+    n.moving = true;
+    n.pose = 'walk';
+    n.inside = null;
+    return d;
+  }
+
+  // ---------- trouble ----------
+  attack(n, why) {
+    if (n.down || n.visitor) return;
+    if (!n.hostile) this.say(n, pick(n.job === 'guard' ? ['You\'re under arrest!', 'Stop, criminal!'] : ['Right, you\'re for it!', 'Come here!', 'That\'s it!']));
+    n.hostile = true; n.pursue = false; n.why = why; n.lostT = 0; n.atkT = 0.5; n.windup = 0;
+    n.hidden = false; n.path = [];
+  }
+
+  flee(n, secs) {
+    if (n.job === 'guard') return;
+    n.fleeT = secs; n.hostile = false; n.path = []; n.hidden = false;
+  }
+
+  calm(n) {
+    n.hostile = false; n.pursue = false; n.windup = 0; n.planKey = null; n.path = []; n.inside = null;
+  }
+
+  fight(n, dt) {
+    const g = this.game, P = g.player;
+    const d = Math.hypot(n.x - P.pos.x, n.z - P.pos.z);
+    // a guard closing in to arrest you
+    if (n.pursue && !n.hostile) {
+      if (!(g.law.bounty[n.town] > 0)) { n.pursue = false; return; }
+      if (d > 2.4) { this.moveToward(n, P.pos.x, P.pos.z, d > 12 ? 5.0 : 3, dt); n.run = d > 12; }
+      else { n.moving = false; n.pose = 'stand'; this.lookAt(n); g.law.confront(n); }
+      return;
+    }
+    if (d > 45 || g.dying) { n.lostT += dt; if (n.lostT > 6 || g.dying) { this.calm(n); this.say(n, pick(['And stay away!', 'Coward!', 'Hmph. Good riddance.'])); } }
+    else n.lostT = 0;
+    if (d > 1.5) { this.moveToward(n, P.pos.x, P.pos.z, n.job === 'guard' ? 5.2 : 4.4, dt); n.run = true; n.pose = 'fight'; n.windup = 0; return; }
+    n.moving = false; n.pose = 'fight';
+    this.lookAt(n);
+    n.atkT -= dt;
+    if (n.windup > 0) {
+      n.windup -= dt;
+      if (n.windup <= 0) {
+        if (d < 2.0) P.hurt(n.job === 'guard' ? 13 : 7, n.job === 'guard' ? 'a guard' : n.name, n);
+        n.atkT = 1.1 + Math.random() * 0.6;
+      }
+    } else if (n.atkT <= 0) n.windup = 0.45;
+  }
+
+  // the player hits someone
+  strike(n, dmg) {
+    const g = this.game;
+    if (n.down) return;
+    if (n.visitor) { this.say(n, 'Hey! I\'m a paying customer!'); n.wait = 0.01; n.stage = 'out'; n.path = [...(n.back || [])]; return; }
+    const first = !n.hostile;
+    n.hp -= dmg;
+    g.audio.hit();
+    // knocked back a little
+    const a = Math.atan2(n.x - g.player.pos.x, n.z - g.player.pos.z);
+    n.x += Math.sin(a) * 0.4; n.z += Math.cos(a) * 0.4;
+    n.disposition = (n.disposition || 0) - 3;
+    n.memory.push('The newcomer struck me.');
+    if (n.memory.length > 12) n.memory.shift();
+    if (n.hp <= 0) {
+      n.down = 45; n.hostile = false; n.pursue = false; n.hp = 0;
+      this.say(n, 'Ugh...');
+      g.law.crime('knockout', { x: n.x, z: n.z, victim: n, town: g.world.towns.find((t) => t.id === n.town) });
+      g.skills.add('combat', 6);
+      return;
+    }
+    if (first) g.law.crime('assault', { x: n.x, z: n.z, victim: n, town: g.world.towns.find((t) => t.id === n.town) });
+    if (g.law.brave(n) || n.hostile) this.attack(n, 'hit');
+    else { this.say(n, pick(['Ow! Please, stop!', 'Help! Somebody help!', 'Don\'t hurt me!'])); this.flee(n, 10); }
+    g.skills.add('combat', 2);
+  }
+
+  // something thrown hits a person
+  hitBy(n, p, speed) {
+    if (n.down || n.hidden || n.hitCool > this.game.time) return;
+    n.hitCool = this.game.time + 1;
+    const dmg = Math.min(30, p.def.w * speed * 0.25);
+    if (dmg < 2) { this.say(n, pick(['Hey! Watch it!', 'Oi! Careful!'])); n.disposition -= 0.5; return; }
+    this.strike(n, dmg);
   }
 
   groundY(x, z, y) {
@@ -309,25 +540,11 @@ export class People {
     }
   }
 
-  // struck by the player
-  hurt(n) {
-    n.disposition = (n.disposition || 0) - 3;
-    n.memory.push('The traveller struck me!');
-    n.fleeT = 6;
-    const a = Math.atan2(n.x - this.game.player.pos.x, n.z - this.game.player.pos.z);
-    n.path = [{ x: n.x + Math.sin(a) * 15, z: n.z + Math.cos(a) * 15 }];
-    n.planKey = 'flee';
-    n.plan = { key: 'flee', pose: 'stand', x: n.path[0].x, z: n.path[0].z };
-    n.inside = null;
-    this.game.ui.subtitle(n.name, ['Ow! What was that for?', 'Help! Help!', 'Leave me be!', 'Have you gone mad?'][Math.floor(Math.random() * 4)]);
-    this.game.audio.hit();
-  }
-
   raycast(origin, dir, maxDist) {
     let best = null, bt = maxDist;
     const test = (n) => {
       if (!n.body || n.hidden) return;
-      const cy = n.y + (n.pose === 'sleep' ? 0.7 : n.pose === 'sit' ? 1.0 : 1.2);
+      const cy = n.y + (n.down ? 0.25 : n.pose === 'sleep' ? 0.7 : n.pose === 'sit' ? 1.0 : 1.2);
       const ox = origin.x - n.x, oy = origin.y - cy, oz = origin.z - n.z;
       const r = 0.45;
       const b = ox * dir.x + oy * dir.y + oz * dir.z, c = ox * ox + oy * oy + oz * oz - r * r;
@@ -344,7 +561,7 @@ export class People {
   // ---------- customers for the player's shops ----------
   spawnVisitor(shop, from) {
     const rnd = Math.floor(Math.random() * 1e6);
-    const n = { id: `v${rnd}`, name: 'Customer', visitor: true, female: Math.random() < 0.5, job: 'customer', skin: rnd % 5, shirt: (rnd >> 3) % 8, hair: (rnd >> 6) % 6, age: 'adult', memory: [], traits: [], shop };
+    const n = { id: `v${rnd}`, name: 'Customer', visitor: true, female: Math.random() < 0.5, job: 'customer', skin: rnd % 5, shirt: (rnd >> 3) % 8, hair: (rnd >> 6) % 6, age: 'adult', memory: [], traits: [], shop, town: this.game.world.nearestTown(from.x, from.z).town?.id };
     n.x = from.x; n.z = from.z; n.y = this.game.world.height(from.x, from.z);
     const c = shop.counter;
     const fx = Math.sin(c.rot), fz = Math.cos(c.rot);
@@ -369,6 +586,8 @@ export class People {
         if (n.wait <= 0) {
           if (n.stage === 'buy') {
             const sold = this.game.business.sell(n.shop, n);
+            if (!sold) this.say(n, pick(['Nothing left? Shame.', 'Empty shelves... I\'ll come back another day.']));
+            else if (Math.random() < 0.3) this.say(n, pick(['Lovely, thank you!', 'Smells wonderful.', 'I\'ll be back for more.']));
             const seat = sold && this.game.business.freeSeat(n.shop, n);
             if (seat) { n.stage = 'eat'; n.seat = seat; seat.taken = n; n.path = [{ x: seat.x, z: seat.z }]; n.seatPose = seat; }
             else { n.stage = 'out'; n.path = [...n.back]; }
@@ -387,7 +606,7 @@ export class People {
         if (tg.doorPiece && d < 2.2 && tg.doorPiece.target === 0) { tg.doorPiece.auto = 1.6; tg.doorPiece.autoSide = 1; }
         if (d < 0.25) { if (tg.y !== undefined) n.y = tg.y; n.path.shift(); }
         else {
-          const m = Math.min(d, 1.5 * dt);
+          const m = Math.min(d, (n.stage === 'out' && n.fled ? 4 : 1.5) * dt);
           n.x += dx / d * m; n.z += dz / d * m; n.face = Math.atan2(dx, dz);
           if (tg.y !== undefined) n.y += (tg.y - n.y) * Math.min(1, m / Math.max(0.3, d)); else n.y = this.groundY(n.x, n.z, n.y);
           n.moving = true; n.pose = 'walk';

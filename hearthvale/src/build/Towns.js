@@ -45,6 +45,7 @@ export class Towns {
     const decor = (type, x, z, rot = 0) => B.add({ type, decor: true, x, z, y: y0, rot, i: Math.floor(x / G), j: Math.floor(z / G) }, { owner: t.id, town: t.id, quiet: true });
 
     // ---- square ----
+    const decorAt = (type, p, rot) => decor(type, p.x, p.z, rot);
     decor('well', t.x, t.z);
     info.board = { x: t.x + 6, z: t.z - 9.5 };
     decor('board', info.board.x, info.board.z, 0);
@@ -83,6 +84,7 @@ export class Towns {
           const h = this.house(t, info, { u, v, s, A, w, floors, kind, roofStyle, y0, id: `${t.id}h${hn++}`, rng });
           info.houses.push(h);
           this.houses.push(h);
+          this.yard(h, decorAt, first);
           A += (w + 1) * G;
           first = false;
         }
@@ -192,8 +194,28 @@ export class Towns {
     return h;
   }
 
+  // a picket fence along the street with a gap for the path, fences between neighbours, flower beds
+  yard(h, decorAt, first) {
+    const W = h.w * G;
+    const along = Math.atan2(-h.u[1], h.u[0]), across = Math.atan2(-h.v[1], h.v[0]);
+    const doorCell = h.kind === 'home' ? 0 : Math.floor(h.w / 2);
+    for (let a = 0; a < h.w; a++) {
+      if (a === doorCell) continue;
+      decorAt('picket', h.H((a + 0.5) * G, -2.75), along);
+      decorAt('flowerbed', h.H((a + 0.5) * G, -0.5), along);
+    }
+    decorAt('picket', h.H(W + 1.5, -1.4), across);
+    if (first) decorAt('picket', h.H(-1.5, -1.4), across);
+  }
+
   // where people sleep, sit and work in each building (the furniture may be moved, the spots stay)
   slots(h) {
+    // the plot: house, front yard and half the gap to the neighbours
+    const W0 = h.w * G;
+    const c1 = h.H(-1.4, -3.05), c2 = h.H(W0 + 1.4, 6.4);
+    h.plot = { x0: Math.min(c1.x, c2.x), x1: Math.max(c1.x, c2.x), z0: Math.min(c1.z, c2.z), z1: Math.max(c1.z, c2.z) };
+    const t0 = h.H(0, 0);
+    h.inYard = (x, z) => ((x - t0.x) * h.inward[0] + (z - t0.z) * h.inward[1]) < 0.15;
     const W = h.w * G, yF = h.y, H = (a, b, y = yF) => ({ ...h.H(a, b), y });
     const front = [-h.inward[0], -h.inward[1]];
     h.face = front;
@@ -346,6 +368,10 @@ export class Towns {
         if (h.kind === 'tavern') { const b = mk('server', h, h); b.shop = 'tavern'; }
       }
     }
+    // the town guard lives at the hall
+    const hall = info.houses.find((h) => h.kind === 'hall');
+    const nGuards = { city: 4, town: 3, village: 2, hamlet: 1 }[t.kind];
+    for (let k = 0; k < nGuards; k++) { const gd = mk('guard', hall || null, null); gd.female = false; gd.age = 'adult'; }
     // market vendors live in the first homes
     const homes = info.houses.filter((h) => h.kind === 'home' && !h.forSale);
     info.stalls.forEach((st, k) => {

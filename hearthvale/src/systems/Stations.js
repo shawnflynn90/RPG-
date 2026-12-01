@@ -41,11 +41,13 @@ export class Stations {
   start(p, recipe) {
     const g = this.game, d = this.data(p);
     const station = ITEMS[p.type].station;
+    if (!g.skills.meets(recipe)) return `You need ${recipe.skill} level ${recipe.lvl}`;
     if (!g.inv.has(recipe.in)) return 'Missing ingredients';
     if (FIRE_STATIONS.has(station) && !(d.fuel > 0)) return 'Add firewood first';
     g.inv.takeAll(recipe.in);
     d.queue = d.queue || [];
-    d.queue.push({ out: recipe.out, n: recipe.n, t: 0, time: recipe.time || 6 });
+    const speed = recipe.skill === 'cooking' ? g.skills.cookSpeed() : 1;
+    d.queue.push({ out: recipe.out, n: recipe.n, t: 0, time: (recipe.time || 6) * speed, skill: recipe.skill, xp: 4 + Object.values(recipe.in).reduce((a, b) => a + b, 0) * 2 + (recipe.lvl || 1) * 2 });
     g.audio.tone(320, 0.2, 0.05, 'triangle');
     return null;
   }
@@ -53,10 +55,17 @@ export class Stations {
   // instant crafting at a workbench or by hand
   craft(recipe, at) {
     const g = this.game;
+    if (!g.skills.meets(recipe)) return `You need ${recipe.skill} level ${recipe.lvl}`;
     if (!g.inv.has(recipe.in)) return 'Missing materials';
     g.inv.takeAll(recipe.in);
     for (let k = 0; k < recipe.n; k++) g.give(recipe.out, 1, at, true);
     g.audio.craft();
+    const cost = Object.values(recipe.in).reduce((a, b) => a + b, 0);
+    g.skills.add(recipe.skill || 'crafting', recipe.skill === 'smithing' ? 15 + cost * 3 : 3 + cost * 2);
+    // practised hands waste less
+    if (recipe.skill === 'crafting' && g.skills.level('crafting') >= 6 && Math.random() < 0.2) g.give(Math.random() < 0.5 ? 'plank' : 'stick', 1);
+    g.quests.event('make', { item: recipe.out, n: recipe.n });
+    if (recipe.at === 'anvil') g.quests.event('craft', { station: 'anvil' });
     g.stats.crafted = (g.stats.crafted || 0) + recipe.n;
     g.goal('craft:' + recipe.out);
     return null;
@@ -84,9 +93,10 @@ export class Stations {
               const q = g.props.spawn(job.out, p.x + (Math.random() - 0.5) * 0.3, p.y + def.hy + 0.05 + k * 0.1, p.z + (Math.random() - 0.5) * 0.3, Math.random() * 6, { owner: 'player' });
               if (q) q.vy = 1.5;
             }
-            g.stats.cooked = (g.stats.cooked || 0) + job.n;
-            g.goal('cook:' + job.out);
-            if (Math.hypot(p.x - pp.x, p.z - pp.z) < 30) { g.ui.toast(`${ITEMS[job.out].name} is ready`); g.audio.ding(); }
+            if (job.skill === 'cooking') { g.stats.cooked = (g.stats.cooked || 0) + job.n; g.goal('cook:' + job.out); }
+            if (job.skill) g.skills.add(job.skill, job.xp || 6);
+            g.quests.event('make', { item: job.out, n: job.n });
+            if (Math.hypot(p.x - pp.x, p.z - pp.z) < 30) { g.ui.toast(`${ITEMS[job.out].name}${job.n > 1 ? ' ×' + job.n : ''} is ready`); g.audio.ding(); }
           }
         }
       }

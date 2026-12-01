@@ -8,7 +8,7 @@ import { Terrain } from './world/Terrain.js';
 import { Sky } from './world/Sky.js';
 import { Nature, NATURE } from './world/Nature.js';
 import { Collision } from './world/Collision.js';
-import { ITEMS, RECIPES, recipesAt, buildItemModels, FIRE_STATIONS } from './items/Items.js';
+import { ITEMS, RECIPES, recipesAt, buildItemModels, FIRE_STATIONS, TIMED_STATIONS } from './items/Items.js';
 import { Props } from './items/Props.js';
 import { Inventory } from './items/Inventory.js';
 import { Building, PIECES, BUILD_ORDER } from './build/Building.js';
@@ -16,6 +16,10 @@ import { Towns } from './build/Towns.js';
 import { Farming, CROPS, SEED_TO_CROP } from './systems/Farming.js';
 import { Economy, Business, buyPrice, sellPrice } from './systems/Economy.js';
 import { Stations } from './systems/Stations.js';
+import { Skills, SKILLS, xpToNext, MAX_LEVEL } from './systems/Skills.js';
+import { Law } from './systems/Law.js';
+import { Quests } from './systems/Quests.js';
+import { Detail } from './world/Detail.js';
 import { People } from './npc/People.js';
 import { Animals } from './npc/Animals.js';
 import { Talk } from './npc/Talk.js';
@@ -26,9 +30,12 @@ import { UI, esc } from './ui/UI.js';
 const SAVE_KEY = 'hearthvale-save-v1';
 const SET_KEY = 'hearthvale-settings-v1';
 const $ = (s) => document.querySelector(s);
-const TOOLS = ['axe', 'pickaxe', 'hammer', 'hoe', 'fishing_rod', 'sword'];
+const TOOLS = ['axe', 'pickaxe', 'hammer', 'hoe', 'fishing_rod', 'sword', 'knife', 'torch'];
+// how hard each tool hits a person or an animal
+const DAMAGE = { sword: 18, axe: 12, pickaxe: 11, knife: 10, hammer: 8, hoe: 7, fishing_rod: 3, torch: 6 };
 const GOALS = [
   ['fell', 'Fell a tree with your axe (left click)'],
+  ['quest', 'Help someone with a "!" over their head (talk to them)'],
   ['craft:workbench', 'Make a workbench (Tab, then craft by hand)'],
   ['craft:plank', 'Saw planks at the workbench (E on it)'],
   ['build:foundation', 'Lay a foundation (B for building)'],
@@ -112,7 +119,11 @@ class Game {
     this.people = new People(this);
     this.animals = new Animals(this);
     this.talk = new Talk(this);
+    this.skills = new Skills(this);
+    this.law = new Law(this);
+    this.quests = new Quests(this);
     this.player = new Player(this);
+    this.detail = new Detail(this);
     await step('Building the towns…');
     this.towns.build();
     this.holdGhost = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({ color: 0x88ffaa, transparent: true, opacity: 0.35, depthWrite: false }));
@@ -158,11 +169,13 @@ class Game {
       const x = cap.x + D[0] * 13 - D[1] * 1.5, z = cap.z + D[1] * 13 + D[0] * 1.5;
       this.player.place(x, z, Math.atan2(D[0], D[1]) + Math.PI);
       this.gold = 80;
-      this.inv.add('axe'); this.inv.add('hammer'); this.inv.add('bread', 2); this.inv.add('apple', 3);
+      this.inv.add('axe'); this.inv.add('hammer'); this.inv.add('torch'); this.inv.add('bread', 2); this.inv.add('apple', 3);
+      this.quests.assign();
       this.tool = 'axe';
       this.ui.toast('Welcome to Hearthvale. The valley is yours: do whatever you like.');
       setTimeout(() => this.ui.toast('Your Ideas list (top left) has a few suggestions. Press H to hide it.'), 4500);
     } else this.applySave(save);
+    if (!this.quests.list.length) this.quests.assign();
     this.player.setTool(this.tool);
     this.economy.day = this.sky.day;
     this.playing = true;
@@ -186,6 +199,7 @@ class Game {
       gold: this.gold, inv: this.inv.items, tool: this.tool, time: { day: this.sky.day, hour: this.sky.hour },
       props: this.props.serialize(), nature: this.nature.serialize(), farming: this.farming.serialize(), building: this.building.serialize(),
       economy: this.economy.serialize(), npcs, stats: this.stats, goals: [...this.goals], visited: [...this.visited],
+      skills: this.skills.serialize(), law: this.law.serialize(), quests: this.quests.serialize(), gear: this.gear || {},
     };
     const ok = store.set(SAVE_KEY, JSON.stringify(data));
     if (!ok) this.ui.toast('Could not save (browser storage is unavailable or full).');
@@ -205,6 +219,11 @@ class Game {
     this.gold = s.gold; this.inv.items = s.inv || {}; this.tool = s.tool || null;
     this.stats = s.stats || {}; this.goals = new Set(s.goals || []); this.visited = new Set(s.visited || []);
     this.home = s.player.home;
+    this.skills.load(s.skills);
+    this.law.load(s.law);
+    this.quests.load(s.quests);
+    this.gear = s.gear || {};
+    if (this.gear.pack) this.inv.capacity = 80;
     const p = this.player;
     p.place(s.player.x, s.player.z, s.player.yaw, s.player.y + 0.05);
     p.health = s.player.health; p.hunger = s.player.hunger;
@@ -240,6 +259,11 @@ class Game {
         else if (!this.ui.panelOpen && !this.ui.mapOpen) this.openInventory();
       }
       if (e.code === 'KeyM' && !this.paused && !this.ui.panelOpen) { if (this.ui.mapOpen) this.ui.closeMap(); else this.ui.openMap(); }
+      if ((e.code === 'KeyJ' || e.code === 'KeyK') && !this.paused && !this.ui.mapOpen) {
+        const id = e.code === 'KeyJ' ? 'quests' : 'skills';
+        if (this.ui.panelOpen && this.ui.panelDef?.id === id) this.ui.closePanel();
+        else if (!this.ui.panelOpen) id === 'quests' ? this.openQuests() : this.openSkills();
+      }
     });
     // touch buttons
     document.querySelectorAll('#touch button').forEach((b) => {
@@ -249,6 +273,8 @@ class Game {
         this.audio.start();
         if (k === 'Tab') { if (!this.ui.panelOpen) this.openInventory(); return; }
         if (k === 'KeyM') { this.ui.openMap(); return; }
+        if (k === 'KeyJ') { if (!this.ui.panelOpen) this.openQuests(); return; }
+        if (k === 'KeyK') { if (!this.ui.panelOpen) this.openSkills(); return; }
         if (k === 'Escape') { this.pause(); return; }
         if (k === 'Swing') { this.input.clicked = true; this.input.mouseDown = true; return; }
         this.input.virtualPress(k, true);
@@ -304,7 +330,8 @@ class Game {
         <div><b>R</b> rotate what you carry or build</div><div><b>Right click</b> eat / plant / remove a building piece</div>
         <div><b>1–7, wheel</b> switch tool</div><div><b>Tab</b> backpack and crafting</div>
         <div><b>B</b> build menu (needs a hammer)</div><div><b>X</b> take down a piece you built</div>
-        <div><b>M</b> map and travel</div><div><b>H</b> show or hide ideas</div><div><b>Esc</b> pause and save</div></div>
+        <div><b>M</b> map and travel</div><div><b>J</b> quests · <b>K</b> skills</div>
+        <div><b>Right click (sword)</b> block</div><div><b>H</b> show or hide ideas · <b>Esc</b> pause</div></div>
         <h3>Things to do</h3>
         <p class="note"><b>Wood:</b> fell a tree with the axe; the logs land where it falls. Hit a log with the axe to split it into firewood, or saw it into planks at a workbench (make one from 3 logs, Tab).</p>
         <p class="note"><b>Stone and iron:</b> mine rocks with a pickaxe (buy one from a smith). Smelt 2 iron ore into a bar in a furnace with firewood.</p>
@@ -312,6 +339,10 @@ class Game {
         <p class="note"><b>Furnish:</b> craft furniture at the workbench and carry it in your arms (F), then place it with E. Everything can be moved, stacked and thrown.</p>
         <p class="note"><b>Farm and cook:</b> till ground with a hoe, plant seeds, harvest in a couple of days. Cook on a campfire, stove or oven fuelled with firewood. Grind wheat into flour at a millstone.</p>
         <p class="note"><b>Make a living:</b> sell to merchants, do jobs from the notice board by each town well, buy an empty house from the reeve, or open your own shop or restaurant: place a shop counter, stock it (E), open up, and customers will come. Seats, a sign and a good spot near a town or road bring more.</p>
+        <p class="note"><b>Skills:</b> everything you do trains a skill (K): woodcutting, mining, farming, fishing, hunting, cooking, crafting, smithing, building, trading and combat. Higher levels work faster, yield more, pay better and unlock recipes.</p>
+        <p class="note"><b>Quests:</b> people with a "!" over their head need a hand. Talk to them; J shows your quests.</p>
+        <p class="note"><b>Manners:</b> townsfolk own their houses, front yards and fields. Dig up or build on their yard and they'll warn you, then fight. Theft, hitting people or barging into homes at night gets you a fine, and the guard will come to collect: pay up, spend a night in the cells, or fight. Each town remembers how you behaved and prices follow.</p>
+        <p class="note"><b>Wild animals:</b> deer and rabbits run; boars fight back; wolves hunt in packs in the forests at night. Hold right click with a sword to block. A torch lights your way.</p>
         <p class="note"><b>Sleep</b> in a bed to skip the night and to make it your home.</p>`,
       actions: {},
     });
@@ -393,17 +424,25 @@ class Game {
     this.player.setTool(null);
     this.props.wakeAround(p.x, p.y + p.def.hy, p.z, Math.max(p.def.hx, p.def.hz) + 0.3);
     this.audio.pop();
-    if (p.town && p.town !== 'player') this.noteTaking(p);
+    if (p.town && p.town !== 'player') this.noteTaking(p, 'carry');
   }
 
-  // townsfolk notice when you walk off with their things
-  noteTaking(p) {
-    const n = [...this.people.active].find((q) => !q.hidden && q.pose !== 'sleep' && Math.hypot(q.x - p.x, q.z - p.z) < 9);
-    if (n && !p.warned) {
-      p.warned = true;
-      n.disposition = (n.disposition || 0) - 1;
-      this.ui.subtitle(n.name, ['Oi! That\'s not yours!', 'Put that back, please.', 'Hey, I saw that!'][Math.floor(Math.random() * 3)]);
+  // townsfolk notice when you handle their things. Moving furniture about is rude; walking off with
+  // it, pocketing it or eating it is theft.
+  noteTaking(p, how = 'take') {
+    if (!p.town || p.owner === 'player') return;
+    if (how === 'carry') {
+      p.origin = p.origin || { x: p.x, z: p.z };
+      const n = [...this.people.active].find((q) => !q.hidden && !q.down && q.pose !== 'sleep' && Math.hypot(q.x - p.x, q.z - p.z) < 10);
+      if (n && !p.warned) {
+        p.warned = true;
+        n.disposition = (n.disposition || 0) - 0.5;
+        this.people.say(n, ['Careful with that, it\'s not yours.', 'Put that back where you found it, please.', 'Hey! What are you doing with that?'][Math.floor(Math.random() * 3)]);
+      }
+      return;
     }
+    this.law.stolen(p);
+    p.town = null; p.owner = 'player'; p.stolen = true;
   }
 
   holdPose() {
@@ -437,8 +476,17 @@ class Game {
     return { x: pt.x, y: y + 0.01, z: pt.z, rot: this.player.yaw + this.holdRot };
   }
 
+  // building pieces get a little cheaper as you get better at it
+  pieceCost(type) {
+    const c = { ...PIECES[type].cost }, L = this.skills.level('building');
+    if (L >= 5 && ['wall', 'window', 'doorway'].includes(type)) c.plank = Math.max(1, c.plank - 1);
+    if (L >= 3 && type === 'stonewall') c.stone -= 2;
+    return c;
+  }
+
   placeHeld(spot) {
     const p = this.held;
+    if (p.def.bulky && (p.def.station || p.def.bed)) this.law.landUse(spot.x, spot.z, 'place');
     p.held = false;
     this.held = null;
     p.mesh.castShadow = p.def.solid;
@@ -469,6 +517,7 @@ class Game {
     this.dropHeld();
     p.vx = fwd.x * sp; p.vy = fwd.y * sp + 2.5; p.vz = fwd.z * sp;
     p.spin = (Math.random() - 0.5) * 8;
+    p.thrown = true;
     this.audio.swoosh();
   }
 
@@ -502,12 +551,17 @@ class Game {
   eat(id, fromHeld) {
     const d = ITEMS[id];
     if (!d.food) return 'You can\'t eat that';
-    if (fromHeld) { const p = this.held; this.held = null; this.props.remove(p); this.player.setTool(this.tool); }
+    if (fromHeld) { const p = this.held; this.held = null; this.noteTaking(p); this.props.remove(p); this.player.setTool(this.tool); }
     else if (!this.inv.take(id)) return 'You have none';
-    this.player.eat(d.food);
-    this.audio.eat();
-    this.ui.toast(`You eat the ${d.name.toLowerCase()}.`);
+    this.eatEffects(d);
     return null;
+  }
+
+  eatEffects(d) {
+    this.player.eat(d.food);
+    if (d.heal) this.player.health = Math.min(this.player.maxHealth, this.player.health + d.heal);
+    if (d.drink) { this.player.stamina = 100; this.audio.splash(); } else this.audio.eat();
+    this.ui.toast(d.drink ? `You drink the ${d.name.toLowerCase()}. Refreshing!` : `You eat the ${d.name.toLowerCase()}.${d.heal ? ' You feel better.' : ''}`);
   }
 
   // ---------------- aiming ----------------
@@ -542,7 +596,10 @@ class Game {
   interact(dt) {
     const inp = this.input, P = this.player;
     const hit = (k, alt) => inp.hit(k) || (alt && inp.hit(alt));
-    const right = inp.rightClicked || inp.hit('Secondary');
+    // hold right click (or the touch button) with a sword to block
+    const sword = this.tool === 'sword' && !this.held;
+    P.blocking = sword && (inp.rightDown || inp.down('Secondary')) && P.stamina > 2;
+    const right = (inp.rightClicked || inp.hit('Secondary')) && !sword;
     if (inp.hit('KeyH')) { this.settings.goals = !this.settings.goals; this.applySettings(); }
     if (inp.hit('KeyB')) {
       if (!this.inv.count('hammer')) this.ui.toast('You need a hammer to build. A smith sells them, or make one at a workbench.');
@@ -573,6 +630,8 @@ class Game {
     // ----- carrying something -----
     if (this.held) {
       this.holdPose();
+      const hp = this.held;
+      if (hp.town && hp.origin && !hp.stolen && Math.hypot(hp.x - hp.origin.x, hp.z - hp.origin.z) > 14) this.noteTaking(hp);
       const spot = this.placeSpot(a);
       const into = a && a.kind === 'prop' && this.acceptsHeld(a.prop);
       if (into) { this.holdGhost.visible = false; prompt = K(use, into.label); }
@@ -608,7 +667,7 @@ class Game {
     // ----- building with the hammer -----
     if (building) {
       const spec = a && a.point && a.kind !== 'npc' && a.kind !== 'animal' ? this.building.plan(this.buildType, a, P.yaw, this.buildRot) : null;
-      const cost = PIECES[this.buildType].cost;
+      const cost = this.pieceCost(this.buildType);
       const afford = this.inv.has(cost);
       this.building.showGhost(spec, afford);
       prompt = `<b>${PIECES[this.buildType].name}</b> (${Object.entries(cost).map(([k, n]) => `<span class="${this.inv.count(k) >= n ? 'have' : 'need'}">${this.inv.count(k)}/${n} ${ITEMS[k].name.toLowerCase()}</span>`).join(', ')})<br>`;
@@ -624,6 +683,10 @@ class Game {
           if (placed) {
             this.inv.takeAll(cost); this.audio.knock(); P.startSwing(); P.hitDone = true;
             this.goal('build:' + spec.type);
+            this.skills.add('building', 3);
+            const c = Building.center(placed);
+            this.law.landUse(c.x, c.z, 'build');
+            this.detail.invalidate();
             if (['wall', 'window', 'doorway', 'stonewall'].includes(spec.type)) this.goal('build:wall');
           }
         }
@@ -677,17 +740,21 @@ class Game {
         else if (!d.bulky) add('E', `Take ${d.name.toLowerCase()}`, () => this.takeProp(p));
         add('F', `Carry ${d.name.toLowerCase()}`, () => this.pickUp(p));
         if (p.type === 'log' && tool === 'axe') add('Click', 'Split into firewood', () => {});
-        if (d.food && !use) add('Right click', 'Eat', () => { this.props.remove(p); this.player.eat(d.food); this.audio.eat(); });
+        if (d.food && !use) add('Right click', 'Eat', () => { this.noteTaking(p); this.props.remove(p); this.eatEffects(d); });
         break;
       }
       case 'door': add('E', a.door.target ? 'Close door' : 'Open door', () => this.building.toggleDoor(a.door, this.player.pos.x, this.player.pos.z)); break;
       case 'npc': {
         const n = a.npc;
-        add('E', `Talk to ${n.visitor ? 'customer' : n.name}`, () => this.talk.open(n));
+        if (n.down) { add('E', `${n.name} is out cold`, () => {}); break; }
+        if (n.hostile) { add('Click', `<span class="bad">${n.name} is attacking you!</span>`, () => {}); break; }
+        if (n.pursue) { add('E', `Talk to the guard about your fine`, () => this.law.confront(n)); break; }
+        const q = !n.visitor && (this.quests.forNpc(n).length || this.quests.deliverTo(n));
+        add('E', `Talk to ${n.visitor ? 'customer' : n.name}${q ? ' <b>(quest)</b>' : ''}`, () => this.talk.open(n));
         if (this.economy.isTrader(n) && !n.visitor) add('F', 'Trade', () => this.openTrade(n));
         break;
       }
-      case 'animal': if (tool === 'sword' || tool === 'axe') add('Click', `Hunt the ${a.animal.kind}`, () => {}); break;
+      case 'animal': add('Click', `${a.animal.def.hunter || a.animal.angry ? 'Fight' : 'Hunt'} the ${a.animal.def.name}${tool && DAMAGE[tool] >= 10 ? '' : ' <small>(a sword or axe works best)</small>'}`, () => {}); break;
       case 'nature': {
         const o = a.obj, def = NATURE[o.type];
         if (this.nature.canPick(o)) add('E', `Pick ${ITEMS[def.pick[0]].name.toLowerCase()}`, () => this.pickNature(o));
@@ -710,6 +777,7 @@ class Game {
           if (pl.crop && st >= 1) add('E', `Harvest ${CROPS[pl.crop].name.toLowerCase()}`, () => this.harvest(pl));
           else if (pl.crop) add('E', `${CROPS[pl.crop].name}: ${Math.round(st * 100)}% grown`, () => {});
           else { const seed = this.firstSeed(); add('E', seed ? `Plant ${ITEMS[seed].name.toLowerCase()}` : 'Tilled soil (you have no seeds)', () => seed && this.plantFrom(pl, seed)); }
+          if (tool === 'hoe' && pl.owner === 'player') add('Click', 'Fill the soil back in', () => {});
         } else if (tool === 'hoe' && this.farming.canTill(a.point.x, a.point.z)) add('Click', 'Till the soil', () => {});
         break;
       case 'water':
@@ -740,6 +808,9 @@ class Game {
     if (d.station === 'workbench') return { label: 'Use workbench', fn: () => this.openStation(p) };
     if (d.station && FIRE_STATIONS.has(d.station)) return { label: `Use ${d.name.toLowerCase()}`, fn: () => this.openStation(p) };
     if (d.station === 'quern') return { label: 'Grind at the millstone', fn: () => this.openStation(p) };
+    if (d.station === 'anvil') return { label: 'Forge at the anvil', fn: () => this.openStation(p) };
+    if (d.station === 'tanning') return { label: 'Use the tanning rack', fn: () => this.openStation(p) };
+    if (d.station === 'brewing') return { label: 'Use the brewing keg', fn: () => this.openStation(p) };
     if (d.station === 'counter') {
       if (p.owner === 'player') return { label: 'Manage your shop', fn: () => this.openShop(p) };
       const keeper = [...this.people.active].find((n) => n.work && n.plan?.key === 'work' && Math.hypot(n.x - p.x, n.z - p.z) < 3);
@@ -760,7 +831,7 @@ class Game {
 
   takeProp(p) {
     if (!this.inv.fits(p.type)) { this.ui.toast('Your pack is too heavy. Carry it instead (F).'); return; }
-    if (p.town) this.noteTaking(p);
+    this.noteTaking(p);
     this.props.remove(p);
     this.inv.add(p.type);
     this.audio.pop();
@@ -775,25 +846,28 @@ class Game {
 
   // ----- tool impacts (called at the moment the swing lands) -----
   onSwingHit() {
-    const a = this.aim(3.4), tool = this.tool, P = this.player;
+    const a = this.aim(3.4), tool = this.tool, P = this.player, S = this.skills;
     if (!a) return;
     if (a.kind === 'nature') {
       const o = a.obj, def = NATURE[o.type];
       if (!def.tool) return;
       if (def.tool !== tool) { this.ui.toast(def.tool === 'axe' ? 'You need an axe for that.' : 'You need a pickaxe for that.'); return; }
+      const skill = tool === 'axe' ? 'woodcutting' : 'mining';
       if (tool === 'axe') this.audio.chop(); else this.audio.mine();
       this.nature.shake(o, P.pos.x, P.pos.z);
-      o.hp -= 1;
+      o.hp -= S.power(skill);
+      S.add(skill, 2);
       this.chips(a.point, tool === 'axe' ? [0.75, 0.6, 0.4] : [0.6, 0.6, 0.6]);
-      if (tool === 'pickaxe' && o.hp > 0 && Math.random() < 0.35) this.props.pop(def.drops[0][0], a.point.x, a.point.y, a.point.z, 1.5);
+      if (tool === 'pickaxe' && o.hp > 0 && Math.random() < 0.3) this.props.pop(def.drops[0][0], a.point.x, a.point.y, a.point.z, 1.5);
       if (o.hp <= 0) {
         const fell = def.falls;
+        const L = S.level(skill);
         this.nature.fell(o, P.pos.x, P.pos.z, (dir) => {
           if (fell && dir) {
             this.audio.crash();
-            const n = def.drops.find((x) => x[0] === 'log')[1];
+            const n = def.drops.find((x) => x[0] === 'log')[1] + (L >= 8 ? 2 : L >= 4 ? 1 : 0);
             for (let k = 0; k < n; k++) {
-              const dd = (1.6 + k * 2.0) * o.s;
+              const dd = (1.6 + k * 1.8) * o.s;
               const x = o.x + dir.x * dd, z = o.z + dir.z * dd;
               const lg = this.props.spawn('log', x, this.props.surfaceAt(x, z, 0.2, o.y + 8) + 0.6, z, Math.atan2(-dir.z, dir.x) + (Math.random() - 0.5) * 0.3);
               lg.vy = -1;
@@ -802,11 +876,18 @@ class Game {
             if (Math.random() < (def.sapling || 0)) this.props.pop(o.base === 'pine' ? 'pine_cone' : 'sapling', o.x + dir.x * 4, o.y + 2, o.z + dir.z * 4, 1.5);
             if (o.base === 'apple') for (let k = 0; k < 2; k++) this.props.pop('apple', o.x + dir.x * 4, o.y + 2, o.z + dir.z * 4, 2);
             this.goal('fell');
+            S.add('woodcutting', Math.round(12 * o.s));
             this.stats.trees = (this.stats.trees || 0) + 1;
+            this.law.landUse(o.x, o.z, 'fell');
           } else {
-            const drops = o.type === 'stump' || o.base !== o.type ? NATURE.stump.drops : def.drops;
-            for (const [it, m] of (tool === 'pickaxe' ? def.drops.map(([i2, n2]) => [i2, Math.max(1, Math.round(n2 * 0.6))]) : drops)) for (let k = 0; k < m; k++) this.props.pop(it, o.x, o.y + 0.8, o.z, 1.6);
-            if (tool === 'pickaxe') this.audio.crash();
+            const base = o.type === 'stump' || o.base !== o.type ? NATURE.stump.drops : def.drops;
+            const mult = tool === 'pickaxe' ? (L >= 4 ? 0.9 : 0.6) : 1;
+            for (const [it, m] of base) for (let k = 0; k < Math.max(1, Math.round(m * mult)); k++) this.props.pop(it, o.x, o.y + 0.8, o.z, 1.6);
+            if (tool === 'pickaxe') {
+              this.audio.crash();
+              if (L >= 7 && o.type !== 'iron' && Math.random() < 0.35) this.props.pop('iron_ore', o.x, o.y + 0.8, o.z, 1.6);
+              S.add('mining', o.type === 'boulder' ? 14 : o.type === 'iron' ? 16 : 6);
+            } else S.add('woodcutting', 3);
           }
         });
       }
@@ -815,30 +896,41 @@ class Game {
     if (a.kind === 'prop' && a.prop.type === 'log' && tool === 'axe') {
       const p = a.prop;
       this.audio.chop();
-      p.chops = (p.chops || 0) + 1;
+      p.chops = (p.chops || 0) + S.power('woodcutting');
       this.chips(a.point, [0.8, 0.66, 0.45]);
+      S.add('woodcutting', 1);
       if (p.chops >= 2) {
+        if (p.town) this.noteTaking(p);
         this.props.remove(p);
         for (let k = 0; k < 3; k++) this.props.pop('firewood', p.x, p.y + 0.4, p.z, 1.2);
+        S.add('woodcutting', 3);
       }
       return;
     }
+    const dmg = (DAMAGE[tool] || 4) * (1 + (S.level('combat') - 1) * 0.08);
+    if (a.kind === 'animal') {
+      if (this.animals.hit(a.animal, dmg)) this.stats.hunted = (this.stats.hunted || 0) + 1;
+      else S.add('combat', 1);
+      return;
+    }
+    if (a.kind === 'npc') { this.people.strike(a.npc, dmg); return; }
     if (a.kind === 'prop' && tool && tool !== 'hoe') {
       // knock it about
       const p = a.prop;
-      if (p.def.w < 40) { this.props.wake(p); const f = new THREE.Vector3(); this.camera.getWorldDirection(f); p.vx = f.x * 3; p.vz = f.z * 3; p.vy = 2; this.audio.knock(); }
+      if (p.def.w < 40) { this.props.wake(p); const f = new THREE.Vector3(); this.camera.getWorldDirection(f); p.vx = f.x * 3; p.vz = f.z * 3; p.vy = 2; this.audio.knock(); if (p.town) this.noteTaking(p, 'carry'); }
       return;
     }
-    if (a.kind === 'animal') {
-      const dmg = tool === 'sword' ? 2 : tool === 'axe' || tool === 'pickaxe' ? 1 : 0.5;
-      if (this.animals.hit(a.animal, dmg, P.pos)) this.stats.hunted = (this.stats.hunted || 0) + 1;
-      return;
-    }
-    if (a.kind === 'npc') { if (!a.npc.visitor) this.people.hurt(a.npc); return; }
     if (a.kind === 'ground' && tool === 'hoe') {
-      if (a.plot) return;
+      if (a.plot) {
+        if (a.plot.owner === 'player') { this.farming.plots.delete(`${a.plot.i},${a.plot.j}`); this.farming.dirty = true; this.detail.invalidate(); this.audio.thud(0.4); }
+        else { this.law.landUse(a.point.x, a.point.z, 'till'); this.ui.toast('That\'s the town\'s field.'); }
+        return;
+      }
       if (!this.farming.canTill(a.point.x, a.point.z)) { this.ui.toast('You can\'t dig here.'); return; }
       this.farming.till(a.point.x, a.point.z);
+      this.law.landUse(a.point.x, a.point.z, 'till');
+      this.detail.invalidate();
+      S.add('farming', 2);
       this.audio.thud(0.5);
       this.chips(a.point, [0.35, 0.25, 0.15]);
       return;
@@ -880,10 +972,10 @@ class Game {
 
   // ----- farming -----
   firstSeed() { return ['wheat_seeds', 'carrot_seeds', 'potato'].find((s) => this.inv.count(s)); }
-  plantFrom(pl, seed) { if (!this.inv.take(seed)) return; this.farming.plant(pl, SEED_TO_CROP[seed], this.now()); this.audio.pop(); this.goal('plant'); }
+  plantFrom(pl, seed) { if (!this.inv.take(seed)) return; this.farming.plant(pl, SEED_TO_CROP[seed], this.now()); this.audio.pop(); this.goal('plant'); this.skills.add('farming', 3); }
   plantHeld(pl) {
     const h = this.held; this.held = null; this.props.remove(h); this.player.setTool(this.tool);
-    this.farming.plant(pl, SEED_TO_CROP[h.type], this.now()); this.audio.pop(); this.goal('plant');
+    this.farming.plant(pl, SEED_TO_CROP[h.type], this.now()); this.audio.pop(); this.goal('plant'); this.skills.add('farming', 3);
   }
   plantTree(pt) {
     const h = this.held;
@@ -894,8 +986,11 @@ class Game {
     this.goal('plant');
   }
   harvest(pl) {
+    if (pl.owner === 'town') this.law.crime('theft', { x: pl.x, z: pl.z, value: 6 });
     const out = this.farming.harvest(pl);
-    for (const [it, n] of out) for (let k = 0; k < n; k++) this.props.pop(it, pl.x, pl.y + 0.4, pl.z, 1.2);
+    const bonus = Math.random() < this.skills.chance('farming', 0.05) ? 1 : 0;
+    for (const [it, n] of out) for (let k = 0; k < n + (it === out[0][0] ? bonus : 0); k++) this.props.pop(it, pl.x, pl.y + 0.4, pl.z, 1.2);
+    this.skills.add('farming', 8);
     this.audio.pop();
     this.stats.harvested = (this.stats.harvested || 0) + 1;
   }
@@ -907,7 +1002,12 @@ class Game {
       // reel in
       this.scene.remove(f.bob); this.scene.remove(f.line);
       this.fishing = null;
-      if (f.bite > 0) { this.give('raw_fish', 1); this.audio.splash(); this.stats.fish = (this.stats.fish || 0) + 1; this.ui.toast('You caught a fish!'); }
+      if (f.bite > 0) {
+        const two = this.skills.level('fishing') >= 5 && Math.random() < 0.25;
+        this.give('raw_fish', two ? 2 : 1); this.audio.splash(); this.stats.fish = (this.stats.fish || 0) + 1;
+        this.skills.add('fishing', 12);
+        this.ui.toast(two ? 'Two fish on one line!' : 'You caught a fish!');
+      }
       else this.ui.toast(f.state === 'wait' ? 'Too soon. Wait for a bite.' : 'It got away.');
       return;
     }
@@ -924,7 +1024,8 @@ class Game {
     bob.position.copy(pt);
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([cam.position, pt]), new THREE.LineBasicMaterial({ color: 0xdddddd }));
     this.scene.add(bob); this.scene.add(line);
-    this.fishing = { bob, line, pt, state: 'wait', t: 3 + Math.random() * 7, bite: 0 };
+    const fl = this.skills.level('fishing');
+    this.fishing = { bob, line, pt, state: 'wait', t: (3 + Math.random() * 7) * Math.max(0.4, 1 - (fl - 1) * 0.05), bite: 0 };
     this.audio.plop();
     this.player.startSwing(); this.player.hitDone = true;
   }
@@ -934,7 +1035,7 @@ class Game {
     if (!f) return;
     if (this.tool !== 'fishing_rod' || f.pt.distanceTo(this.player.pos) > 25) { this.scene.remove(f.bob); this.scene.remove(f.line); this.fishing = null; return; }
     f.t -= dt;
-    if (f.state === 'wait' && f.t <= 0) { f.state = 'bite'; f.bite = 1.3; this.audio.plop(); this.ui.toast('A bite! Click now!'); }
+    if (f.state === 'wait' && f.t <= 0) { f.state = 'bite'; f.bite = 1.3 + (this.skills.level('fishing') - 1) * 0.1; this.audio.plop(); this.ui.toast('A bite! Click now!'); }
     else if (f.state === 'bite') { f.bite -= dt; if (f.bite <= 0) { f.state = 'wait'; f.t = 3 + Math.random() * 6; f.bite = 0; } }
     f.bob.position.y = WATER + Math.sin(this.time * 3) * 0.02 - (f.state === 'bite' ? 0.08 + Math.sin(this.time * 30) * 0.04 : 0);
     const tip = this.camera.position.clone().add(new THREE.Vector3(0.3, -0.1, -0.9).applyQuaternion(this.camera.quaternion)).add(new THREE.Vector3(0, 0.8, 0));
@@ -955,10 +1056,10 @@ class Game {
         const list = this.inv.list();
         return `<div class="cols"><div><h3>Carrying</h3>${list.length ? list.map((id) => {
           const d = ITEMS[id];
-          return `<div class="row"><span class="name">${esc(d.name)} ×${this.inv.count(id)}<small>${d.w} kg each · worth ${d.value}g${d.food ? ` · food +${d.food}` : ''}</small></span><span class="btns">${d.food ? `<button class="btn" data-act="eat" data-arg="${id}">Eat</button>` : ''}${d.tool ? `<button class="btn" data-act="equip" data-arg="${id}">Equip</button>` : ''}<button class="btn" data-act="hold" data-arg="${id}" ${this.held ? 'disabled' : ''}>Hold</button><button class="btn" data-act="drop" data-arg="${id}">Drop</button></span></div>`;
+          return `<div class="row"><span class="name">${esc(d.name)} ×${this.inv.count(id)}<small>${d.w} kg each · worth ${d.value}g${d.food ? ` · food +${d.food}` : ''}</small></span><span class="btns">${id === 'leather_pack' ? `<button class="btn primary" data-act="wear" data-arg="${id}">Wear</button>` : ''}${d.food ? `<button class="btn" data-act="eat" data-arg="${id}">${d.drink ? 'Drink' : 'Eat'}</button>` : ''}${d.tool ? `<button class="btn" data-act="equip" data-arg="${id}">Equip</button>` : ''}<button class="btn" data-act="hold" data-arg="${id}" ${this.held ? 'disabled' : ''}>Hold</button><button class="btn" data-act="drop" data-arg="${id}">Drop</button></span></div>`;
         }).join('') : '<p class="note">Empty.</p>'}</div>
-        <div><h3>Make by hand</h3>${hand.map((r, i) => `<div class="row"><span class="name">${esc(ITEMS[r.out].name)}<small>${this.reqHtml(r.in)}</small></span><span class="btns"><button class="btn primary" data-act="craft" data-arg="${i}" ${this.inv.has(r.in) ? '' : 'disabled'}>Make</button></span></div>`).join('')}
-        <p class="note">A workbench makes everything else: planks, tools, furniture, shop counters, stoves and ovens.</p>
+        <div><h3>Make by hand</h3>${hand.map((r, i) => this.recipeRow(r, i, 'craft', 'Make')).join('')}
+        <p class="note">A workbench makes planks, furniture and workstations; an anvil forges tools; a furnace smelts ore. Skills (K) unlock more as they grow.</p>
         <h3>Your life so far</h3><p class="note">${this.statsText()}</p></div></div>`;
       },
       actions: {
@@ -967,8 +1068,16 @@ class Game {
         hold: (id) => { const r = this.takeOut(id); if (!r) this.ui.closePanel(); return r; },
         drop: (id) => { if (!this.inv.take(id)) return null; const p = this.player.pos; this.props.pop(id, p.x - Math.sin(this.player.yaw), p.y + 1, p.z - Math.cos(this.player.yaw), 0.5); if (TOOLS.includes(id) && this.tool === id && !this.inv.count(id)) { this.tool = null; this.player.setTool(null); } return null; },
         craft: (i) => { const r = hand[+i]; return this.stations.craft(r, null); },
+        wear: () => { this.inv.take('leather_pack'); this.gear = { ...(this.gear || {}), pack: true }; this.inv.capacity = 80; this.ui.toast('You can carry much more now.'); return null; },
       },
     });
+  }
+
+  // a recipe line, greyed out until you have the skill and the materials
+  recipeRow(r, i, act, verb) {
+    const okLvl = this.skills.meets(r);
+    const need = okLvl ? '' : ` · <span class="need">needs ${SKILLS[r.skill].name} ${r.lvl}</span>`;
+    return `<div class="row"><span class="name">${esc(ITEMS[r.out].name)}${r.n > 1 ? ' ×' + r.n : ''}<small>${this.reqHtml(r.in)}${need}${ITEMS[r.out].bulky ? ' · carry it away in your arms' : ''}${r.time ? ` · ${Math.round(r.time * (r.skill === 'cooking' ? this.skills.cookSpeed() : 1))}s` : ''}</small></span><span class="btns"><button class="btn primary" data-act="${act}" data-arg="${i}" ${this.inv.has(r.in) && okLvl ? '' : 'disabled'}>${verb}</button></span></div>`;
   }
 
   statsText() {
@@ -983,19 +1092,19 @@ class Game {
     const fire = FIRE_STATIONS.has(st);
     this.ui.open({
       id: 'station', title: p.def.name,
-      sub: () => fire ? `Firewood: ${Math.ceil((p.data?.fuel || 0) / 2)} (you have ${this.inv.count('firewood')})` : st === 'workbench' ? 'Things you make appear on the bench, or in your pack' : '',
+      sub: () => fire ? `Firewood: ${Math.ceil((p.data?.fuel || 0) / 2)} (you have ${this.inv.count('firewood')})` : st === 'workbench' || st === 'anvil' ? 'Things you make appear on the bench, or in your pack' : TIMED_STATIONS.has(st) ? 'Takes a little while. The result appears on top.' : '',
       body: () => {
         const q = p.data?.queue || [];
         return `${fire ? `<div class="row"><span class="name">Fuel<small>Each piece of firewood cooks a couple of dishes.</small></span><span class="btns"><button class="btn" data-act="fuel" data-arg="1" ${this.inv.count('firewood') ? '' : 'disabled'}>Add 1</button><button class="btn" data-act="fuel" data-arg="5" ${this.inv.count('firewood') >= 5 ? '' : 'disabled'}>Add 5</button></span></div>` : ''}
-        ${q.length ? `<h3>Cooking</h3>${q.map((j) => `<div class="row"><span class="name">${esc(ITEMS[j.out].name)}${j.n > 1 ? ' ×' + j.n : ''}<div class="progress"><i style="width:${Math.min(100, j.t / j.time * 100)}%"></i></div></span></div>`).join('')}` : ''}
-        <h3>${st === 'workbench' ? 'Make' : 'Recipes'}</h3>
-        ${list.map((r, i) => `<div class="row"><span class="name">${esc(ITEMS[r.out].name)}${r.n > 1 ? ' ×' + r.n : ''}<small>${this.reqHtml(r.in)}${ITEMS[r.out].bulky ? ' · carry it away in your arms' : ''}</small></span><span class="btns"><button class="btn primary" data-act="make" data-arg="${i}" ${this.inv.has(r.in) ? '' : 'disabled'}>${st === 'workbench' ? 'Make' : 'Cook'}</button></span></div>`).join('')}`;
+        ${q.length ? `<h3>${st === 'brewing' ? 'Brewing' : st === 'tanning' ? 'Curing' : st === 'furnace' ? 'Smelting' : 'Cooking'}</h3>${q.map((j) => `<div class="row"><span class="name">${esc(ITEMS[j.out].name)}${j.n > 1 ? ' ×' + j.n : ''}<div class="progress"><i style="width:${Math.min(100, j.t / j.time * 100)}%"></i></div></span></div>`).join('')}` : ''}
+        <h3>${st === 'workbench' || st === 'anvil' ? 'Make' : 'Recipes'}</h3>
+        ${list.map((r, i) => this.recipeRow(r, i, 'make', st === 'workbench' || st === 'anvil' ? 'Make' : st === 'brewing' ? 'Brew' : st === 'tanning' ? 'Cure' : st === 'quern' ? 'Grind' : st === 'furnace' ? 'Smelt' : 'Cook')).join('')}`;
       },
       actions: {
         fuel: (n) => { n = Math.min(+n, this.inv.count('firewood')); this.inv.take('firewood', n); this.stations.addFuel(p, n); },
         make: (i) => {
           const r = list[+i];
-          if (st === 'workbench') { const e = this.stations.craft(r, p); if (!e) this.goal('craft:' + r.out); return e; }
+          if (st === 'workbench' || st === 'anvil') { const e = this.stations.craft(r, p); if (!e) this.goal('craft:' + r.out); return e; }
           return this.stations.start(p, r);
         },
       },
@@ -1027,7 +1136,7 @@ class Game {
       this.inv.add(id); items[id]--;
       if (!items[id]) { delete items[id]; break; }
     }
-    if (p?.town && p.owner !== 'player') this.noteTaking(p);
+    if (p?.town && p.owner !== 'player') this.law.crime('theft', { x: p.x, z: p.z, town: this.world.towns.find((t) => t.id === p.town), value: ITEMS[id].value * n });
     return null;
   }
 
@@ -1067,14 +1176,20 @@ class Game {
   }
 
   openTrade(n) {
+    if (n.hostile || n.down) return;
+    if ((n.disposition || 0) <= -4 || this.law.repOf(n.town) <= -20) {
+      this.people.say(n, ['I don\'t trade with the likes of you.', 'Your coin\'s no good here.', 'Go away. I won\'t serve you.'][Math.floor(Math.random() * 3)]);
+      return;
+    }
+    const E = this.economy;
     const stock = this.economy.stockFor(n);
     const shop = this.economy.shopOf(n);
     this.people.talking = n;
     this.ui.open({
       id: 'trade', title: `Trading with ${n.name}`,
-      sub: () => `You have ${this.gold} gold · pack ${this.inv.weight().toFixed(0)}/${this.inv.capacity} kg`,
-      body: () => `<div class="cols"><div><h3>Buy</h3>${Object.entries(stock).filter(([, q]) => q > 0).map(([id, q]) => `<div class="row"><span class="name">${esc(ITEMS[id].name)}<small>${q} in stock${ITEMS[id].bulky ? ' · you carry it out' : ''}</small></span><span class="btns"><button class="btn primary" data-act="buy" data-arg="${id}" ${this.gold >= buyPrice(id) ? '' : 'disabled'}>${buyPrice(id)}g</button></span></div>`).join('') || '<p class="note">Sold out today.</p>'}</div>
-        <div><h3>Sell</h3>${this.inv.list().filter((id) => this.economy.willBuy(n, id)).map((id) => `<div class="row"><span class="name">${esc(ITEMS[id].name)} ×${this.inv.count(id)}</span><span class="btns"><button class="btn" data-act="sell" data-arg="${id}">${sellPrice(id)}g</button><button class="btn" data-act="sellall" data-arg="${id}">All</button></span></div>`).join('') || `<p class="note">${shop === 'store' ? 'You have nothing to sell.' : 'Nothing they want. The general store buys anything.'}</p>`}</div></div>`,
+      sub: () => `You have ${this.gold} gold · pack ${this.inv.weight().toFixed(0)}/${this.inv.capacity} kg · you are ${this.law.repWord(n.town)} here`,
+      body: () => `<div class="cols"><div><h3>Buy</h3>${Object.entries(stock).filter(([, q]) => q > 0).map(([id, q]) => `<div class="row"><span class="name">${esc(ITEMS[id].name)}<small>${q} in stock${ITEMS[id].bulky ? ' · you carry it out' : ''}</small></span><span class="btns"><button class="btn primary" data-act="buy" data-arg="${id}" ${this.gold >= E.priceBuy(n, id) ? '' : 'disabled'}>${E.priceBuy(n, id)}g</button></span></div>`).join('') || '<p class="note">Sold out today.</p>'}</div>
+        <div><h3>Sell</h3>${this.inv.list().filter((id) => this.economy.willBuy(n, id)).map((id) => `<div class="row"><span class="name">${esc(ITEMS[id].name)} ×${this.inv.count(id)}</span><span class="btns"><button class="btn" data-act="sell" data-arg="${id}">${E.priceSell(n, id)}g</button><button class="btn" data-act="sellall" data-arg="${id}">All</button></span></div>`).join('') || `<p class="note">${shop === 'store' ? 'You have nothing to sell.' : 'Nothing they want. The general store buys anything.'}</p>`}</div></div>`,
       actions: {
         buy: (id) => this.economy.buy(n, id),
         sell: (id) => { const e = this.economy.sell(n, id); if (!e) this.goal('sell'); return e; },
@@ -1193,6 +1308,15 @@ class Game {
     const fade = $('#fade');
     if (this.dying) return;
     this.dying = true;
+    // beaten by the guard: you wake up in the cells
+    const tw = this.world.nearestTown(this.player.pos.x, this.player.pos.z).town;
+    if (tw && (this.law.bounty[tw.id] || 0) > 0 && /guard/.test(cause || '')) {
+      if (this.held) this.dropHeld(true);
+      this.player.health = 30;
+      setTimeout(() => { this.dying = false; this.law.jail(tw); }, 300);
+      return;
+    }
+    for (const n of this.people.active) if (n.hostile) this.people.calm(n);
     if (this.held) this.dropHeld(true);
     fade.classList.add('on');
     setTimeout(() => {
@@ -1223,7 +1347,38 @@ class Game {
     return [...all.filter((x) => x.done).slice(-2), ...open.slice(0, 4)];
   }
 
-  buildList() { return BUILD_ORDER.map((id) => ({ id, def: PIECES[id], ok: this.inv.has(PIECES[id].cost) })); }
+  openSkills() {
+    const S = this.skills;
+    this.ui.open({
+      id: 'skills', title: 'Skills', sub: 'Everything you do makes you better at it.',
+      body: () => `<div class="skills">${Object.entries(SKILLS).map(([k, d]) => {
+        const L = S.level(k), pr = S.progress(k);
+        return `<div class="skill"><div class="skill-top"><b>${esc(d.name)}</b><span class="lvl">${L}${L >= MAX_LEVEL ? ' (max)' : ''}</span></div>
+          <div class="progress"><i style="width:${Math.round(pr * 100)}%"></i></div>
+          <small>${esc(d.how)}${L < MAX_LEVEL ? ` · ${Math.round(pr * xpToNext(L))}/${xpToNext(L)} to level ${L + 1}` : ''}</small>
+          <small class="perk">${d.perks.map(esc).join(' · ')}</small></div>`;
+      }).join('')}</div>`,
+      actions: {},
+    });
+  }
+
+  openQuests() {
+    const Q = this.quests;
+    this.ui.open({
+      id: 'quests', title: 'Quests', sub: 'Favours for the people of the valley. Look for "!" over people\'s heads.',
+      body: () => {
+        const act = Q.active(), done = Q.list.filter((q) => q.state === 'done');
+        const offered = Q.list.filter((q) => q.state === 'offered' && this.visited.has(q.town));
+        const tname = (id) => this.world.towns.find((t) => t.id === id)?.name || '';
+        return `<h3>Active</h3>${act.length ? act.map((q) => `<div class="row"><span class="name"><b>${esc(q.title)}</b>${Q.ready(q) ? ' <span class="have">ready to hand in</span>' : ''}<small>${esc(q.giverName)}, ${esc(tname(q.town))}</small>${q.steps.map((st) => `<small>${Q.stepDone(q, st) ? '✓' : '•'} ${esc(Q.progressText(q, st))}</small>`).join('')}<small>Reward: ${q.reward.gold} gold${Object.keys(q.reward.xp || {}).length ? ', ' + Object.entries(q.reward.xp).map(([k, v]) => `${v} ${SKILLS[k].name}`).join(', ') : ''}</small></span><span class="btns"><button class="btn" data-act="track" data-arg="${q.id}">${this.tracked === q.id ? 'Tracking' : 'Track'}</button></span></div>`).join('') : '<p class="note">None yet. Talk to people with a "!" over their heads.</p>'}
+          ${offered.length ? `<h3>Heard about</h3>${offered.map((q) => `<div class="row"><span class="name">${esc(q.title)}<small>Ask ${esc(q.giverName)} in ${esc(tname(q.town))}</small></span></div>`).join('')}` : ''}
+          ${done.length ? `<h3>Done</h3>${done.map((q) => `<div class="row"><span class="name">${esc(q.title)}<small>${esc(q.giverName)}, ${esc(tname(q.town))}</small></span></div>`).join('')}` : ''}`;
+      },
+      actions: { track: (id) => { this.tracked = id; } },
+    });
+  }
+
+  buildList() { return BUILD_ORDER.map((id) => ({ id, def: { ...PIECES[id], cost: this.pieceCost(id) }, ok: this.inv.has(this.pieceCost(id)) })); }
 
   openBuildMenu() {
     this.ui.open({
@@ -1257,6 +1412,10 @@ class Game {
       this.animals.update(dt, P.pos);
       this.stations.update(dt);
       this.business.update(dt, hour);
+      this.law.update(dt);
+      this.quests.update();
+      this.skills.update(dt);
+      this.ui.tracker();
       this.updateFishing(dt);
       this.updateChips(dt);
       // visiting towns
@@ -1284,6 +1443,7 @@ class Game {
     this.nature.update(cam, dt);
     this.farming.update(cam, this.now());
     this.building.update(dt, cam);
+    if (this.playing) this.detail.update(cam);
     this.water.position.set(Math.round(cam.x / 50) * 50, WATER, Math.round(cam.z / 50) * 50);
     this.sky.update(cam, this.fogFar);
     this.renderer.autoClear = true;

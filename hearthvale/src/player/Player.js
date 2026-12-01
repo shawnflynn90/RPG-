@@ -4,6 +4,10 @@ import * as THREE from 'three';
 import { clamp, lerp } from '../core/math.js';
 import { HALF, WATER } from '../world/World.js';
 import { Geo, C } from '../core/Geo.js';
+import { ITEMS } from '../items/Items.js';
+
+const ITEM_VIEW = {};
+for (const [k, d] of Object.entries(ITEMS)) if (d.view) ITEM_VIEW[k] = d.view.ry || 0;
 
 const RADIUS = 0.32;
 const EYE = 1.65, EYE_CROUCH = 1.05;
@@ -19,7 +23,8 @@ export class Player {
     this.yaw = 0; this.pitch = 0;
     this.onGround = false;
     this.crouch = false; this.eye = EYE;
-    this.health = 100; this.stamina = 100; this.hunger = 80;
+    this.health = 100; this.maxHealth = 100; this.stamina = 100; this.hunger = 80;
+    this.blocking = false;
     this.swimming = false;
     this.bobPhase = 0; this.bobAmt = 0; this.lastStepPhase = 0;
     this.sens = 0.0022;
@@ -190,7 +195,7 @@ export class Player {
       if (this.stamina > 30) this.exhausted = false;
     }
     if (this.hunger <= 0) this.health = Math.max(1, this.health - dt * 0.4);
-    else if (this.hunger > 30) this.health = Math.min(100, this.health + dt * 0.8);
+    else if (this.hunger > 30) this.health = Math.min(this.maxHealth, this.health + dt * (this.game.time - (this.lastHurt || -99) > 8 ? 0.8 : 0.15));
   }
 
   applyCamera(hs, sprinting, dt, bob) {
@@ -205,16 +210,25 @@ export class Player {
     if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = lerp(cam.fov, fov, 1 - Math.exp(-6 * dt)); cam.updateProjectionMatrix(); }
   }
 
-  hurt(n, cause) {
+  // struck by something; a raised sword facing the attacker turns most of the blow
+  hurt(n, cause, from) {
+    if (this.game.dying) return;
+    if (this.blocking && from) {
+      const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+      const dx = from.x - this.pos.x, dz = from.z - this.pos.z, d = Math.hypot(dx, dz) || 1;
+      if ((dx * fx + dz * fz) / d > 0.3) { n *= 0.25; this.stamina = Math.max(0, this.stamina - 10); this.game.audio.clang(); this.game.skills.add('combat', 1); }
+    }
     this.health -= n;
+    this.lastHurt = this.game.time;
     this.game.audio.hit();
     this.game.ui.flash();
+    if (from) { const a = Math.atan2(this.pos.x - from.x, this.pos.z - from.z); this.vel.x += Math.sin(a) * 3; this.vel.z += Math.cos(a) * 3; }
     if (this.health <= 0) this.game.onDeath(cause);
   }
 
   eat(food) {
     this.hunger = Math.min(100, this.hunger + food);
-    this.health = Math.min(100, this.health + food * 0.3);
+    this.health = Math.min(this.maxHealth, this.health + food * 0.3);
   }
 
   sit(at, stand, yaw) {
@@ -251,6 +265,14 @@ export class Player {
     g.box(0.025, 0.06, 0.09, { x: 0.055, y: 0.01, z: -0.04, color: [0.86, 0.66, 0.52] }); // thumb
     this.arm = new THREE.Mesh(g.build(), this.game.mat);
     this.hand.add(this.arm);
+    this.torchLight = new THREE.PointLight(0xffa860, 0, 16, 1.4);
+    this.game.scene.add(this.torchLight);
+    const fg = new THREE.ConeGeometry(0.028, 0.085, 6); fg.translate(0, 0.042, 0);
+    this.flame = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color: 0xff8a20, transparent: true, opacity: 0.9, depthWrite: false }));
+    const core = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.05, 6).translate(0, 0.025, 0), new THREE.MeshBasicMaterial({ color: 0xffe080 }));
+    this.flame.add(core);
+    this.flame.visible = false;
+    this.hand.add(this.flame);
     this.toolMesh = new THREE.Mesh(undefined, this.game.mat);
     this.toolMesh.visible = false;
     this.hand.add(this.toolMesh);
@@ -265,7 +287,7 @@ export class Player {
     this.toolMesh.visible = true;
     // item models lie along +x with the handle at -x: stand the tool up in the fist
     // handle runs up through the fist, the head sits above and points forward
-    this.toolMesh.rotation.set(0, Math.PI, Math.PI / 2);
+    this.toolMesh.rotation.set(0, Math.PI + (ITEM_VIEW[id] || 0), Math.PI / 2);
     this.toolMesh.scale.setScalar(0.72);
     const bb = this.toolMesh.geometry.boundingBox;
     const len = bb.max.x - bb.min.x;
@@ -288,6 +310,18 @@ export class Player {
     this.hand.position.set(0.34 + sway, -0.36 + bob - (sprinting ? 0.03 : 0), -0.55);
     const chop = s > 0.6 ? -wind * 0.9 : wind * 1.3 - 0.0;
     this.hand.rotation.set(-0.15 + (s > 0 ? (s > 0.6 ? -wind * 0.7 : wind * 1.25 - 0.2) : 0), 0.1, s > 0 ? chop * 0.15 : 0);
+    // a lit torch
+    const torch = this.toolId === 'torch' && this.hand.visible;
+    this.flame.visible = torch;
+    if (torch) {
+      const bb = this.toolMesh.geometry.boundingBox;
+      this.flame.position.set(0, this.toolMesh.position.y + (bb.max.x - bb.min.x) * 0.36 + 0.02, 0);
+      this.flame.scale.set(1, 1 + Math.sin(this.game.time * 19) * 0.15, 1);
+    }
+    this.torchLight.intensity = torch ? 2.2 + Math.sin(this.game.time * 13) * 0.25 : 0;
+    this.torchLight.position.set(this.pos.x, this.pos.y + 1.9, this.pos.z);
+    // raising a sword to block
+    if (this.blocking) { this.hand.position.set(0.12, -0.2, -0.5); this.hand.rotation.set(0.1, 0.2, 1.2); }
     const night = this.game.sky.night;
     this.viewHemi.intensity = 1.4 - night * 0.9;
     this.viewSun.intensity = 1.4 - night * 1.1;

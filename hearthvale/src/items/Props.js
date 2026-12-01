@@ -135,6 +135,21 @@ export class Props {
         }
       } else p.y = ny;
       if (p.y < -60) p.y = -60;
+      // thrown things hit whoever is in the way
+      if (p.thrown) {
+        const sp = Math.hypot(p.vx, p.vy, p.vz);
+        if (sp < 3) p.thrown = false;
+        else {
+          for (const n of g.people.active) {
+            if (n.hidden || n.down || Math.abs(n.x - p.x) > 0.6 || Math.abs(n.z - p.z) > 0.6 || p.y < n.y || p.y > n.y + 1.9) continue;
+            g.people.hitBy(n, p, sp); p.vx *= -0.3; p.vz *= -0.3; p.thrown = false; break;
+          }
+          for (const a of g.animals.list) {
+            if (!p.thrown || Math.abs(a.x - p.x) > a.P.r || Math.abs(a.z - p.z) > a.P.r || p.y > a.y + a.P.cy * 2) continue;
+            g.animals.hit(a, p.def.w * sp * 0.3); p.vx *= -0.3; p.vz *= -0.3; p.thrown = false;
+          }
+        }
+      }
       this.sync(p);
     }
     // hide what is far away

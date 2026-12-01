@@ -186,6 +186,18 @@ function decorGeo(g, type) {
     g.box(1.8, 1.1, 0.08, { y: 1.45, color: C.plank });
     g.prism([-1.05, 0, 1.05, 0, 0, 0.35], 0.4, { y: 2.1, color: C.thatch });
     for (let k = 0; k < 5; k++) g.box(0.3, 0.38, 0.01, { x: -0.6 + k * 0.3, y: 1.35 + (k % 2) * 0.2, z: 0.05, rz: (k - 2) * 0.05, color: C.white });
+  } else if (type === 'picket') {
+    for (const x of [-1.45, 1.45]) g.box(0.1, 1.0, 0.1, { x, y: 0.5, color: [0.88, 0.86, 0.8] });
+    for (const y of [0.3, 0.72]) g.box(3.0, 0.07, 0.04, { y, z: 0.04, color: [0.85, 0.83, 0.77] });
+    for (let k = 0; k < 11; k++) g.prism([-0.045, 0, 0.045, 0, 0.045, 0.78, 0, 0.86, -0.045, 0.78], 0.025, { x: -1.25 + k * 0.25, z: 0.08, color: [0.93, 0.91, 0.86], vary: 0.04 });
+  } else if (type === 'flowerbed') {
+    g.box(2.5, 0.12, 0.6, { y: 0.06, color: C.soil });
+    for (let k = 0; k < 9; k++) {
+      const x = -1.1 + k * 0.275, z = (k % 2) * 0.16 - 0.08;
+      g.cyl(0.008, 0.008, 0.25, 4, { x, y: 0.24, z, color: C.green });
+      g.ico(0.09, { x, y: 0.2, z, sy: 0.6, color: C.leaf2 });
+      g.ico(0.05, { x, y: 0.38, z, color: [[0.92, 0.3, 0.35], [0.95, 0.85, 0.3], [0.65, 0.42, 0.85], [0.98, 0.98, 0.95]][k % 4] });
+    }
   } else if (type === 'anvil') {
     g.box(0.4, 0.5, 0.35, { y: 0.25, color: C.darkWood });
     g.box(0.6, 0.18, 0.24, { y: 0.6, color: C.iron });
@@ -193,7 +205,7 @@ function decorGeo(g, type) {
   }
 }
 
-export const DECOR = { well: { r: 1.05, h: 0.9 }, stall: { box: [1.3, 0.6], h: 0.94 }, lamppost: { r: 0.12, h: 3, light: [0.42, 2.6] }, board: { box: [0.95, 0.1], h: 2.2 }, anvil: { box: [0.3, 0.17], h: 0.69 } };
+export const DECOR = { picket: { box: [1.5, 0.08], h: 1.0 }, flowerbed: { none: true }, well: { r: 1.05, h: 0.9 }, stall: { box: [1.3, 0.6], h: 0.94 }, lamppost: { r: 0.12, h: 3, light: [0.42, 2.6] }, board: { box: [0.95, 0.1], h: 2.2 }, anvil: { box: [0.3, 0.17], h: 0.69 } };
 
 // ---------------- the building manager ----------------
 export class Building {
@@ -370,7 +382,7 @@ export class Building {
       case 'roof': break;
       default: {
         const d = DECOR[p.type];
-        if (!d) break;
+        if (!d || d.none) break;
         if (d.r) { const c = col.addCircle(f.x, f.z, d.r, y, y + d.h, 'piece'); c.piece = p; cols.push(c); }
         else box(0, 0, d.box[0], d.box[1], y, y + d.h);
       }

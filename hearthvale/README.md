@@ -35,6 +35,8 @@ npm run build:single   # also writes dist/hearthvale.html, the whole game in one
 | B | Building pieces (needs a hammer) · X takes a piece down |
 | M | Map. Click a town you have visited to travel there |
 | H | Show or hide the Ideas list |
+| J / K | Quests / Skills |
+| Right click with a sword | Block |
 | Esc | Pause, settings, save |
 
 On a phone or tablet, drag the left side of the screen to move and the right side to look, and use the on-screen buttons.
@@ -62,6 +64,22 @@ On a phone or tablet, drag the left side of the screen to move and the right sid
   stock it with goods and open up. Customers walk in, buy, sit down to eat if there are seats, and leave. More come with
   fair prices, cooked dishes, seats, a shop sign, some decoration and a busy spot. Sales go on while you are away; collect
   the takings from the till.
+- **Skills that grow.** Eleven skills level up as you use them: woodcutting, mining, farming, fishing, hunting, cooking,
+  crafting, smithing, building, trading and combat. Higher levels chop and mine faster, harvest and hunt more, cook
+  quicker, get better prices and unlock recipes (stews at cooking 3, pies at 4, a sword at smithing 5...).
+- **Quests.** People with a "!" over their heads need a hand: firewood for an old neighbour, flour for the baker,
+  wolves raiding the flocks, a lost locket in the woods, letters to carry to other towns, a feast for the tavern, an
+  apprenticeship with the smith. Rewards are gold, experience and goodwill; new favours turn up as you finish old ones.
+- **Townsfolk with sense.** They own their houses, fenced front yards and fields. Dig up or build on someone's yard and
+  they warn you, then come at you. Walk off with their things, hit someone or barge into a home at night and witnesses
+  shout for the guard; brave folk fight back, others run. Guards track down anyone with an unpaid fine: pay, spend a
+  night in the cells, or fight. People turn to look at you, comment on what you're carrying, the hour and your
+  reputation, and every town remembers how you behaved (prices and service follow).
+- **Wild animals.** Deer and rabbits bolt, boars charge when hurt, wolves hunt in packs in the forests at night.
+  Fight with a sword or axe and hold right click to block. Hides from the hunt go on a tanning rack to make leather
+  (for a bigger pack). Carry a torch at night.
+- **More to make.** An anvil forges tools; a brewing keg turns wheat, apples and berries into ale, cider and wine;
+  herbs make a healing tea; omelettes, soups, stews, pies and fish pie.
 - **Towns and people.** 13 towns, villages and hamlets of timber-framed houses, shops, taverns and market squares, home
   to almost 300 people with homes, jobs and daily routines: work, lunch, evenings in the tavern, bed. Every building can
   be entered and everything inside can be moved (people notice if you walk off with their things). Talk to anyone: when
@@ -90,6 +108,7 @@ hearthvale/
       Terrain.js           Low-poly terrain: one coarse mesh for the whole valley plus detailed chunks nearby
       Nature.js            Trees, bushes, rocks, ore, mushrooms: scattered per chunk, felled/mined/picked state saved
       Sky.js, Collision.js Day-night sky and lights; collision boxes you can also stand on
+      Detail.js            Grass tufts and wildflowers near you
     items/
       Items.js             Every item: name, weight, value, food, tool, model; all recipes
       Props.js             Loose objects in the world and their simple physics
@@ -101,11 +120,15 @@ hearthvale/
       Farming.js           Tilled soil and crops
       Stations.js          Fires, cooking timers, crafting, lights
       Economy.js           Merchants, notice-board jobs, your shops and their customers
+      Skills.js            Experience, levels and what they do
+      Law.js               Property, crime, witnesses, guards, fines, reputation
+      Quests.js            Favours from townsfolk
     npc/
       People.js            Townsfolk routines, walking routes, customers
       Animals.js           Deer, rabbits and hens
       Talk.js              Conversations (Claude or scripted)
     player/Player.js       Movement, hunger, sitting, the hands and tools you see
     audio/Audio.js         Synthesised sound and music
+  tools/sheet.html         Developer page that renders every item model (npm run dev, open /tools/sheet.html)
     ui/UI.js               HUD, panels and the map
 ```

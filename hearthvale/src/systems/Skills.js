@@ -1,0 +1,78 @@
+// Skills that improve with use. Every swing, harvest, meal and sale earns experience in the matching
+// skill; levels make you better at it (faster chopping, bigger harvests, better prices) and unlock recipes.
+export const SKILLS = {
+  woodcutting: { name: 'Woodcutting', how: 'Chop trees and split logs', perks: ['Each level: stronger axe blows', 'Level 4: an extra log from most trees', 'Level 8: two extra logs'] },
+  mining: { name: 'Mining', how: 'Break rocks and ore', perks: ['Each level: stronger pickaxe blows', 'Level 4: more stone and ore per rock', 'Level 7: gems of ore from plain rocks'] },
+  farming: { name: 'Farming', how: 'Till, plant, harvest and mill', perks: ['Each level: a better chance of a bigger harvest', 'Level 5: crops grow a quarter faster'] },
+  fishing: { name: 'Fishing', how: 'Catch fish', perks: ['Each level: fish bite sooner and stay on longer', 'Level 5: sometimes two fish at once'] },
+  hunting: { name: 'Hunting', how: 'Hunt animals and tan hides', perks: ['Level 3: extra meat', 'Level 5: a hide from every kill'] },
+  cooking: { name: 'Cooking', how: 'Cook, bake and brew', perks: ['Each level: dishes cook faster', 'Unlocks recipes: soups at 2, stews and brewing at 3, pies at 4, fish pie and wine at 5'] },
+  crafting: { name: 'Crafting', how: 'Make things at a workbench', perks: ['Unlocks furniture and workstations as you level', 'Level 6: a spare plank or stick now and then'] },
+  smithing: { name: 'Smithing', how: 'Smelt and forge at a furnace and anvil', perks: ['Unlocks tools: axe at 2, pickaxe at 3, sword at 5'] },
+  building: { name: 'Building', how: 'Raise building pieces', perks: ['Level 3: stone walls cost less', 'Level 5: one plank saved on every wall'] },
+  trading: { name: 'Trading', how: 'Buy, sell and run a shop', perks: ['Each level: merchants give you better prices', 'Level 5: more customers at your shops'] },
+  combat: { name: 'Combat', how: 'Fight wolves, boars and worse', perks: ['Each level: harder hits and more health'] },
+};
+
+export const MAX_LEVEL = 20;
+// experience needed to go from level L to L+1
+export const xpToNext = (L) => Math.round(30 * Math.pow(L, 1.5));
+
+export class Skills {
+  constructor(game) {
+    this.game = game;
+    this.xp = {};
+    for (const k in SKILLS) this.xp[k] = 0;
+    this.pending = {};
+    this.flushT = 0;
+  }
+
+  level(k) {
+    let L = 1, x = this.xp[k] || 0;
+    while (L < MAX_LEVEL && x >= xpToNext(L)) { x -= xpToNext(L); L++; }
+    return L;
+  }
+
+  // progress into the current level, 0..1
+  progress(k) {
+    let L = 1, x = this.xp[k] || 0;
+    while (L < MAX_LEVEL && x >= xpToNext(L)) { x -= xpToNext(L); L++; }
+    return L >= MAX_LEVEL ? 1 : x / xpToNext(L);
+  }
+
+  add(k, amount) {
+    if (!SKILLS[k] || amount <= 0) return;
+    const before = this.level(k);
+    this.xp[k] += amount;
+    this.pending[k] = (this.pending[k] || 0) + amount;
+    const after = this.level(k);
+    if (after > before) {
+      this.game.audio.chime();
+      this.game.ui.levelUp(SKILLS[k].name, after);
+      if (k === 'combat') this.game.player.maxHealth = 100 + (after - 1) * 5;
+      this.game.quests?.event('level', { skill: k, level: after });
+    }
+  }
+
+  // show "+12 Woodcutting" now and then rather than on every blow
+  update(dt) {
+    this.flushT -= dt;
+    if (this.flushT > 0) return;
+    this.flushT = 1.2;
+    const keys = Object.keys(this.pending);
+    if (!keys.length) return;
+    this.game.ui.xpPop(keys.map((k) => `+${Math.round(this.pending[k])} ${SKILLS[k].name}`).join('  '));
+    this.pending = {};
+  }
+
+  // ---------- what the levels do ----------
+  power(k) { return 1 + (this.level(k) - 1) * 0.12; }
+  chance(k, per = 0.04) { return Math.min(0.8, (this.level(k) - 1) * per); }
+  cookSpeed() { return Math.max(0.45, 1 - (this.level('cooking') - 1) * 0.035); }
+  buyMult() { return Math.max(0.85, 1 - (this.level('trading') - 1) * 0.012); }
+  sellMult() { return 1 + (this.level('trading') - 1) * 0.025; }
+  meets(recipe) { return !recipe.lvl || this.level(recipe.skill) >= recipe.lvl; }
+
+  serialize() { return { ...this.xp }; }
+  load(s) { if (s) for (const k in SKILLS) this.xp[k] = s[k] || 0; this.game.player.maxHealth = 100 + (this.level('combat') - 1) * 5; }
+}

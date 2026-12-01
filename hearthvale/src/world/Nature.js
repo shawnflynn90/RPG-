@@ -22,6 +22,7 @@ export const NATURE = {
   iron: { name: 'Iron ore', tool: 'pickaxe', hp: 6, drops: [['iron_ore', 3], ['stone', 2]], r: 0.95 },
   stump: { name: 'Stump', tool: 'axe', hp: 2, drops: [['firewood', 1]], r: 0.4 },
   mushroom: { name: 'Mushrooms', tool: null, hp: 1, drops: [], r: 0, pick: ['mushroom', 2, 2] },
+  herb: { name: 'Wild herbs', tool: null, hp: 1, drops: [], r: 0, pick: ['herbs', 2, 1] },
   sapling: { name: 'Sapling', tool: 'axe', hp: 1, drops: [['sapling', 1]], r: 0 },
 };
 
@@ -87,6 +88,9 @@ function makeModels() {
     g.cone(0.13 * s, 0.09 * s, 7, { x, y: 0.19 * s, z, color: C.mush });
   }
   M.mushroom = g.build();
+  g = new Geo(15);
+  for (let i = 0; i < 9; i++) { const a = i * 0.7, r = 0.05 + (i % 3) * 0.06; g.cyl(0.006, 0.01, 0.3, 3, { x: Math.cos(a) * r, y: 0.15, z: Math.sin(a) * r, rz: Math.cos(a) * 0.2, rx: Math.sin(a) * 0.2, color: [0.3, 0.5, 0.2] }); g.ico(0.05, { x: Math.cos(a) * r * 1.3, y: 0.3, z: Math.sin(a) * r * 1.3, sy: 0.6, color: i % 3 ? [0.4, 0.66, 0.28] : [0.85, 0.85, 0.95] }); }
+  M.herb = g.build();
   g = new Geo(11); g.cyl(0.03, 0.05, 0.9, 5, { y: 0.45, color: C.bark }); g.ico(0.35, { y: 1.0, color: C.leaf2 }); M.sapling = g.build();
 
   // distant silhouettes
@@ -110,7 +114,7 @@ export class Nature {
     this.center = null;
     this.dirty = true;
     this.farR = FAR_R;
-    const cap = { oak: 3500, pine: 3500, birch: 2500, apple: 600, apple_bare: 600, bush: 1500, bush_bare: 1500, rock: 1500, boulder: 600, iron: 400, stump: 1500, mushroom: 1200, sapling: 300, far_round: 22000, far_pine: 22000, far_rock: 5000 };
+    const cap = { oak: 3500, pine: 3500, birch: 2500, apple: 600, apple_bare: 600, bush: 1500, bush_bare: 1500, rock: 1500, boulder: 600, iron: 400, stump: 1500, mushroom: 1200, herb: 900, sapling: 300, far_round: 22000, far_pine: 22000, far_rock: 5000 };
     for (const k in cap) {
       const m = new THREE.InstancedMesh(this.models[k], mat, cap[k]);
       m.count = 0; m.castShadow = !k.startsWith('far') && k !== 'mushroom'; m.receiveShadow = false;
@@ -160,6 +164,7 @@ export class Nature {
           type = mm > 0.3 && h > 70 && rr < 0.16 ? 'iron' : rr < 0.25 ? 'boulder' : 'rock';
         } else if (q < pr + 0.035 && h < 160) type = 'bush';
         else if (q < pr + 0.035 + fm * 0.05) type = 'mushroom';
+        else if (q < pr + 0.05 + fm * 0.05 && h < 140) type = 'herb';
       }
       if (!type) continue;
       const s = type === 'rock' ? 0.7 + r1 * 0.7 : type === 'boulder' ? 0.8 + r2 * 0.5 : 0.8 + hash2(i, j, ci * 31 + cj) * 0.45;
@@ -201,7 +206,7 @@ export class Nature {
   }
 
   variant(o) {
-    if (o.type === 'mushroom' && o.picked !== undefined && this.day - o.picked < NATURE.mushroom.pick[2]) return null;
+    if ((o.type === 'mushroom' || o.type === 'herb') && o.picked !== undefined && this.day - o.picked < NATURE[o.type].pick[2]) return null;
     if ((o.type === 'apple' || o.type === 'bush') && o.picked !== undefined && this.day - o.picked < NATURE[o.type].pick[2]) return o.type + '_bare';
     return o.type;
   }
@@ -340,7 +345,7 @@ export class Nature {
       let cr, y0, y1;
       if (tall) { cr = NATURE[o.type].r * o.s + 0.15; y0 = o.y; y1 = o.y + (o.type === 'apple' ? 4.5 : 3.2) * o.s; if (o.type === 'apple') cr = 1.9 * o.s; }
       else if (o.type === 'bush') { cr = 1.0 * o.s; y0 = o.y; y1 = o.y + 1.2 * o.s; }
-      else if (o.type === 'mushroom' || o.type === 'sapling') { cr = 0.35; y0 = o.y; y1 = o.y + 0.6; }
+      else if (o.type === 'mushroom' || o.type === 'sapling' || o.type === 'herb') { cr = 0.4; y0 = o.y; y1 = o.y + 0.6; }
       else if (o.type === 'stump') { cr = 0.5 * o.s; y0 = o.y; y1 = o.y + 0.65 * o.s; }
       else { cr = NATURE[o.type].r * o.s * 1.15; y0 = o.y - 0.3; y1 = o.y + (o.type === 'boulder' ? 2.2 : 1.1) * o.s; }
       // ray vs vertical cylinder

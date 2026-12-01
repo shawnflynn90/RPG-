@@ -4,7 +4,7 @@
 import { esc } from '../ui/UI.js';
 import { ITEMS } from '../items/Items.js';
 
-const JOB = { shopkeeper: 'shopkeeper of the general store', smith: 'blacksmith', baker: 'baker', carpenter: 'carpenter', innkeeper: 'innkeeper of the tavern', server: 'server at the tavern', reeve: 'reeve (the town official who keeps the records and sells empty houses)', farmer: 'farmer', woodcutter: 'woodcutter', fisher: 'fisher', labourer: 'labourer', townsfolk: 'townsperson', vendor: 'market vendor', customer: 'customer' };
+const JOB = { guard: 'town guard', shopkeeper: 'shopkeeper of the general store', smith: 'blacksmith', baker: 'baker', carpenter: 'carpenter', innkeeper: 'innkeeper of the tavern', server: 'server at the tavern', reeve: 'reeve (the town official who keeps the records and sells empty houses)', farmer: 'farmer', woodcutter: 'woodcutter', fisher: 'fisher', labourer: 'labourer', townsfolk: 'townsperson', vendor: 'market vendor', customer: 'customer' };
 const DIRS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 const dirTo = (fx, fz, tx, tz) => DIRS[Math.round(((Math.atan2(tx - fx, -(tz - fz)) * 180 / Math.PI + 360) % 360) / 45) % 8];
 
@@ -52,6 +52,7 @@ Jobs posted today: ${f.jobs.join('; ') || 'none'}.
 Empty houses the reeve is selling: ${f.sale.join('; ') || 'none'}.
 Nearby places: ${f.near.join('; ')}.
 How life works here (only mention if relevant): anyone may fell trees, mine rocks, farm, build a house anywhere, cook, and open a shop by setting up a counter and stocking it; merchants buy and sell goods; the valley has no wars or monsters.
+${this.questLine(n)}The newcomer is ${g.law.repWord(n.town)} in ${f.t.name}${(g.law.bounty[n.town] || 0) > 0 ? ' and is wanted by the guard for crimes here' : ''}.
 The newcomer ${f.owned ? `owns ${f.owned} house(s) in the valley` : 'owns no house yet'}${f.mine.length ? ` and runs these shops: ${f.mine.join(', ')}` : ''}. They have ${g.gold} gold.
 What you remember of the newcomer:
 ${mem}
@@ -60,11 +61,28 @@ Rules: stay fully in character; speak plainly with a light old-fashioned flavour
 Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoyed", "remember": "short note worth remembering, or empty", "options": ["three short things", "the newcomer", "might say next"]}`;
   }
 
+  questLine(n) {
+    const g = this.game;
+    const qs = g.quests.forNpc(n);
+    const out = [];
+    for (const q of qs) {
+      if (q.state === 'offered') out.push(`You have a favour to ask (mention it if they ask about work or help): "${q.text}"`);
+      if (q.state === 'active') out.push(`The newcomer agreed to help you with "${q.title}"${g.quests.ready(q) ? ' and seems to have done it' : ', not done yet'}.`);
+    }
+    const letter = g.quests.deliverTo(n);
+    if (letter) out.push(`The newcomer is carrying a letter for you from ${letter.giverName}.`);
+    return out.length ? out.join('\n') + '\n' : '';
+  }
+
   greeting(n) {
     const g = this.game;
     if (n.visitor) return ['Smells good in here!', 'What have you got today?', 'I heard about this place from a friend.'][Math.floor(Math.random() * 3)];
     if (n.plan?.pose === 'sleep') return '*yawns* Wha— it\'s the middle of the night!';
+    if (n.job === 'guard') return (g.law.bounty[n.town] || 0) > 0 ? 'You\'ve a fine to pay, citizen.' : 'Keep the peace and we\'ll get along.';
     if (n.disposition < -2) return 'You again. What do you want?';
+    const qready = g.quests.forNpc(n).find((q) => g.quests.ready(q));
+    if (qready) return `Oh! Have you finished "${qready.title}"?`;
+    if (g.quests.forNpc(n).some((q) => q.state === 'offered')) return 'Oh, hello. I could really use a hand with something, if you have a moment.';
     const h = g.sky.hour;
     const tod = h < 12 ? 'Good morning' : h < 18 ? 'Good day' : 'Good evening';
     if (n.memory.length) return `${tod} again! What can I do for you?`;
@@ -78,6 +96,7 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
     g.people.talking = n;
     n.face = Math.atan2(g.player.pos.x - n.x, g.player.pos.z - n.z);
     this.log = [{ who: n.name, text: this.greeting(n) }];
+    this.pendingOffer = null;
     this.options = ['Any work going?', 'Tell me about this place.', 'Any advice for a newcomer?'];
     const trader = g.economy.isTrader(n);
     g.ui.open({
@@ -87,7 +106,7 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
         <div class="dlg-log" id="dlg-log">${this.log.map((l) => (l.me ? `<p class="me">“${esc(l.text)}”</p>` : `<p><b>${esc(l.who)}:</b> ${esc(l.text)}</p>`)).join('')}${this.busy ? '<p class="me">…</p>' : ''}</div>
         <div class="dlg-opts">${this.options.map((o, i) => `<button class="btn" data-act="opt" data-arg="${i}" ${this.busy ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div>
         <div class="field"><input id="dlg-input" type="text" maxlength="200" placeholder="Say anything…" autocomplete="off" /><button class="btn primary" data-act="say">Say</button></div>
-        <div class="dlg-opts">${trader ? '<button class="btn" data-act="trade">Trade</button>' : ''}${n.job === 'reeve' ? '<button class="btn" data-act="houses">Houses for sale</button>' : ''}${n.job === 'innkeeper' ? '<button class="btn" data-act="room">Rent a bed (10g)</button>' : ''}<button class="btn" data-act="board">Jobs board</button><button class="btn" data-act="bye">Goodbye</button></div>`,
+        <div class="dlg-opts">${this.questButtons(n)}${trader ? '<button class="btn" data-act="trade">Trade</button>' : ''}${n.job === 'reeve' ? '<button class="btn" data-act="houses">Houses for sale</button>' : ''}${n.job === 'innkeeper' ? '<button class="btn" data-act="room">Rent a bed (10g)</button>' : ''}<button class="btn" data-act="board">Jobs board</button><button class="btn" data-act="bye">Goodbye</button></div>`,
       after: (body) => {
         const inp = body.querySelector('#dlg-input');
         if (this.draft) inp.value = this.draft;
@@ -107,9 +126,25 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
         },
         board: () => { g.ui.closePanel(); g.openBoard(this.town(n)); },
         bye: () => g.ui.closePanel(),
+        qhear: (id) => { const q = g.quests.list.find((x) => x.id === id); this.log.push({ who: n.name, text: q.text }); this.pendingOffer = q; },
+        qaccept: (id) => { const q = g.quests.list.find((x) => x.id === id); g.quests.accept(q); this.log.push({ me: true, text: 'I\'ll do it.' }, { who: n.name, text: 'Thank you! Come back when it\'s done.' }); n.disposition = (n.disposition || 0) + 0.5; this.pendingOffer = null; },
+        qdecline: () => { this.log.push({ me: true, text: 'Sorry, not right now.' }, { who: n.name, text: 'Ah well. If you change your mind, you know where to find me.' }); this.pendingOffer = null; },
+        qturn: (id) => { const q = g.quests.list.find((x) => x.id === id); this.log.push({ me: true, text: 'It\'s done.' }, { who: n.name, text: ['Wonderful! Here, take this, you\'ve earned it.', 'Bless you! As promised.', 'You\'re a marvel. Thank you!'][Math.floor(Math.random() * 3)] }); g.quests.complete(q); },
+        qletter: () => { const q = g.quests.deliverTo(n); this.log.push({ me: true, text: `A letter for you, from ${q.giverName}.` }, { who: n.name, text: 'For me? How kind of you to bring it all this way. Here, for your trouble.' }); g.quests.complete(q); },
       },
       onClose: () => { if (g.people.talking === n) g.people.talking = null; this.npc = null; this.draft = ''; },
     });
+  }
+
+  questButtons(n) {
+    const g = this.game, Q = g.quests;
+    let h = '';
+    for (const q of Q.forNpc(n)) {
+      if (q.state === 'offered') h += this.pendingOffer === q ? `<button class="btn primary" data-act="qaccept" data-arg="${q.id}">Accept: ${esc(q.title)}</button><button class="btn" data-act="qdecline">Not now</button>` : `<button class="btn primary" data-act="qhear" data-arg="${q.id}">Can I help?</button>`;
+      if (q.state === 'active' && Q.ready(q)) h += `<button class="btn primary" data-act="qturn" data-arg="${q.id}">Hand in: ${esc(q.title)}</button>`;
+    }
+    if (Q.deliverTo(n)) h += '<button class="btn primary" data-act="qletter">Give the letter</button>';
+    return h;
   }
 
   async say(text) {
@@ -151,6 +186,9 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
   scripted(n, text) {
     const g = this.game, f = this.facts(n), t = text.toLowerCase();
     const say = (s, options) => ({ say: s, options });
+    const offer = this.game.quests.forNpc(n).find((q) => q.state === 'offered');
+    if (offer && /work|job|help|favou?r|need/.test(t)) { this.pendingOffer = offer; return say(offer.text, ['I\'ll do it.', 'Not right now.']); }
+    if (/^i'?ll do it/.test(t) && this.pendingOffer) { const q = this.pendingOffer; this.pendingOffer = null; return { say: 'Thank you! Come back when it\'s done.', action: () => this.game.quests.accept(q) }; }
     if (/work|job|money|earn|help/.test(t)) {
       return say(f.jobs.length ? `Folk post jobs on the board by the well. Today: ${f.jobs[0]}${f.jobs[1] ? `, and ${f.jobs[1]}` : ''}.` : 'Nothing on the board today. Fell some timber and sell it to the carpenter, that always pays.', ['Where is the board?', 'What sells well?', 'Thanks.']);
     }
