@@ -32,6 +32,7 @@ import { People } from './npc/People.js';
 import { Animals } from './npc/Animals.js';
 import { Talk } from './npc/Talk.js';
 import { Lives } from './npc/Lives.js';
+import { Voice } from './npc/Voice.js';
 import { Player } from './player/Player.js';
 import { Audio } from './audio/Audio.js';
 import { UI, esc } from './ui/UI.js';
@@ -155,6 +156,7 @@ class Game {
     this.animals = new Animals(this);
     this.horses = new Horses(this);
     this.lives = new Lives(this);
+    this.voice = new Voice(this);
     this.talk = new Talk(this);
     this.skills = new Skills(this);
     this.law = new Law(this);
@@ -276,7 +278,8 @@ class Game {
     if (!this.playing) return;
     const p = this.player;
     const npcs = {};
-    for (const n of this.towns.people) if (n.memory.length || n.disposition || n.anger || n.fear || n.dead) npcs[n.id] = [n.memory, n.disposition, +(n.anger || 0).toFixed(2), +(n.fear || 0).toFixed(2), n.heard || [], n.lastMet, n.dead ? 1 : 0];
+    const talkOf = (n) => (n.talk ? { ...n.talk, prev: undefined } : null);
+    for (const n of this.towns.people) if (n.memory.length || n.disposition || n.anger || n.fear || n.dead || n.talk) npcs[n.id] = [n.memory, n.disposition, +(n.anger || 0).toFixed(2), +(n.fear || 0).toFixed(2), n.heard || [], n.lastMet, n.dead ? 1 : 0, talkOf(n)];
     const data = {
       v: 1, scale: SCALE, layout: this.world.layout(), player: { ...(this.dungeons.current ? this.dungeons.returnPos() : { x: p.pos.x, y: p.pos.y, z: p.pos.z }), yaw: p.yaw, health: p.health, hunger: p.hunger, home: this.home || null },
       gold: this.gold, inv: this.inv.items, tool: this.tool, time: { day: this.sky.day, hour: this.sky.hour },
@@ -301,7 +304,7 @@ class Game {
     this.farming.load(s.farming);
     this.economy.load(s.economy);
     if (this.economy.contracts.size === 0) this.economy.newDay(this.sky.day);
-    for (const n of this.towns.people) { const m = s.npcs?.[n.id]; if (m) { n.memory = m[0]; n.disposition = m[1]; n.anger = m[2] || 0; n.fear = m[3] || 0; n.heard = m[4] || []; n.lastMet = m[5]; n.dead = !!m[6]; } }
+    for (const n of this.towns.people) { const m = s.npcs?.[n.id]; if (m) { n.memory = m[0]; n.disposition = m[1]; n.anger = m[2] || 0; n.fear = m[3] || 0; n.heard = m[4] || []; n.lastMet = m[5]; n.dead = !!m[6]; if (m[7]) n.talk = m[7]; } }
     this.alchemy.load(s.alchemy);
     this.horses.load(s.horses);
     this.look = { ...DEFAULT_LOOK, ...(s.look || {}) };

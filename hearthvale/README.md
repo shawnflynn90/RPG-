@@ -186,7 +186,11 @@ On a phone or tablet, drag the left side of the screen to move and the right sid
   their roof, how they came to their trade, a worry, a hope, favourite food and haunts, opinions of named neighbours, a
   secret for friends, the town's old stories). When the game runs as a Claude artifact, Claude writes their replies from
   that life and what they remember of you; elsewhere a scripted conversation answers from the same life, so asking a
-  farmer about her children or the smith what he makes of the baker gets a real answer.
+  farmer about her children or the smith what he makes of the baker gets a real answer. Any question gets an answer
+  in their own voice ("can you swim?", "do you like cats?", "are you afraid of the dark?", "is the reeve a good
+  man?"), from their own tastes, trade and beliefs. And they remember you: tell someone your name, where you're from,
+  what you do or what you like, and next time they greet you by name, ask how the fishing's going, pick up what you
+  talked about, and won't tell you their life story twice. It's all kept in your save, and passed to Claude too.
 - **The world.** A valley ringed by sea (about 5.8 km across for new games; saves from before the compact valley keep their 8 km one, and can move their character over from the title screen), with rolling meadows, forests, mountain ranges, lakes and roads
   between the towns, a day-night cycle, and synthesised ambient sound and music.
 

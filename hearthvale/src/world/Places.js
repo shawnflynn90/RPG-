@@ -549,12 +549,12 @@ export class Places {
   marked(id) { return this.game.story?.reveals?.(id); }
 
   serialize() {
-    return { state: this.state, treasure: this.treasure || null, npcs: Object.fromEntries(this.residents.map((n) => [n.id, [n.memory, n.disposition, n.anger || 0, n.fear || 0, n.trust || 0, n.dead ? 1 : 0, n.lastMet ?? null]])) };
+    return { state: this.state, treasure: this.treasure || null, npcs: Object.fromEntries(this.residents.map((n) => [n.id, [n.memory, n.disposition, n.anger || 0, n.fear || 0, n.trust || 0, n.dead ? 1 : 0, n.lastMet ?? null, n.talk ? { ...n.talk, prev: undefined } : null]])) };
   }
 
   load(s) {
     if (!s) return;
     this.state = s.state || {}; this.treasure = s.treasure || null;
-    for (const n of this.residents) { const m = s.npcs?.[n.id]; if (m) { n.memory = m[0] || []; n.disposition = m[1] || 0; n.anger = m[2] || 0; n.fear = m[3] || 0; n.trust = m[4] || 0; n.dead = !!m[5]; if (n.dead) n.down = 1e9; if (m[6] !== null && m[6] !== undefined) n.lastMet = m[6]; } }
+    for (const n of this.residents) { const m = s.npcs?.[n.id]; if (m) { n.memory = m[0] || []; n.disposition = m[1] || 0; n.anger = m[2] || 0; n.fear = m[3] || 0; n.trust = m[4] || 0; n.dead = !!m[5]; if (n.dead) n.down = 1e9; if (m[6] !== null && m[6] !== undefined) n.lastMet = m[6]; if (m[7]) n.talk = m[7]; } }
   }
 }
