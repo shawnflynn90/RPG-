@@ -94,10 +94,21 @@ On a phone or tablet, drag the left side of the screen to move and the right sid
   mines, the restless dead in the barrows, giant spiders in the caves, a wolf den, a troll. Torch-lit rooms and passages
   with ore veins (iron, silver, gems), chests, stone coffins, rare herbs, lore books and a boss at the bottom. Silver
   and fire hurt the dead.
-- **Along the roads.** A hermit's shack, hunters' lodges, fishers' huts, two waystations and two peddlers' wagons, all
-  lived in, all trading and with favours to ask; ruined watchtowers and an abandoned farm with things left behind; five
-  wayside shrines whose prayers bless you for a day; and seven ancient standing stones that each give you something for
-  good (and more for all seven). Treasure maps lead to buried chests: dig at the X with a hoe.
+- **Along the roads.** The country between the towns is lived in: 14 farms with crop fields, cows, sheep, pigs and hens
+  (and a farmer and their partner at work), three breweries, six roadside inns, three hot-spring bathhouses where a soak
+  heals you and leaves you fresh for half a day, four windmills with their sails turning, three lumber camps, hunters'
+  lodges, fishers' huts, a hermit's shack and peddlers' wagons, all trading and with favours to ask. Ruined watchtowers
+  and abandoned farms hold things left behind; nine wayside shrines bless you for a day; seven ancient standing stones
+  each give you something for good. Treasure maps lead to buried chests. And 26 Red Hand camps in the wilds.
+- **Travellers.** Merchants pushing handcarts, farmers off to market, pilgrims, couriers, a minstrel, and guards on
+  patrol in pairs walk the roads between the towns, keeping to the right. They nod as you pass, trade, talk, and see
+  what you do.
+- **Crimes nobody saw.** No witness, no punishment, at first. But a body in the road gets found, somebody comes home
+  to a missing heirloom, a farmer counts the sheep, and people think back to who was about at the time. If someone saw
+  you nearby, word goes round and the next guard of that town who spots you wants a word: talk your way out (speech
+  helps), let them search you (stolen goods are evidence), slip them some coin, or run. Stolen goods stay hot for a few
+  days and a merchant in the same town may recognise them; peddlers and travelling merchants ask no questions. A
+  finishing blow on someone lying senseless is murder, and the dead stay dead.
 - **Lore.** The valley's history is written down in nineteen books you can find, buy and read (the first read teaches
   you something). People in conversation know the old stories and what's happening now.
 - **Fighting.** Each weapon moves its own way (slashes, backhands, thrusts and overheads with a sword; chops with an
@@ -179,7 +190,7 @@ hearthvale/
       Detail.js            Grass tufts and wildflowers near you
       Lore.js              The valley's history, its books, shrines, standing stones and dungeons
       Dungeons.js          Cave mouths in the hills and the rooms below, built when you go in
-      Places.js            Shacks, lodges, waystations, ruins, shrines, standing stones, treasure
+      Places.js            Farms, breweries, inns, bathhouses, mills, camps, shacks, ruins, shrines, stones, treasure
     items/
       Items.js             Every item: name, weight, value, food, tool, model; all recipes
       Props.js             Loose objects in the world and their simple physics
@@ -197,6 +208,7 @@ hearthvale/
       Alchemy.js           Ingredient properties, brewing and potion effects
       Stealth.js           Who can see or hear you, sneaking, pickpocketing, sneak attacks
       Combat.js            Combos, power attacks, parries, dodges, staggering
+      Crime.js             Unseen crimes found out, suspicion, questioning, stolen goods
       Story.js             The Cold Hearth, the main story
     npc/
       People.js            Townsfolk routines, walking routes, customers
@@ -204,6 +216,7 @@ hearthvale/
       Bandits.js           Bandit camps, their crews and loot
       Foes.js              What lives in the caves and barrows, and their bosses
       Chatter.js           Townsfolk talking amongst themselves
+      Travellers.js        People on the roads between the towns
       Horses.js            Horses: buying, taming, riding, calling
       Minds.js             Moods, greetings, gossip, gifts and confrontations
       Talk.js              Conversations (Claude or scripted)

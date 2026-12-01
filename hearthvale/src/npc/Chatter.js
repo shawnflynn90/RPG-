@@ -66,7 +66,7 @@ export class Chatter {
 
   // ---------- running the conversations ----------
   idle(n) {
-    return n.body && !n.hidden && !n.moving && !n.chatting && !n.down && !n.hostile && !n.pursue && !(n.fleeT > 0) && !n.visitor && !n.wild
+    return n.body && !n.traveller && !n.hidden && !n.moving && !n.chatting && !n.down && !n.hostile && !n.pursue && !(n.fleeT > 0) && !n.visitor && !n.wild
       && n !== this.game.people.talking && ['stand', 'talk', 'sit', 'chore'].includes(n.pose) && (n.chatCD || 0) <= this.game.time;
   }
 

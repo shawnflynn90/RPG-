@@ -42,6 +42,8 @@ import { BOOKS, STONES } from './world/Lore.js';
 import { Places } from './world/Places.js';
 import { Story } from './systems/Story.js';
 import { Chatter } from './npc/Chatter.js';
+import { Travellers } from './npc/Travellers.js';
+import { Crime } from './systems/Crime.js';
 
 const SAVE_KEY = 'hearthvale-save-v1';
 const SET_KEY = 'hearthvale-settings-v1';
@@ -157,8 +159,11 @@ class Game {
     this.foes = new Foes(this);
     this.dungeons = new Dungeons(this);
     this.places = new Places(this);
+    this.bandits.placeExtra(12);
     this.story = new Story(this);
     this.chatter = new Chatter(this);
+    this.travellers = new Travellers(this);
+    this.crime = new Crime(this);
     this.perks = {}; this.read = new Set();
     this.holdGhost = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({ color: 0x88ffaa, transparent: true, opacity: 0.35, depthWrite: false }));
     this.holdGhost.visible = false;
@@ -196,6 +201,7 @@ class Game {
       this.towns.furnish();
       this.sky.day = 0; this.sky.hour = 7.5;
       for (const info of this.towns.byTown.values()) for (const f of info.fields) this.farming.addField(f, f.crop, this.now());
+      this.places.ensureFields();
       this.economy.newDay(0);
       const cap = this.world.towns[0];
       const arm = cap.arms[0];
@@ -242,7 +248,7 @@ class Game {
     if (this.held) this.dropHeld(true);
     const p = this.player;
     const npcs = {};
-    for (const n of this.towns.people) if (n.memory.length || n.disposition || n.anger || n.fear) npcs[n.id] = [n.memory, n.disposition, +(n.anger || 0).toFixed(2), +(n.fear || 0).toFixed(2), n.heard || [], n.lastMet];
+    for (const n of this.towns.people) if (n.memory.length || n.disposition || n.anger || n.fear || n.dead) npcs[n.id] = [n.memory, n.disposition, +(n.anger || 0).toFixed(2), +(n.fear || 0).toFixed(2), n.heard || [], n.lastMet, n.dead ? 1 : 0];
     const data = {
       v: 1, player: { ...(this.dungeons.current ? this.dungeons.returnPos() : { x: p.pos.x, y: p.pos.y, z: p.pos.z }), yaw: p.yaw, health: p.health, hunger: p.hunger, home: this.home || null },
       gold: this.gold, inv: this.inv.items, tool: this.tool, time: { day: this.sky.day, hour: this.sky.hour },
@@ -251,7 +257,7 @@ class Game {
       skills: this.skills.serialize(), law: this.law.serialize(), quests: this.quests.serialize(), gear: this.gear || {},
       alchemy: this.alchemy.serialize(), rumors: this.minds.rumors, horses: this.horses.serialize(),
       look: this.look, bandits: this.bandits.serialize(),
-      explore: { dungeons: this.dungeons.serialize(), perks: this.perks, read: [...this.read], places: this.places?.serialize(), story: this.story?.serialize() },
+      crime: this.crime.serialize(), explore: { dungeons: this.dungeons.serialize(), perks: this.perks, read: [...this.read], places: this.places?.serialize(), story: this.story?.serialize() },
     };
     const ok = store.set(SAVE_KEY, JSON.stringify(data));
     if (!ok) this.ui.toast('Could not save (browser storage is unavailable or full).');
@@ -267,7 +273,7 @@ class Game {
     this.farming.load(s.farming);
     this.economy.load(s.economy);
     if (this.economy.contracts.size === 0) this.economy.newDay(this.sky.day);
-    for (const n of this.towns.people) { const m = s.npcs?.[n.id]; if (m) { n.memory = m[0]; n.disposition = m[1]; n.anger = m[2] || 0; n.fear = m[3] || 0; n.heard = m[4] || []; n.lastMet = m[5]; } }
+    for (const n of this.towns.people) { const m = s.npcs?.[n.id]; if (m) { n.memory = m[0]; n.disposition = m[1]; n.anger = m[2] || 0; n.fear = m[3] || 0; n.heard = m[4] || []; n.lastMet = m[5]; n.dead = !!m[6]; } }
     this.alchemy.load(s.alchemy);
     this.horses.load(s.horses);
     this.look = { ...DEFAULT_LOOK, ...(s.look || {}) };
@@ -275,6 +281,8 @@ class Game {
     const ex = s.explore || {};
     this.dungeons.load(ex.dungeons); this.perks = ex.perks || {}; this.read = new Set(ex.read || []);
     this.places?.load(ex.places); this.story?.load(ex.story);
+    this.places.furnishMissing(); this.places.ensureFields();
+    this.crime.load(s.crime);
     this.towns.furnishMissing();
     this.minds.rumors = s.rumors || {};
     this.gold = s.gold; this.inv.items = s.inv || {}; this.tool = s.tool || null;
@@ -493,6 +501,17 @@ class Game {
     this.inv.add(id);
     delete this.gear[slot];
     this.applyLook();
+  }
+
+  // going through the pockets of someone who can't stop you
+  searchBody(n) {
+    n.searched = true;
+    const gold = 3 + Math.floor(Math.random() * 18);
+    this.gold += gold; this.audio.coins();
+    const extra = ['bread', 'apple', 'candle', 'necklace', 'herbs', 'potion_heal'][Math.floor(Math.random() * 6)];
+    if (Math.random() < 0.5) this.give(extra);
+    this.ui.toast(`${gold} gold${Math.random() < 0.5 ? '' : ''} from ${n.name.split(' ')[0]}'s purse.`);
+    this.law.crime('theft', { x: n.x, z: n.z, town: this.world.towns.find((t) => t.id === n.town), value: gold, item: null });
   }
 
   // a book from the pack: the text, and the first time, something learned
@@ -878,7 +897,7 @@ class Game {
     const dg = this.dungeons.near(P.pos);
     if (dg) actions.unshift({ key: 'E', label: `Enter ${esc(dg.name)}`, fn: () => this.dungeons.enter(dg) });
     const plc = this.places.near(P.pos);
-    if (plc) actions.unshift({ key: 'E', label: plc.type === 'shrine' ? `Pray at the ${esc(plc.name.toLowerCase())}` : 'Lay a hand on the carved stone', fn: () => this.places.use(plc) });
+    if (plc) actions.unshift({ key: 'E', label: plc.pool ? 'Bathe in the hot spring (6 gold)' : plc.type === 'shrine' ? `Pray at the ${esc(plc.name.toLowerCase())}` : 'Lay a hand on the carved stone', fn: () => this.places.use(plc) });
     if (this.dungeons.atExit(P.pos)) actions.unshift({ key: 'E', label: 'Climb back out', fn: () => this.dungeons.exit() });
     if (actions.length) prompt = actions.map((x) => K(x.key === 'E' ? use : x.key === 'F' ? grab : x.key === 'Click' ? swing : x.key, x.label)).join(' · ');
     if (a && a.kind === 'prop' && a.prop.def.station && !a.prop.def.container && !['counter', 'sign'].includes(a.prop.def.station)) {
@@ -949,7 +968,12 @@ class Game {
       case 'door': add('E', a.door.target ? 'Close door' : 'Open door', () => this.building.toggleDoor(a.door, this.player.pos.x, this.player.pos.z)); break;
       case 'npc': {
         const n = a.npc;
-        if (n.down) { add('E', `${n.name} is out cold`, () => {}); break; }
+        if (n.down) {
+          if (!n.searched) add('E', `Search ${esc(n.name)}${n.dead ? '\'s body' : '\'s pockets'}`, () => this.searchBody(n));
+          else add('E', `${esc(n.name)} ${n.dead ? 'is dead' : 'is out cold'}`, () => {});
+          if (!n.dead) add('Click', '<span class="bad">Strike again (this would kill)</span>', () => {});
+          break;
+        }
         if (n.hostile) { add('E', `<span class="bad">${n.name} is attacking you!</span> Talk them down`, () => this.talk.open(n)); break; }
         if (n.fleeT > 0 || (n.fear || 0) >= 6) { add('E', `${n.name} is frightened of you`, () => this.talk.open(n)); break; }
         if (n.pursue) { add('E', `Talk to the guard about your fine`, () => this.law.confront(n)); break; }
@@ -1686,6 +1710,8 @@ class Game {
       this.props.update(dt, P.pos);
       this.people.update(dt, hour);
       this.chatter.update(dt);
+      this.travellers.update(dt);
+      this.crime.update(dt);
       this.animals.update(dt, P.pos);
       this.horses.update(dt, P.pos);
       this.bandits.update(dt);

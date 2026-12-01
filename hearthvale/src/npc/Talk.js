@@ -6,7 +6,7 @@ import { ITEMS } from '../items/Items.js';
 import { ROLES } from '../systems/Economy.js';
 import { HORSE_PRICE } from './Horses.js';
 
-const JOB = { stablemaster: 'stablemaster who keeps the town\'s horses (sells them for 260 gold)', child: 'child', herbalist: 'herbalist who runs the apothecary', guard: 'town guard', shopkeeper: 'shopkeeper of the general store', smith: 'blacksmith', baker: 'baker', carpenter: 'carpenter', innkeeper: 'innkeeper of the tavern', server: 'server at the tavern', reeve: 'reeve (the town official who keeps the records and sells empty houses)', hermit: 'old hermit', hunter: 'hunter', peddler: 'travelling peddler', farmer: 'farmer', woodcutter: 'woodcutter', fisher: 'fisher', labourer: 'labourer', townsfolk: 'townsperson', vendor: 'market vendor', customer: 'customer' };
+const JOB = { stablemaster: 'stablemaster who keeps the town\'s horses (sells them for 260 gold)', child: 'child', herbalist: 'herbalist who runs the apothecary', guard: 'town guard', shopkeeper: 'shopkeeper of the general store', smith: 'blacksmith', baker: 'baker', carpenter: 'carpenter', innkeeper: 'innkeeper of the tavern', server: 'server at the tavern', reeve: 'reeve (the town official who keeps the records and sells empty houses)', hermit: 'old hermit', hunter: 'hunter', peddler: 'travelling peddler', brewer: 'brewer who runs a brewery', merchant: 'travelling merchant pushing a handcart of goods', pilgrim: 'pilgrim walking the wayside shrines', minstrel: 'wandering minstrel', courier: 'courier carrying letters between the towns', bathkeeper: 'keeper of the hot springs bathhouse', miller: 'miller who keeps the windmill', farmer: 'farmer', woodcutter: 'woodcutter', fisher: 'fisher', labourer: 'labourer', townsfolk: 'townsperson', vendor: 'market vendor', customer: 'customer' };
 const DIRS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 const dirTo = (fx, fz, tx, tz) => DIRS[Math.round(((Math.atan2(tx - fx, -(tz - fz)) * 180 / Math.PI + 360) % 360) / 45) % 8];
 
@@ -46,7 +46,7 @@ export class Talk {
     const mem = n.memory.length ? n.memory.slice(-8).map((m) => `- ${m}`).join('\n') : '- You have never met this newcomer before.';
     const disp = `Right now you feel ${g.minds.moodWords(n)}. Let this colour everything you say: an angry person is curt or hostile, a frightened one nervous, a friend warm. Do not suddenly become friendly unless the newcomer earns it in this conversation.`;
     const doing = n.plan?.pose === 'sleep' ? 'you were asleep and have just been woken' : n.plan?.key === 'work' || n.plan?.key === 'stall' ? 'working' : n.plan?.key === 'tavern' ? 'relaxing in the tavern' : n.plan?.key === 'home' ? 'at home' : 'going about your day';
-    return `You are role-playing ${n.name}, ${n.age === 'child' ? (n.female ? 'a little girl of about eight' : 'a little boy of about eight') : n.female ? 'a woman' : 'a man'}${n.age === 'old' ? ' getting on in years' : ''}, the ${JOB[n.job] || n.job} ${n.wild ? 'living out on the road near' : 'in'} ${f.t.name}, a ${f.t.label.toLowerCase()} in the medieval valley of Hearthvale.
+    return `You are role-playing ${n.name}, ${n.age === 'child' ? (n.female ? 'a little girl of about eight' : 'a little boy of about eight') : n.female ? 'a woman' : 'a man'}${n.age === 'old' ? ' getting on in years' : ''}, the ${JOB[n.job] || n.job} ${n.traveller ? 'passing by on the road near' : n.wild ? 'living out on the road near' : 'in'} ${f.t.name}, a ${f.t.label.toLowerCase()} in the medieval valley of Hearthvale.
 Personality: ${n.traits.join(', ') || 'ordinary'}.
 It is ${g.sky.timeString()} on day ${g.sky.day + 1}; you are ${doing}.
 ${f.t.name} has: ${f.shops.join(', ') || 'no shops'}; a market square with a well and stalls; a notice board where people post paid jobs.
@@ -54,7 +54,7 @@ Jobs posted today: ${f.jobs.join('; ') || 'none'}.
 Empty houses the reeve is selling: ${f.sale.join('; ') || 'none'}.
 Nearby places: ${f.near.join('; ')}.
 How life works here (only mention if relevant): anyone may fell trees, mine rocks, farm, build a house anywhere, cook, and open a shop by setting up a counter and stocking it; merchants buy and sell goods.
-${g.story.persona(n)}${n.wild ? `\nYou don't live in a town: you live at ${g.places.list.find((p) => p.id === n.place)?.name || 'a place by the road'}, out on the road near ${f.t.name}. ${n.lore || ''}` : ''}
+${g.story.persona(n)}${n.traveller ? `\nYou are on the road, travelling between towns; you are not from here. You met the newcomer on the road.` : ''}${n.wild ? `\nYou don't live in a town: you live at ${g.places.list.find((p) => p.id === n.place)?.name || 'a place by the road'}, out on the road near ${f.t.name}. ${n.lore || ''}` : ''}
 ${this.questLine(n)}The newcomer is ${g.law.repWord(n.town)} in ${f.t.name}${(g.law.bounty[n.town] || 0) > 0 ? ' and is wanted by the guard for crimes here' : ''}.
 The newcomer ${f.owned ? `owns ${f.owned} house(s) in the valley` : 'owns no house yet'}${f.mine.length ? ` and runs these shops: ${f.mine.join(', ')}` : ''}. They have ${g.gold} gold.
 What you remember of the newcomer:

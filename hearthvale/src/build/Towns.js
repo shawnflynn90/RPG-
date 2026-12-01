@@ -5,8 +5,8 @@ import { G } from '../world/World.js';
 import { RNG } from '../core/math.js';
 
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
-const FIRST = ['Ada', 'Bram', 'Cora', 'Dunstan', 'Edda', 'Finn', 'Greta', 'Hugh', 'Ida', 'Jory', 'Kit', 'Lena', 'Mabel', 'Ned', 'Osric', 'Pip', 'Quinn', 'Rosa', 'Silas', 'Tilda', 'Ulric', 'Vera', 'Wat', 'Yara', 'Alder', 'Bess', 'Cedric', 'Dora', 'Elric', 'Fay', 'Gil', 'Hattie', 'Isolde', 'Jasper', 'Kate', 'Lorne', 'Maud', 'Nell', 'Oswin', 'Peg', 'Rowan', 'Sybil', 'Tam', 'Una', 'Walt', 'Wren', 'Agnes', 'Basil', 'Clem', 'Della'];
-const LAST = ['Miller', 'Thatcher', 'Cooper', 'Fletcher', 'Ashdown', 'Brook', 'Hale', 'Marsh', 'Reed', 'Stone', 'Tanner', 'Wood', 'Barley', 'Fenn', 'Holt', 'Quill', 'Rook', 'Shaw', 'Thorne', 'Wick'];
+export const FIRST = ['Ada', 'Bram', 'Cora', 'Dunstan', 'Edda', 'Finn', 'Greta', 'Hugh', 'Ida', 'Jory', 'Kit', 'Lena', 'Mabel', 'Ned', 'Osric', 'Pip', 'Quinn', 'Rosa', 'Silas', 'Tilda', 'Ulric', 'Vera', 'Wat', 'Yara', 'Alder', 'Bess', 'Cedric', 'Dora', 'Elric', 'Fay', 'Gil', 'Hattie', 'Isolde', 'Jasper', 'Kate', 'Lorne', 'Maud', 'Nell', 'Oswin', 'Peg', 'Rowan', 'Sybil', 'Tam', 'Una', 'Walt', 'Wren', 'Agnes', 'Basil', 'Clem', 'Della'];
+export const LAST = ['Miller', 'Thatcher', 'Cooper', 'Fletcher', 'Ashdown', 'Brook', 'Hale', 'Marsh', 'Reed', 'Stone', 'Tanner', 'Wood', 'Barley', 'Fenn', 'Holt', 'Quill', 'Rook', 'Shaw', 'Thorne', 'Wick'];
 
 // special buildings and who runs them
 const SHOPS = {

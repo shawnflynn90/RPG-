@@ -142,29 +142,33 @@ export class Law {
     const t = ctx.town || g.world.nearestTown(ctx.x, ctx.z).town;
     if (!t) return;
     let seen = this.witnesses(ctx.x, ctx.z, ctx.r || 20).filter((n) => n !== ctx.victim);
-    if (ctx.victim) seen = [ctx.victim, ...seen];
+    // the victim knows who did it only if they saw you coming
+    const v = ctx.victim;
+    if (v && !v.dead && (v.hostile || (v.aware || 0) > 0.5 || (type !== 'murder' && !v.down) || g.stealth.canSee(v))) seen = [v, ...seen];
+    if (ctx.accused && !seen.includes(ctx.accused)) seen.push(ctx.accused);
     if (!seen.length) {
+      g.crime?.note(type, ctx);
       if (type === 'theft') { g.skills.add('stealth', 6 + Math.min(20, (ctx.value || 2) / 3)); if (!this.unseenT || g.time - this.unseenT > 20) { g.ui.toast('Nobody saw that.'); this.unseenT = g.time; } }
       return false;
     }
     g.hints?.show('crime');
-    const fine = { theft: Math.ceil((ctx.value || 2) * 2 + 5), assault: 25, knockout: 60, vandalism: 15, trespass: 10, killing: 40 }[type] || 10;
+    const fine = { theft: Math.ceil((ctx.value || 2) * 2 + 5), assault: 25, knockout: 60, vandalism: 15, trespass: 10, killing: 40, murder: 400 }[type] || 10;
     this.bounty[t.id] = (this.bounty[t.id] || 0) + fine;
     this.addRep(t.id, -Math.ceil(fine / 6));
     const line = type === 'theft' ? LINES.theft : LINES.assault;
     let shouted = false;
-    const note = { theft: 'Saw the newcomer steal.', assault: 'Saw the newcomer attack someone.', knockout: 'Saw the newcomer beat someone senseless.', vandalism: 'Saw the newcomer vandalise the town.', trespass: 'Caught the newcomer in someone\'s home.', killing: 'Saw the newcomer kill a town hen.' }[type] || 'Saw the newcomer break the law.';
-    const sev = { knockout: 3, assault: 2, theft: 1, killing: 1, vandalism: 1, trespass: 1 }[type] || 1;
+    const note = { theft: 'Saw the newcomer steal.', assault: 'Saw the newcomer attack someone.', knockout: 'Saw the newcomer beat someone senseless.', murder: 'The newcomer is a murderer.', vandalism: 'Saw the newcomer vandalise the town.', trespass: 'Caught the newcomer in someone\'s home.', killing: 'Saw the newcomer kill a town hen.' }[type] || 'Saw the newcomer break the law.';
+    const sev = { murder: 6, knockout: 3, assault: 2, theft: 1, killing: 1, vandalism: 1, trespass: 1 }[type] || 1;
     for (const n of seen) {
       if (n !== ctx.victim) g.minds.feel(n, { anger: sev, fear: type === 'assault' || type === 'knockout' ? sev : 0, trust: -sev }, note);
       if (n.job === 'guard') { n.pursue = true; continue; }
       if (!shouted && n !== ctx.victim) { g.people.say(n, pick(line)); shouted = true; }
-      if (type === 'assault' || type === 'knockout') {
+      if (type === 'assault' || type === 'knockout' || type === 'murder') {
         if (n !== ctx.victim && this.brave(n) && Math.random() < 0.35) g.people.attack(n, 'defend');
         else if (n !== ctx.victim) g.people.flee(n, 10);
       }
     }
-    g.minds.rumor(t.id, type, false, { theft: 'the thieving', assault: 'the fight', knockout: 'the beating', vandalism: 'the vandalism', trespass: 'the break-in', killing: 'the dead hen' }[type] || 'the trouble');
+    g.minds.rumor(t.id, type, false, { theft: 'the thieving', assault: 'the fight', knockout: 'the beating', murder: 'the murder', vandalism: 'the vandalism', trespass: 'the break-in', killing: 'the dead hen' }[type] || 'the trouble');
     g.ui.toast(`Crime seen in ${t.name}: ${type}. Fine: ${this.bounty[t.id]} gold.`);
     return true;
   }
@@ -189,7 +193,7 @@ export class Law {
     const g = this.game;
     if (!p.town || p.town === 'player') return;
     const t = g.world.towns.find((tt) => tt.id === p.town);
-    this.crime('theft', { x: p.x, z: p.z, town: t, value: value ?? ITEMS[p.type]?.value ?? 2 });
+    this.crime('theft', { x: p.x, z: p.z, town: t, value: value ?? ITEMS[p.type]?.value ?? 2, item: p.type });
   }
 
   // ---------- each moment: grudges, trespassing, guards ----------

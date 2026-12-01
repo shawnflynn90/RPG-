@@ -18,6 +18,7 @@ const TIPS = {
   reagent: ['An alchemy ingredient', 'Eat an ingredient to learn its first property. Mix two or three at an alchemy table (the apothecary has one; or craft your own) and any property they share becomes a potion.'],
   potion: ['A potion', 'Drink it from your pack. Each effect lasts a while; the timer shows top left. Alchemy skill makes them stronger.'],
   crime: ['That was noticed', 'Taking, breaking or hurting what belongs to others is a crime if someone sees. Guards will want a fine or you in a cell. Do it unseen and nobody knows.'],
+  suspect: ['Suspected', 'Nobody saw you do it, but someone saw you nearby. The guard in that town will want a word: talk your way out, let them search you (stolen goods are evidence), pay them off, or run. Peddlers on the road buy stolen goods without asking.'],
   bandits: ['A bandit camp', 'Bandits attack on sight and chase you a long way. Sneak up (<b>C</b>) and strike first for big damage, or come back better armed. Their chest is full of stolen goods.'],
   dungeon: ['Into the dark', 'Caves and old ruins go deep underground: enemies, ore, rare ingredients and treasure. Bring a torch (<b>4</b>), food and a healing draught. <b>E</b> at the entrance to go in or out.'],
   horse: ['Horses', 'Buy a horse at a town\'s stables, or calm a wild one with an apple. <b>E</b> to ride, <b>Shift</b> to gallop, <b>V</b> whistles your horse to you.'],

@@ -47,6 +47,41 @@ export class Bandits {
     }
   }
 
+  // a second wave of camps, placed once the caves and roadside places exist so they keep clear of them
+  placeExtra(n) {
+    const g = this.game, w = g.world, rng = new RNG(w.seed * 29 + 9);
+    const CH2 = ['Gutter Sal', 'Crookback Alf', 'Widow Thorn', 'Big Edda', 'Fingers Mallory', 'Ratcatcher Will', 'Scarred Hanne', 'The Twins', 'Long Peg', 'Blackwater Joss', 'Mother Crow', 'Iron Tam'];
+    const start = this.camps.length;
+    for (let k = 0; k < 1500 && this.camps.length < start + n; k++) {
+      const x = rng.float(-3600, 3600), z = rng.float(-3600, 3600);
+      const h = w.height(x, z);
+      if (h < 6 || h > 170 || w.slope(x, z) > 0.32) continue;
+      if (w.nearestTown(x, z).d < 550) continue;
+      const rd = w.roadInfo(x, z);
+      if (rd && (rd.d < 70 || rd.d > 600)) continue;
+      if (this.camps.some((c) => Math.hypot(c.x - x, c.z - z) < 600)) continue;
+      if (g.dungeons.list.some((d) => Math.hypot(d.x - x, d.z - z) < 250) || g.places.list.some((p) => Math.hypot(p.x - x, p.z - z) < 300)) continue;
+      const i = this.camps.length - start, chief = CH2[i % CH2.length];
+      const c = { id: `camp${this.camps.length}`, x: Math.round(x / G) * G, z: Math.round(z / G) * G, y: h, name: `${chief}'s camp`, chief, size: 3 + Math.floor(rng.float(0, 4)) };
+      this.camps.push(c);
+      this.decorate(c);
+    }
+    for (const c of this.camps) if (this.state[c.id]?.found) c.found = true;
+  }
+
+  decorate(c) {
+    const B = this.game.building, w = this.game.world;
+    for (let t = 0; t < 3; t++) {
+      const a = t * 2.1 + 0.4, r = 7, tx = c.x + Math.cos(a) * r, tz = c.z + Math.sin(a) * r;
+      B.add({ type: 'tent', decor: true, x: tx, z: tz, y: w.height(tx, tz), rot: -a + Math.PI / 2, i: Math.floor(tx / G), j: Math.floor(tz / G) }, { owner: 'bandits', town: 'bandits', quiet: true });
+    }
+    for (let t = 0; t < 7; t++) {
+      const a = t * 0.9 + 3.6, r = 12, tx = c.x + Math.cos(a) * r, tz = c.z + Math.sin(a) * r;
+      B.add({ type: 'stakes', decor: true, x: tx, z: tz, y: w.height(tx, tz), rot: -a, i: Math.floor(tx / G), j: Math.floor(tz / G) }, { owner: 'bandits', town: 'bandits', quiet: true });
+    }
+    (w.clearings = w.clearings || []).push({ x: c.x, z: c.z, r: 13 });
+  }
+
   campOf(b) { return this.camps.find((c) => c.id === b.camp); }
 
   cleared(c) {

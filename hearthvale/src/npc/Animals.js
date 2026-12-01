@@ -12,6 +12,10 @@ export const KINDS = {
   bear: { name: 'bear', hp: 130, speed: 6.4, walk: 0.9, flee: 0, meat: 4, hide: 2, xp: 70, dmg: 20, sight: 12, claws: true },
   fox: { name: 'fox', hp: 7, speed: 7.5, walk: 1.0, flee: 12, meat: 0, hide: 0.6, xp: 12 },
   goat: { name: 'mountain goat', hp: 22, speed: 6.5, walk: 0.8, flee: 15, meat: 2, hide: 0.5, xp: 18 },
+  // farm animals: they belong to somebody
+  cow: { name: 'cow', hp: 60, speed: 3.5, walk: 0.5, flee: 3, meat: 4, hide: 1, xp: 6, farm: true },
+  sheep: { name: 'sheep', hp: 25, speed: 4.5, walk: 0.6, flee: 4, meat: 2, hide: 1, xp: 5, farm: true },
+  pig: { name: 'pig', hp: 35, speed: 4, walk: 0.6, flee: 3, meat: 3, hide: 0.5, xp: 5, farm: true },
   boar: { name: 'boar', hp: 55, speed: 6.0, walk: 0.9, flee: 0, meat: 3, hide: 1, xp: 40, dmg: 12, sight: 6 },
 };
 
@@ -85,6 +89,37 @@ function parts(kind) {
       }),
       leg: mk(10, (g) => { g.box(0.1, 0.32, 0.1, { y: -0.16, color: fur }); g.box(0.1, 0.05, 0.12, { y: -0.33, color: C.black }); }),
       bodyY: 0.55, legY: -0.2, legs: [[-0.16, -0.35], [0.16, -0.35], [-0.16, 0.35], [0.16, 0.35]], r: 0.6, cy: 0.55,
+    };
+  }
+  if (kind === 'cow') {
+    const hide = [0.92, 0.9, 0.86], spot = [0.25, 0.2, 0.18];
+    return {
+      body: mk(21, (g) => {
+        g.box(0.6, 0.6, 1.4, { color: hide });
+        g.box(0.62, 0.45, 0.45, { y: 0.05, z: 0.2, color: spot }); g.box(0.4, 0.3, 0.3, { x: 0.12, y: 0.12, z: -0.45, color: spot });
+        g.box(0.36, 0.38, 0.45, { y: 0.2, z: -0.88, color: hide }); g.box(0.3, 0.2, 0.12, { y: 0.08, z: -1.12, color: [0.85, 0.65, 0.6] });
+        for (const s of [-1, 1]) { g.cone(0.04, 0.16, 4, { x: s * 0.18, y: 0.45, z: -0.85, rz: -s * 1.0, color: [0.9, 0.88, 0.8] }); g.box(0.1, 0.05, 0.12, { x: s * 0.24, y: 0.3, z: -0.8, color: hide }); }
+        g.box(0.2, 0.14, 0.2, { y: -0.32, z: 0.25, color: [0.9, 0.7, 0.68] }); // udder
+        g.cyl(0.03, 0.03, 0.5, 4, { y: -0.05, z: 0.72, rx: 0.3, color: hide });
+      }),
+      leg: mk(22, (g) => { g.box(0.14, 0.62, 0.14, { y: -0.31, color: hide }); g.box(0.15, 0.08, 0.16, { y: -0.63, color: [0.2, 0.18, 0.16] }); }),
+      bodyY: 1.0, legY: -0.25, legs: [[-0.2, -0.5], [0.2, -0.5], [-0.2, 0.5], [0.2, 0.5]], r: 0.8, cy: 1.0,
+    };
+  }
+  if (kind === 'sheep') {
+    const wool = [0.93, 0.92, 0.88];
+    return {
+      body: mk(23, (g) => { g.sphere(0.42, { sz: 1.35, sy: 0.85, color: wool, vary: 0.04 }); for (let k = 0; k < 6; k++) g.sphere(0.18, { x: Math.cos(k) * 0.28, y: 0.25, z: -0.35 + k * 0.14, color: wool }); g.box(0.2, 0.24, 0.3, { y: 0.1, z: -0.6, color: [0.2, 0.18, 0.17] }); for (const s of [-1, 1]) g.box(0.12, 0.05, 0.06, { x: s * 0.15, y: 0.17, z: -0.55, color: [0.2, 0.18, 0.17] }); }),
+      leg: mk(24, (g) => g.box(0.07, 0.4, 0.07, { y: -0.2, color: [0.2, 0.18, 0.17] })),
+      bodyY: 0.65, legY: -0.2, legs: [[-0.14, -0.3], [0.14, -0.3], [-0.14, 0.3], [0.14, 0.3]], r: 0.55, cy: 0.65,
+    };
+  }
+  if (kind === 'pig') {
+    const skin = [0.92, 0.68, 0.64];
+    return {
+      body: mk(25, (g) => { g.sphere(0.36, { sz: 1.5, sy: 0.85, color: skin }); g.box(0.26, 0.24, 0.2, { y: 0.0, z: -0.55, color: skin }); g.cyl(0.08, 0.08, 0.06, 8, { y: -0.02, z: -0.67, rx: 1.57, color: [0.85, 0.55, 0.55] }); for (const s of [-1, 1]) { g.box(0.08, 0.1, 0.03, { x: s * 0.11, y: 0.16, z: -0.5, rz: s * 0.5, color: skin }); g.box(0.03, 0.03, 0.02, { x: s * 0.07, y: 0.07, z: -0.66, color: [0.1, 0.1, 0.1] }); } g.torus(0.04, 0.012, { y: 0.15, z: 0.52, color: skin }); }),
+      leg: mk(26, (g) => g.box(0.09, 0.26, 0.09, { y: -0.13, color: skin })),
+      bodyY: 0.45, legY: -0.15, legs: [[-0.14, -0.3], [0.14, -0.3], [-0.14, 0.3], [0.14, 0.3]], r: 0.5, cy: 0.45,
     };
   }
   if (kind === 'chicken') {
@@ -211,7 +246,10 @@ export class Animals {
         }
         if (a.state === 'graze') a.speed = 0;
         if (a.state === 'walk') a.speed = D.walk;
-        if (a.tame) {
+        if (a.pen) {
+          const tx = a.pen.x - a.x, tz = a.pen.z - a.z;
+          if (Math.hypot(tx, tz) > a.pen.r) a.heading = Math.atan2(tx, tz);
+        } else if (a.tame) {
           const t = a.tame, tx = t.x + 13 - a.x, tz = t.z + 11 - a.z;
           if (Math.hypot(tx, tz) > 9) a.heading = Math.atan2(tx, tz);
         }
@@ -229,7 +267,7 @@ export class Animals {
       a.legs.forEach((l, i) => { l.rotation.x = (i % 2 === (i < 2 ? 0 : 1) ? sw : -sw); });
       a.body.rotation.x = a.windup > 0 ? -0.25 : a.state === 'graze' && (a.kind === 'deer' || a.kind === 'boar') ? 0.2 : 0;
       a.grp.visible = d < 200;
-      if (D.egg && Math.random() < dt / 240) g.props.spawn(Math.random() < 0.35 ? 'feather' : 'egg', a.x, a.y + 0.2, a.z, 0, { town: a.tame?.id });
+      if (D.egg && Math.random() < dt / 240) g.props.spawn(Math.random() < 0.35 ? 'feather' : 'egg', a.x, a.y + 0.2, a.z, 0, { town: a.tame?.id || a.ownerTown });
     }
   }
 
@@ -272,7 +310,13 @@ export class Animals {
     g.skills.add('hunting', a.def.xp);
     if (a.def.hunter || a.kind === 'boar' || a.kind === 'bear') g.skills.add('combat', a.kind === 'bear' ? 50 : 20);
     g.quests.event('kill', { kind: a.kind });
-    if (a.tame) {
+    if (a.pen) {
+      // somebody's cow
+      a.pen.list = a.pen.list.filter((c) => c !== a);
+      const t = g.world.towns.find((tt) => tt.id === a.ownerTown);
+      g.law.crime('killing', { x: a.x, z: a.z, town: t, value: a.kind === 'cow' ? 40 : a.kind === 'chicken' ? 8 : 20 });
+      const st = g.places.state[a.place] || (g.places.state[a.place] = {}); st.lost = (st.lost || 0) + 1;
+    } else if (a.tame) {
       // that was somebody's hen
       a.tame.hens = a.tame.hens.filter((c) => c !== a);
       g.law.crime('killing', { x: a.x, z: a.z, town: a.tame, value: 8 });

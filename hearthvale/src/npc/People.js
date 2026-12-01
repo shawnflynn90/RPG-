@@ -624,6 +624,7 @@ export class People {
   activate(info, hour) {
     info.active = true;
     for (const n of info.people) {
+      if (n.dead) continue;
       if (this.active.has(n)) { n.solo = false; continue; }
       n.hostile = false; n.pursue = false; n.down = 0; n.fleeT = 0;
       const p = this.plan(n, hour, info);
@@ -652,6 +653,7 @@ export class People {
     const P = this.game.player;
     if (n.sayT > 0) n.sayT -= dt;
     if (n.wokenT > 0) n.wokenT -= dt;
+    if (n.dead) { n.moving = false; n.down = 1e9; this.pose(n, dt); return; }
     // knocked out
     if (n.down > 0) {
       n.down -= dt;
@@ -677,6 +679,7 @@ export class People {
       return;
     }
     // folk who live out in the wilds keep a simple day: about their place, then indoors at night
+    if (n.traveller) { if (n === this.talking) n.moving = false; else this.game.travellers.step(n, dt); this.pose(n, dt); return; }
     if (n.wild) { this.wildStep(n, dt, hour); return; }
     n.thinkT = (n.thinkT || 0) - dt;
     if (n.thinkT <= 0 && !n.chatting) {
@@ -739,6 +742,7 @@ export class People {
       n.wildK = k;
       const t = k < 0 ? w.bed : spots[k];
       n.wildT = t;
+      n.plan = { act: t.act, pose: t.pose };
       n.hidden = false;
     }
     const t = n.wildT;
@@ -901,7 +905,15 @@ export class People {
   // the player hits someone
   strike(n, dmg) {
     const g = this.game;
-    if (n.down) return;
+    if (n.dead) return;
+    if (n.down) {
+      // a blow to someone lying senseless: that's murder
+      n.dead = true; n.down = 1e9; n.hostile = false; n.pursue = false; n.chatting = null;
+      g.audio.hit();
+      g.law.crime('murder', { x: n.x, z: n.z, victim: n, town: g.world.towns.find((t) => t.id === n.town) });
+      g.stats.murders = (g.stats.murders || 0) + 1;
+      return;
+    }
     if (n.visitor) { this.say(n, 'Hey! I\'m a paying customer!'); n.wait = 0.01; n.stage = 'out'; n.path = [...(n.back || [])]; return; }
     const first = !n.hostile;
     n.hp -= dmg;

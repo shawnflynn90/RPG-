@@ -27,6 +27,11 @@ export const SHOP_STOCK = {
   hunter: ['hide', 'leather', 'wolf_pelt', 'raw_meat', 'roast_meat', 'knife', 'fur_cloak', 'leather_boots', 'leather_cap', 'bear_claw', 'wolf_fang', 'book_tracks', 'potion_stamina', 'torch'],
   fisher: ['raw_fish', 'cooked_fish', 'smoked_fish', 'salt', 'fishing_rod', 'river_mint', 'book_fishing', 'rope'],
   waystation: ['hunters_stew', 'stew', 'bread', 'honey_cake', 'ale', 'mead', 'cider', 'roast_meat', 'smoked_fish', 'torch', 'potion_heal'],
+  farm: ['wheat', 'carrot', 'potato', 'egg', 'cheese', 'raw_meat', 'wheat_seeds', 'carrot_seeds', 'hide', 'haybale', 'apple', 'feather'],
+  brewery: ['ale', 'cider', 'mead', 'wine', 'keg', 'barrel', 'mug', 'bread'],
+  spa: ['herbal_tea', 'potion_regen', 'potion_stamina', 'lavender', 'honey_cake', 'salt', 'candle'],
+  mill: ['flour', 'wheat', 'wheat_seeds', 'bread', 'quern'],
+  lumber: ['log', 'plank', 'firewood', 'stick', 'axe', 'rope', 'workbench'],
   peddler: ['treasure_map', 'necklace', 'silver_amulet', 'lantern', 'rope', 'book_seventowns', 'book_redhand', 'book_thief', 'book_hearthtable', 'potion_swift', 'potion_shadow', 'mace', 'iron_shield', 'salt', 'candle'],
 };
 // the towns' traders carry a little of the wider world too
@@ -55,6 +60,11 @@ const BUYS = {
   fisher: (d) => ['raw_fish', 'cooked_fish', 'smoked_fish', 'salt'].includes(d.id),
   waystation: (d) => d.cat === 'food' || d.cat === 'dish' || d.cat === 'crop',
   peddler: (d) => d.cat !== 'quest' && d.cat !== 'scenery',
+  farm: (d) => ['wheat_seeds', 'carrot_seeds', 'potato', 'haybale', 'bucket', 'hoe'].includes(d.id),
+  brewery: (d) => ['wheat', 'apple', 'honeycomb', 'berries', 'mug'].includes(d.id),
+  spa: (d) => ['lavender', 'herbs', 'chamomile', 'salt', 'honeycomb'].includes(d.id),
+  mill: (d) => ['wheat'].includes(d.id),
+  lumber: (d) => d.cat === 'dish' || d.cat === 'food',
 };
 const SHOP_OF_JOB = { stablemaster: 'stablemaster', herbalist: 'apothecary', shopkeeper: 'store', smith: 'smith', baker: 'baker', carpenter: 'carpenter', innkeeper: 'innkeeper', server: 'server', reeve: 'reeve' };
 
@@ -126,6 +136,8 @@ export class Economy {
     const g = this.game;
     if (!g.inv.count(id)) return 'You have none';
     if (!this.willBuy(n, id)) return 'Not interested';
+    const caught = g.crime?.onSell(n, id);
+    if (caught) { g.ui.closePanel(); return caught; }
     g.inv.take(id, 1);
     const price = this.priceSell(n, id);
     g.gold += price;
