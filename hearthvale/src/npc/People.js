@@ -4,6 +4,7 @@
 // lawbreakers. Only the towns near you are simulated; everyone else is wherever their routine puts them.
 // Also: customers who visit your shop.
 import * as THREE from 'three';
+import { WALK_IGNORE } from '../world/Collision.js';
 import { Geo, C } from '../core/Geo.js';
 import { G, DEEP } from '../world/World.js';
 
@@ -377,7 +378,9 @@ export class People {
       { p: h.H(W / 2 + 0.4, 4.2), f: inw },
     ];
     const k = Math.max(0, (h.residents || []).indexOf(n));
-    const sp = spots[(k + slot) % spots.length];
+    let sp = spots[(k + slot) % spots.length];
+    // never a spot on (or under) the stairs
+    for (let i = 1; i < spots.length && this.onStairs(h, sp.p.x, sp.p.z); i++) sp = spots[(k + slot + i) % spots.length];
     const pose = kind === 'play' ? 'stand' : 'chore';
     return { key: `${kind}In${(k + slot) % spots.length}`, house: h, x: sp.p.x, z: sp.p.z, y: h.y, pose, face: Math.atan2(sp.f[0], sp.f[1]) };
   }
@@ -484,11 +487,17 @@ export class People {
   }
 
   route(n, t, from, fromHouse, to, toHouse) {
+    const fy = n?.y ?? from.y;
+    const upstairs = (h, y) => !!h && y !== undefined && y > h.y + 1.5;
     // a few steps across a field or the square: straight there
     if (!fromHouse && !toHouse && Math.hypot(to.x - from.x, to.z - from.z) < 30) return [{ x: to.x, z: to.z, y: to.y }];
-    // from one room to another in the same house: no need to go out into the street
-    if (fromHouse && fromHouse === toHouse) return [{ x: to.x, z: to.z, y: to.y }];
+    // from one room to another in the same house: no need to go out into the street (but up or down by the stairs)
+    if (fromHouse && fromHouse === toHouse) {
+      const a = upstairs(fromHouse, fy), b = upstairs(toHouse, to.y);
+      return [...(a !== b ? this.stairPath(fromHouse, b) : []), { x: to.x, z: to.z, y: to.y }];
+    }
     const pts = [];
+    if (fromHouse && upstairs(fromHouse, fy)) pts.push(...this.stairPath(fromHouse, false));
     if (fromHouse) pts.push({ ...fromHouse.door.in, door: fromHouse }, { ...fromHouse.door.out, door: fromHouse });
     const viaFrom = fromHouse?.via ? [...fromHouse.via].reverse() : [];
     const viaTo = toHouse?.via || [];
@@ -507,8 +516,46 @@ export class People {
     }
     if (sb.arm >= 0) pts.push(sb.pt);
     if (toHouse) pts.push(...viaTo, toHouse.door.street, { ...toHouse.door.out, door: toHouse }, { ...toHouse.door.in, door: toHouse, y: toHouse.y });
+    if (upstairs(toHouse, to.y)) pts.push(...this.stairPath(toHouse, true));
     pts.push({ x: to.x, z: to.z, y: to.y });
     return pts;
+  }
+
+  // a house's staircase: where it stands, which way it climbs, and which side you step on from
+  stairsOf(h) {
+    if (!this._stairs) {
+      this._stairs = new Map();
+      const B = this.game.building;
+      for (const p of B.pieces.values()) if (p.type === 'stairs' && p.house) {
+        const f = B.frame(p), c = Math.cos(f.ry), sn = Math.sin(f.ry);
+        this._stairs.set(p.house, { x: f.x, z: f.z, y: p.y, rx: -sn, rz: -c }); // steps rise toward the piece's -z
+      }
+    }
+    const S = this._stairs.get(h.id);
+    if (S && S.sx === undefined) {
+      // step on from the side facing the middle of the house
+      const cx = (h.center?.x ?? S.x) - S.x, cz = (h.center?.z ?? S.z) - S.z, px = S.rz, pz = -S.rx;
+      const k = cx * px + cz * pz >= 0 ? 1 : -1;
+      S.sx = px * k; S.sz = pz * k;
+    }
+    return S || null;
+  }
+
+  // up (or down) the stairs: the foot, the bottom step, the top step, and onto the landing
+  stairPath(h, up) {
+    const S = this.stairsOf(h);
+    if (!S) return [];
+    const P = (a, b, y) => ({ x: S.x + S.rx * a + S.sx * b, z: S.z + S.rz * a + S.sz * b, y });
+    const pts = [P(-1.1, 1.3, S.y), P(-1.1, 0, S.y + 0.5), P(1.25, 0, S.y + 3), P(1.95, 0, S.y + 3)];
+    return up ? pts : pts.reverse();
+  }
+
+  // is a spot inside the staircase's footprint?
+  onStairs(h, x, z) {
+    const S = h.floors > 1 && this.stairsOf(h);
+    if (!S) return false;
+    const dx = x - S.x, dz = z - S.z;
+    return Math.abs(dx * S.rx + dz * S.rz) < 1.75 && Math.abs(dx * S.sx + dz * S.sz) < 1.05;
   }
 
   // ---------- simulation ----------
@@ -554,8 +601,8 @@ export class People {
     this.grid = grid;
     const col = this.game.collision;
     const shove = (n, dx, dz) => {
-      const tmp = { x: n.x + dx, z: n.z + dz };
-      col.resolve(tmp, 0.25, n.y + 0.1, n.y + 1.7, n.y + 0.5);
+      const tmp = { x: n.x, z: n.z };
+      col.slide(tmp, dx, dz, 0.25, n.y + 0.1, n.y + 1.7, n.y + 0.5, WALK_IGNORE);
       n.x = tmp.x; n.z = tmp.z;
     };
     for (const n of list) {
@@ -643,6 +690,12 @@ export class People {
     n.plan = p; n.planKey = p.key;
     n.x = p.x; n.z = p.z;
     n.y = p.y ?? this.game.world.height(p.x, p.z);
+    // standing about indoors: never inside a wall or the stairs
+    if (p.house && !p.seat && p.pose !== 'sleep' && p.pose !== 'sit') {
+      const tmp = { x: n.x, z: n.z };
+      this.game.collision.resolve(tmp, 0.25, n.y + 0.1, n.y + 1.7, n.y + 0.5, WALK_IGNORE);
+      n.x = tmp.x; n.z = tmp.z;
+    }
     n.inside = p.house || null;
     n.path = [];
     n.pose = p.pose; n.face = p.face ?? 0; n.hidden = !!p.hidden;
@@ -691,10 +744,12 @@ export class People {
         const far = Math.hypot(p.x - n.x, p.z - n.z) > (p.shift || n.onShift ? 30 : 70);
         if (p.shift) {
           // at work for the player: walk over if it's close, otherwise they simply turn up
-          if (far) { this.place(n, p); this.arrive(n); } else { n.path = [{ x: p.x, z: p.z, y: p.y }]; n.hidden = false; n.inside = null; }
+          // (only where you can't see them pop up)
+          if (far && this.unseen(n)) { this.place(n, p); this.arrive(n); }
+          else { n.path = far ? this.route(n, info.town, { x: n.x, z: n.z }, n.inside, p, p.house || null) : [{ x: p.x, z: p.z, y: p.y }]; n.hidden = false; n.inside = null; }
           n.onShift = true;
         } else {
-          if (n.onShift && far) { this.place(n, p); this.arrive(n); }
+          if (n.onShift && far && this.unseen(n)) { this.place(n, p); this.arrive(n); }
           else { n.path = this.route(n, info.town, { x: n.x, z: n.z }, n.inside, p, p.house || null); n.hidden = false; n.inside = null; }
           n.onShift = false;
         }
@@ -714,12 +769,19 @@ export class People {
         if (n._wp !== tg) { n._wp = tg; n._wpT = 0; n._wpD = d; }
         n._wpT += dt;
         if (d < n._wpD - 0.4) { n._wpD = d; n._wpT = 0; }
-        if (n._wpT > 6) { n.x = tg.x; n.z = tg.z; if (tg.y !== undefined) n.y = tg.y; n._wpT = 0; this.pose(n, dt); return; }
+        if (n._wpT > 6) {
+          n._wpT = 0;
+          this.stuckCount = (this.stuckCount || 0) + 1;
+          // only where nobody can see it happen, and never through a wall in front of you
+          if (this.unseen(n)) { n.x = tg.x; n.z = tg.z; if (tg.y !== undefined) n.y = tg.y; this.pose(n, dt); return; }
+          if (this.game.collision.clear(n.x, n.z, tg.x, tg.z, n.y)) n._wpD = d; // just a crowd: keep trying
+          else { n.path.shift(); if (!n.path.length) this.arrive(n); this.pose(n, dt); return; }
+        }
         // nearly there but someone is standing on the spot: this will do
         if (n.path.length === 1 && d < 1.0) { let taken = false; this.near(tg.x, tg.z, (m) => { if (m !== n && Math.hypot(m.x - tg.x, m.z - tg.z) < 0.55 && (!m.moving || Math.hypot(m.x - n.x, m.z - n.z) < 0.9)) taken = true; }); if (taken) { n.path.shift(); this.arrive(n); this.pose(n, dt); return; } }
         const m = Math.min(d, (n.run ? 3.4 : 1.9) * dt);
         const [vx, vz] = tg.door || d < 0.6 ? [dx / d, dz / d] : this.steer(n, dx / d, dz / d);
-        n.x += vx * m; n.z += vz * m;
+        this.walk(n, vx * m, vz * m, tg);
         n.face = Math.atan2(dx, dz);
         if (tg.y !== undefined) n.y += (tg.y - n.y) * Math.min(1, m / Math.max(0.3, d));
         else if (!n.inside) n.y = this.groundY(n.x, n.z, n.y);
@@ -739,28 +801,41 @@ export class People {
     if (n.intercept) {
       const t = n.intercept, dx = t.x - n.x, dz = t.z - n.z, d = Math.hypot(dx, dz);
       n.hidden = false;
-      if (d > 2) { const m = Math.min(d - 2, 2.2 * dt); n.x += dx / d * m; n.z += dz / d * m; n.y = this.groundY(n.x, n.z, n.y); n.moving = true; n.pose = 'walk'; }
+      n.wildK = null;
+      // indoors: out through the door first
+      if (n.wildIn && n.home?.door) { n.wpath = this.doorway(n.home, true); n.wildIn = false; }
+      if (n.wpath?.length) { this.wildWalk(n, dt, 2.2); this.pose(n, dt); return; }
+      if (d > 2) { this.walk(n, dx / d * Math.min(d - 2, 2.2 * dt), dz / d * Math.min(d - 2, 2.2 * dt)); n.y = this.groundY(n.x, n.z, n.y); n.moving = true; n.pose = 'walk'; }
       else { n.moving = false; n.pose = 'talk'; }
       n.face = Math.atan2(dx, dz);
-      n.wildK = null;
       this.pose(n, dt);
       return;
     }
     const night = hour >= 21.5 || hour < 6.5;
     const spots = w.spots;
     const k = night ? -1 : Math.floor(hour / 2.5 + w.seed) % spots.length;
+    if (n.wildIn === undefined) n.wildIn = !!(n.home?.door && spots[0].y !== undefined);
     if (k !== n.wildK) {
       n.wildK = k;
       const t = k < 0 ? w.bed : spots[k];
       n.wildT = t;
+      // in and out of the house by the door, never through the wall
+      const tin = !!(n.home?.door && t.y !== undefined);
+      n.wpath = tin !== n.wildIn ? this.doorway(n.home, n.wildIn) : [];
+      n.wildIn = tin;
       n.plan = { act: t.act, pose: t.pose };
       n.hidden = false;
     }
     const t = n.wildT;
+    if (n.wpath?.length) { this.wildWalk(n, dt, 1.5); this.pose(n, dt); return; }
     const dx = t.x - n.x, dz = t.z - n.z, d = Math.hypot(dx, dz);
     if (d > 0.3) {
       const m = Math.min(d, 1.5 * dt);
-      n.x += dx / d * m; n.z += dz / d * m;
+      if (this.walk(n, dx / d * m, dz / d * m, t)) {
+        n._wildStuck = (n._wildStuck || 0) + dt;
+        // caught on something for a good while: they get there when nobody's looking
+        if (n._wildStuck > 8 && this.unseen(n)) { n.x = t.x; n.z = t.z; n._wildStuck = 0; }
+      } else n._wildStuck = 0;
       n.y = t.y ?? this.groundY(n.x, n.z, n.y);
       n.face = Math.atan2(dx, dz); n.moving = true; n.pose = 'walk';
     } else {
@@ -849,13 +924,85 @@ export class People {
 
   lookAt(n) { const P = this.game.player.pos; n.face = Math.atan2(P.x - n.x, P.z - n.z); }
 
-  moveToward(n, x, z, speed, dt) {
+  // one step of walking. Walls always stop them; furniture and doors don't on their usual rounds (they sit on
+  // chairs and open doors as they go). Climbing stairs is left to the path's heights.
+  walk(n, dx, dz, tg) {
+    if (tg && tg.y !== undefined && Math.abs(tg.y - n.y) > 0.3) { n.x += dx; n.z += dz; return false; }
+    const tmp = { x: n.x, z: n.z };
+    const hit = this.game.collision.slide(tmp, dx, dz, 0.25, n.y + 0.1, n.y + 1.7, n.y + 0.5, WALK_IGNORE);
+    n.x = tmp.x; n.z = tmp.z;
+    return hit;
+  }
+
+  // is this person out of the player's sight? (far off, or behind them)
+  unseen(n) {
+    const g = this.game, P = g.player.pos, dx = n.x - P.x, dz = n.z - P.z, d = Math.hypot(dx, dz);
+    if (d > 45 || Math.abs(n.y - P.y) > 6) return true;
+    if (d < 12) return false;
+    const yaw = g.player.yaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    return (dx * fx + dz * fz) / d < 0.1;
+  }
+
+  // the way through a house's door: from inside out, or outside in
+  doorway(h, fromInside) {
+    const yin = h.y ?? h.door.in.y;
+    const pin = { x: h.door.in.x, z: h.door.in.z, y: yin, door: h }, pout = { x: h.door.out.x, z: h.door.out.z, door: h };
+    return fromInside ? [pin, pout] : [pout, pin];
+  }
+
+  wildWalk(n, dt, speed) {
+    const tg = n.wpath[0], dx = tg.x - n.x, dz = tg.z - n.z, d = Math.hypot(dx, dz);
+    if (tg.door) this.openDoor(tg.door, n);
+    n._wpT = (n._wpT || 0) + dt;
+    if (d < 0.3 || (n._wpT > 8 && this.unseen(n))) {
+      n.x = tg.x; n.z = tg.z; if (tg.y !== undefined) n.y = tg.y;
+      n.wpath.shift(); n._wpT = 0; return;
+    }
+    const m = Math.min(d, speed * dt);
+    if (tg.y !== undefined) { n.x += dx / d * m; n.z += dz / d * m; n.y += (tg.y - n.y) * Math.min(1, m / Math.max(0.3, d)); }
+    else { this.walk(n, dx / d * m, dz / d * m); n.y = this.groundY(n.x, n.z, n.y); }
+    n.face = Math.atan2(dx, dz); n.moving = true; n.pose = 'walk'; n.hidden = false;
+  }
+
+  // which house (if any) is this point inside?
+  houseAt(town, x, z, y) {
+    const info = this.towns.get(town);
+    for (const h of info?.houses || []) {
+      if (y < h.y - 0.6 || y > h.y + 3 * h.floors) continue;
+      const o = h.H(0, 0), dx = x - o.x, dz = z - o.z;
+      const a = dx * h.u[0] + dz * h.u[1], b = dx * h.inward[0] + dz * h.inward[1];
+      if (a > 0 && a < h.w * G && b > 0 && b < 2 * G) return h;
+    }
+    return null;
+  }
+
+  // going after the player: straight at them, or out of one house and into another by the doors
+  chase(n, speed, dt) {
+    const P = this.game.player.pos;
+    const hp = this.houseAt(n.town, P.x, P.z, P.y), hn = this.houseAt(n.town, n.x, n.z, n.y);
+    const key = (hn?.id || '-') + (hn && n.y > hn.y + 1.5 ? '^' : '') + '>' + (hp?.id || '-') + (hp && P.y > hp.y + 1.5 ? '^' : '');
+    if (n.chaseKey !== key) {
+      n.chaseKey = key;
+      const up = (h, y) => h && h.floors > 1 && y > h.y + 1.5;
+      const nUp = up(hn, n.y), pUp = up(hp, P.y);
+      if (hp === hn) n.chasePts = hn && nUp !== pUp ? this.stairPath(hn, pUp) : [];
+      else n.chasePts = [...(nUp ? this.stairPath(hn, false) : []), ...(hn ? this.doorway(hn, true) : []), ...(hp ? this.doorway(hp, false) : []), ...(pUp ? this.stairPath(hp, true) : [])];
+    }
+    const tg = n.chasePts[0];
+    if (tg) {
+      if (tg.door) this.openDoor(tg.door, n);
+      if (this.moveToward(n, tg.x, tg.z, speed, dt, true) < 0.45) { if (tg.y !== undefined) n.y = tg.y; n.chasePts.shift(); }
+      return;
+    }
+    this.moveToward(n, P.x, P.z, speed, dt);
+  }
+
+  moveToward(n, x, z, speed, dt, viaDoor) {
     const dx = x - n.x, dz = z - n.z, d = Math.hypot(dx, dz);
     if (d < 0.05) { n.moving = false; return d; }
     const m = Math.min(d, speed * dt);
-    n.x += dx / d * m; n.z += dz / d * m;
     const tmp = { x: n.x, z: n.z };
-    this.game.collision.resolve(tmp, 0.3, n.y + 0.1, n.y + 1.7, n.y + 0.5);
+    this.game.collision.slide(tmp, dx / d * m, dz / d * m, 0.3, n.y + 0.1, n.y + 1.7, n.y + 0.5, viaDoor ? WALK_IGNORE : (c) => c.tag === 'prop');
     n.x = tmp.x; n.z = tmp.z;
     n.y = this.groundY(n.x, n.z, n.y);
     n.face = Math.atan2(dx, dz);
@@ -893,14 +1040,14 @@ export class People {
     // a guard closing in to arrest you
     if (n.pursue && !n.hostile) {
       if (!(g.law.bounty[n.town] > 0)) { n.pursue = false; return; }
-      if (d > 2.4) { this.moveToward(n, P.pos.x, P.pos.z, d > 12 ? 5.0 : 3, dt); n.run = d > 12; }
+      if (d > 2.4) { this.chase(n, d > 12 ? 5.0 : 3, dt); n.run = d > 12; }
       else { n.moving = false; n.pose = 'stand'; this.lookAt(n); g.law.confront(n); }
       return;
     }
     if (d > 45 || g.dying) { n.lostT += dt; if (n.lostT > 6 || g.dying) { this.calm(n); this.say(n, pick(['And stay away!', 'Coward!', 'Hmph. Good riddance.'])); } }
     else n.lostT = 0;
     if (n.hold) { n.pose = 'fight'; n.windup = 0; this.lookAt(n); return; }
-    if (d > 1.5) { this.moveToward(n, P.pos.x, P.pos.z, n.job === 'guard' ? 5.2 : 4.4, dt); n.run = true; n.pose = 'fight'; n.windup = 0; return; }
+    if (d > 1.5) { this.chase(n, n.job === 'guard' ? 5.2 : 4.4, dt); n.run = true; n.pose = 'fight'; n.windup = 0; return; }
     if (g.combat.staggered(n, dt)) { n.pose = 'fight'; return; }
     n.moving = false; n.pose = 'fight';
     this.lookAt(n);
@@ -932,7 +1079,7 @@ export class People {
     g.audio.hit();
     // knocked back a little
     const a = Math.atan2(n.x - g.player.pos.x, n.z - g.player.pos.z);
-    n.x += Math.sin(a) * 0.4; n.z += Math.cos(a) * 0.4;
+    g.collision.shove(n, Math.sin(a) * 0.4, Math.cos(a) * 0.4, this.radius(n));
     g.minds.feel(n, { anger: 4, fear: 2, trust: -3 }, 'The newcomer struck me.');
     if (n.hp <= 0) {
       n.down = 45; n.hostile = false; n.pursue = false; n.hp = 0;
@@ -1059,7 +1206,11 @@ export class People {
         if (d < 0.25) { if (tg.y !== undefined) n.y = tg.y; n.path.shift(); }
         else {
           const m = Math.min(d, (n.stage === 'out' && n.fled ? 4 : 1.5) * dt);
-          n.x += dx / d * m; n.z += dz / d * m; n.face = Math.atan2(dx, dz);
+          if (this.walk(n, dx / d * m, dz / d * m, tg)) {
+            n._wpT = (n._wpT || 0) + dt;
+            if (n._wpT > 6) { n._wpT = 0; if (this.unseen(n)) { n.x = tg.x; n.z = tg.z; } else n.path.shift(); }
+          } else n._wpT = 0;
+          n.face = Math.atan2(dx, dz);
           if (tg.y !== undefined) n.y += (tg.y - n.y) * Math.min(1, m / Math.max(0.3, d)); else n.y = this.groundY(n.x, n.z, n.y);
           n.moving = true; n.pose = 'walk';
         }

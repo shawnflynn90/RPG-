@@ -122,7 +122,7 @@ export class Travellers {
     const pts = T.road.pts;
     const d = Math.hypot(n.x - P.x, n.z - P.z);
     // a nod as you pass
-    if (!T.greeted && d < 5 && Math.abs(n.y - P.y) < 2 && !g.law.bounty[n.town]) { T.greeted = true; g.chatter.bubble(n, pick(T.greet)); setTimeout(() => g.chatter.bubble(n, null), 3500); }
+    if (!T.greeted && d < 5 && Math.abs(n.y - P.y) < 2 && !g.law.bounty[n.town]) { T.greeted = true; g.chatter.flash(n, pick(T.greet)); }
     // stop for a chat if the player is standing in front of them
     if (d < 2.2) { n.moving = false; n.pose = 'stand'; n.face = Math.atan2(P.x - n.x, P.z - n.z); return; }
     const next = T.idx + T.dir;
@@ -134,7 +134,13 @@ export class Travellers {
     const ex = tx - n.x, ez = tz - n.z, e = Math.hypot(ex, ez);
     if (e < 0.8) { T.idx = next; return; }
     const m = Math.min(e, T.speed * dt);
-    n.x += ex / e * m; n.z += ez / e * m;
+    const tmp = { x: n.x, z: n.z };
+    if (g.collision.slide(tmp, ex / e * m, ez / e * m, 0.3, n.y + 0.1, n.y + 1.7, n.y + 0.5, (c) => c.tag === 'prop')) {
+      // something across the road (a cart, a fence someone built): step round it to the right
+      T.blocked = (T.blocked || 0) + dt;
+      if (T.blocked > 1.5) { T.side = (T.side || 1.5) + 0.8 * Math.sign(T.side || 1); T.blocked = 0; if (Math.abs(T.side) > 6) { T.idx = next; T.side = Math.sign(T.side) * 1.5; } }
+    } else T.blocked = 0;
+    n.x = tmp.x; n.z = tmp.z;
     n.y = g.world.height(n.x, n.z);
     n.face = Math.atan2(ex, ez);
     n.moving = true; n.pose = 'walk'; n.run = T.kind === 'courier';

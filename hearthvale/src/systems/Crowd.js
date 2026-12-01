@@ -2,6 +2,8 @@
 // they don't stand inside each other or inside you. They spread out round you instead of queuing in a line,
 // and only a few close in to strike at a time; the rest circle a little way off, watching for an opening,
 // and step in when one of the others falls back or goes down.
+import { WALK_IGNORE } from '../world/Collision.js';
+
 const MAX_ATTACKERS = 3;
 
 export class Crowd {
@@ -51,7 +53,7 @@ export class Crowd {
       const speed = hold ? 3.2 : 2.0;
       if (m > 0.05 && (hold || e.d < e.reach + 1.2)) {
         const k = Math.min(1, speed * dt / m);
-        o.x += mx * k; o.z += mz * k;
+        g.collision.shove(o, mx * k, mz * k, Math.min(0.5, e.r));
       }
       if (hold) {
         o.windup = 0;
@@ -71,16 +73,16 @@ export class Crowd {
         if (over <= 0) continue;
         if (d < 1e-4) { dx = Math.cos(i * 2.3); dz = Math.sin(i * 2.3); d = 1; }
         const ux = dx / d, uz = dz / d, k = over * 0.5;
-        a.o.x -= ux * k; a.o.z -= uz * k; b.o.x += ux * k; b.o.z += uz * k;
+        g.collision.shove(a.o, -ux * k, -uz * k, Math.min(0.5, a.r)); g.collision.shove(b.o, ux * k, uz * k, Math.min(0.5, b.r));
       }
       const dx = a.o.x - P.x, dz = a.o.z - P.z, d = Math.hypot(dx, dz) || 0.01;
       const over = 0.35 + a.r - d;
-      if (over > 0 && Math.abs((a.o.y ?? P.y) - P.y) < 2) { a.o.x += dx / d * over; a.o.z += dz / d * over; }
+      if (over > 0 && Math.abs((a.o.y ?? P.y) - P.y) < 2) g.collision.shove(a.o, dx / d * over, dz / d * over, Math.min(0.5, a.r));
     }
     // keep them out of walls after all that pushing
     for (const e of list) {
       const o = e.o, y = o.y ?? P.y, tmp = { x: o.x, z: o.z };
-      g.collision.resolve(tmp, Math.min(0.5, e.r), y + 0.2, y + 1.6, y + 0.45);
+      g.collision.resolve(tmp, Math.min(0.5, e.r), y + 0.2, y + 1.6, y + 0.45, e.person ? WALK_IGNORE : undefined);
       o.x = tmp.x; o.z = tmp.z;
     }
   }

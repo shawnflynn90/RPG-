@@ -257,10 +257,12 @@ export class Animals {
       }
       const nx = a.x + Math.sin(a.heading) * a.speed * dt, nz = a.z + Math.cos(a.heading) * a.speed * dt;
       const nh = w.height(nx, nz);
-      if (nh > 0.5 && Math.abs(nh - a.y) < 2) { a.x = nx; a.z = nz; a.y = nh; }
-      else a.heading += 1.5;
       const tmp = { x: a.x, z: a.z };
-      if (g.collision.resolve(tmp, 0.4, a.y + 0.1, a.y + 1, a.y + 0.3)) { a.x = tmp.x; a.z = tmp.z; if (a.state !== 'attack') a.heading += 0.8; }
+      let bumped = false;
+      if (nh > 0.5 && Math.abs(nh - a.y) < 2) bumped = g.collision.slide(tmp, nx - a.x, nz - a.z, 0.4, a.y + 0.1, a.y + 1, a.y + 0.3);
+      else { a.heading += 1.5; bumped = g.collision.resolve(tmp, 0.4, a.y + 0.1, a.y + 1, a.y + 0.3); }
+      a.x = tmp.x; a.z = tmp.z; a.y = w.height(a.x, a.z);
+      if (bumped && a.state !== 'attack') a.heading += 0.8;
       a.phase += dt * Math.max(a.speed, a.windup > 0 ? 6 : 0) * (a.kind === 'deer' ? 2.2 : 4);
       a.grp.position.set(a.x, a.y, a.z);
       a.grp.rotation.y = a.heading + Math.PI;

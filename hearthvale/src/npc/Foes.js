@@ -185,9 +185,8 @@ export class Foes {
     if (here >= 0 && there >= 0 && here !== there) { const nx = D.hop(here, there); if (nx >= 0) { tx = D.nodes[nx].x; tz = D.nodes[nx].z; } }
     const dx = tx - f.x, dz = tz - f.z, d = Math.hypot(dx, dz) || 1;
     const m = Math.min(d, f.speed * dt);
-    f.x += dx / d * m; f.z += dz / d * m;
     const tmp = { x: f.x, z: f.z };
-    g.collision.resolve(tmp, 0.35 * Math.min(1.6, f.scale || 1), f.y + 0.2, f.y + 1.6, f.y + 0.45);
+    g.collision.slide(tmp, dx / d * m, dz / d * m, 0.35 * Math.min(1.6, f.scale || 1), f.y + 0.2, f.y + 1.6, f.y + 0.45);
     f.x = tmp.x; f.z = tmp.z;
     f.face = Math.atan2(dx, dz);
     f.moving = true; f.run = true;

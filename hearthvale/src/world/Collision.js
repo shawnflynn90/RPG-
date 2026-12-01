@@ -3,6 +3,10 @@
 
 const CELL = 8;
 
+// people walking their usual routes step past furniture (they sit on it, sleep in it) and open doors as they go:
+// only the building itself stops them
+export const WALK_IGNORE = (c) => c.tag === 'prop' || c.tag === 'door';
+
 export class Collision {
   constructor() {
     this.grid = new Map();
@@ -89,7 +93,7 @@ export class Collision {
     for (let iter = 0; iter < 3; iter++) {
       let moved = false;
       this.query(pos.x, pos.z, r + 1, (c) => {
-        if (c.noBlock || (ignore && c[ignore]) || c.y1 <= stepTop || c.y0 >= head) return; // can step onto it or pass beneath
+        if (c.noBlock || (ignore && (typeof ignore === 'function' ? ignore(c) : c[ignore])) || c.y1 <= stepTop || c.y0 >= head) return; // can step onto it or pass beneath
         if (c.type === 0) {
           const dx = pos.x - c.x, dz = pos.z - c.z;
           const d = Math.hypot(dx, dz);
@@ -122,6 +126,51 @@ export class Collision {
       if (!moved) break;
     }
     return hit;
+  }
+
+  // Move a capsule by (dx, dz) in small steps, so a hard shove can never carry it through a thin wall
+  // (a single push-out after a big jump would pop it out on the far side). Mutates pos; true if it hit anything.
+  slide(pos, dx, dz, r, feet, head, stepTop, ignore) {
+    const len = Math.hypot(dx, dz);
+    if (!(len > 0)) return this.resolve(pos, r, feet, head, stepTop, ignore);
+    const n = Math.min(40, Math.ceil(len / Math.max(0.05, r * 0.5)));
+    let hit = false;
+    for (let i = 0; i < n; i++) {
+      pos.x += dx / n; pos.z += dz / n;
+      if (this.resolve(pos, r, feet, head, stepTop, ignore)) hit = true;
+    }
+    return hit;
+  }
+
+  // does a capsule at (x, z) overlap this collider?
+  touches(c, x, z, r) {
+    if (c.type === 0) return Math.hypot(x - c.x, z - c.z) < c.r + r;
+    const dx = x - c.x, dz = z - c.z;
+    const lx = dx * c.c - dz * c.s, lz = dx * c.s + dz * c.c;
+    const qx = Math.max(-c.hx, Math.min(c.hx, lx)), qz = Math.max(-c.hz, Math.min(c.hz, lz));
+    return Math.hypot(lx - qx, lz - qz) < r;
+  }
+
+  // shove a creature (anything with x, y, z): bodies are stopped by walls, furniture and fences. Whatever they're
+  // already standing in (a table they'd squeezed past) is let go, rather than popping them out sideways through a wall.
+  shove(o, dx, dz, r = 0.3) {
+    if (!Number.isFinite(dx) || !Number.isFinite(dz)) return false;
+    const y = o.y ?? 0, tmp = { x: o.x, z: o.z };
+    let stuck = null;
+    this.query(o.x, o.z, r + 1, (c) => {
+      if (c.noBlock || c.y1 <= y + 0.45 || c.y0 >= y + 1.7 || c.tag !== 'prop') return;
+      if (this.touches(c, o.x, o.z, r)) (stuck = stuck || new Set()).add(c);
+    });
+    const hit = this.slide(tmp, dx, dz, r, y + 0.1, y + 1.7, y + 0.45, stuck ? (c) => stuck.has(c) : undefined);
+    o.x = tmp.x; o.z = tmp.z;
+    return hit;
+  }
+
+  // could something of radius r walk straight from a to b at height y without meeting a wall?
+  clear(ax, az, bx, bz, y, r = 0.2, ignore = WALK_IGNORE) {
+    const tmp = { x: ax, z: az };
+    this.slide(tmp, bx - ax, bz - az, r, y + 0.1, y + 1.7, y + 0.5, ignore);
+    return Math.hypot(tmp.x - bx, tmp.z - bz) < 0.15;
   }
 
   // Ceiling check: lowest collider bottom above `feet` overlapping the position

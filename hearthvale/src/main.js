@@ -270,14 +270,13 @@ class Game {
 
   save() {
     if (!this.playing) return;
-    if (this.held) this.dropHeld(true);
     const p = this.player;
     const npcs = {};
     for (const n of this.towns.people) if (n.memory.length || n.disposition || n.anger || n.fear || n.dead) npcs[n.id] = [n.memory, n.disposition, +(n.anger || 0).toFixed(2), +(n.fear || 0).toFixed(2), n.heard || [], n.lastMet, n.dead ? 1 : 0];
     const data = {
       v: 1, scale: SCALE, layout: this.world.layout(), player: { ...(this.dungeons.current ? this.dungeons.returnPos() : { x: p.pos.x, y: p.pos.y, z: p.pos.z }), yaw: p.yaw, health: p.health, hunger: p.hunger, home: this.home || null },
       gold: this.gold, inv: this.inv.items, tool: this.tool, time: { day: this.sky.day, hour: this.sky.hour },
-      props: this.props.serialize(), nature: this.nature.serialize(), farming: this.farming.serialize(), building: this.building.serialize(),
+      props: this.props.serialize(this.held ? (this.dungeons.current ? this.dungeons.returnPos() : { x: p.pos.x, y: p.pos.y, z: p.pos.z }) : null), nature: this.nature.serialize(), farming: this.farming.serialize(), building: this.building.serialize(),
       economy: this.economy.serialize(), npcs, stats: this.stats, goals: [...this.goals], visited: [...this.visited],
       skills: this.skills.serialize(), law: this.law.serialize(), quests: this.quests.serialize(), gear: this.gear || {},
       alchemy: this.alchemy.serialize(), rumors: this.minds.rumors, horses: this.horses.serialize(),
@@ -318,11 +317,19 @@ class Game {
     this.law.load(s.law);
     this.quests.load(s.quests);
     this.gear = s.gear || {};
+    // anything in the save this version doesn't know (or numbers gone bad) is dropped rather than crashing the game
+    for (const id of Object.keys(this.inv.items)) if (!ITEMS[id] || !(this.inv.items[id] > 0)) delete this.inv.items[id];
+    for (const k of Object.keys(this.gear)) if (k !== 'pack' && !ITEMS[this.gear[k]]?.gear) delete this.gear[k];
+    if (this.tool && !ITEMS[this.tool]) this.tool = null;
+    if (!Number.isFinite(this.gold)) this.gold = 0;
     if (this.gear.pack) this.inv.capacity = 80;
     this.recalcHealth();
     const p = this.player;
-    p.place(s.player.x, s.player.z, s.player.yaw, s.player.y + 0.05);
-    p.health = s.player.health; p.hunger = s.player.hunger;
+    const sp = s.player || {};
+    if ([sp.x, sp.y, sp.z].every(Number.isFinite)) p.place(sp.x, sp.z, sp.yaw || 0, sp.y + 0.05);
+    else { const t = this.world.towns[0]; p.place(t.x + 3, t.z + 3, 0); }
+    p.health = Number.isFinite(sp.health) ? Math.max(1, sp.health) : p.maxHealth ?? 100;
+    p.hunger = Number.isFinite(sp.hunger) ? sp.hunger : 60;
   }
 
   // ---------------- menus ----------------
@@ -1576,16 +1583,22 @@ class Game {
 
   sleep(full) {
     const fade = $('#fade');
+    // not with someone coming at you
+    if (this.crowd.gather().some((e) => Math.hypot(e.o.x - this.player.pos.x, e.o.z - this.player.pos.z) < 40)) { this.ui.toast('You can\'t rest with enemies nearby.'); return false; }
+    if (this.sleeping) return false;
+    this.sleeping = true;
     fade.classList.add('on');
     setTimeout(() => {
       const target = full ? (this.sky.hour >= 6 ? 24 - this.sky.hour + 6.5 : 6.5 - this.sky.hour) : 3;
       this.passTime(target);
-      this.player.health = 100; this.player.stamina = 100;
+      this.sleeping = false;
+      this.player.health = this.player.maxHealth; this.player.stamina = 100;
       this.player.hunger = Math.max(5, this.player.hunger - target * 2);
       fade.classList.remove('on');
       this.ui.toast(full ? `Good morning! Day ${this.sky.day + 1}.` : 'You wake up refreshed.');
       this.save();
     }, 700);
+    return true;
   }
 
   passTime(hours) {
@@ -1605,10 +1618,15 @@ class Game {
     if (this.held) this.dropHeld(true);
     $('#fade').classList.add('on');
     setTimeout(() => {
+      if (this.dungeons.current) this.dungeons.exit();
+      // your horse comes along with you
+      const horse = this.player.riding;
+      if (horse) this.player.dismount();
       this.passTime(hours);
       const arm = t.arms[0];
       const D = [[1, 0], [0, 1], [-1, 0], [0, -1]][arm];
       this.player.place(t.x + D[0] * 12 - D[1] * 1.5, t.z + D[1] * 12 + D[0] * 1.5, Math.atan2(D[0], D[1]) + Math.PI);
+      if (horse && horse.x !== undefined) { horse.x = this.player.pos.x + 2; horse.z = this.player.pos.z + 1; horse.y = this.world.height(horse.x, horse.z); }
       for (let k = 0; k < 40; k++) this.terrain.update(this.player.pos, 6);
       this.nature.dirty = true;
       $('#fade').classList.remove('on');
@@ -1641,6 +1659,10 @@ class Game {
     setTimeout(() => {
       const lost = Math.floor(this.gold * 0.2);
       this.gold -= lost;
+      // out of any cave or barrow first, and off the horse
+      if (this.dungeons.current) this.dungeons.exit();
+      if (this.player.riding) this.player.dismount();
+      this.player.vel.set(0, 0, 0);
       this.passTime(6);
       const h = this.home;
       const cap = this.world.towns[0];
@@ -1762,10 +1784,21 @@ class Game {
     });
   }
 
+  // one part of the game going wrong shouldn't stop the rest: report it once and carry on
+  guard(name, fn) {
+    try { fn(); } catch (e) {
+      const key = name + ':' + (e && e.message);
+      this.errs = this.errs || new Map();
+      const c = (this.errs.get(key) || 0) + 1;
+      this.errs.set(key, c);
+      if (c === 1) console.error(`[hearthvale] ${name} failed:`, e);
+    }
+  }
+
   // ---------------- main loop ----------------
   loop(t) {
     requestAnimationFrame((tt) => this.loop(tt));
-    const dt = Math.min(0.05, (t - this.last) / 1000);
+    const dt = Math.max(0, Math.min(0.05, ((t - this.last) / 1000) || 0));
     this.last = t;
     if (!this.world) return;
     this.time += dt;
@@ -1773,42 +1806,42 @@ class Game {
     const P = this.player;
     if (this.playing && !this.paused) {
       const active = !this.ui.panelOpen && !this.ui.mapOpen;
-      if (this.sky.tick(dt)) this.newDay();
+      if (this.sky.tick(dt)) this.guard('newDay', () => this.newDay());
       if (active && this.input.enabled) {
-        this.combat.update(dt, this.input);
-        P.update(dt, this.input);
-        this.interact(dt);
-      } else P.applyCamera(0, false, dt, false);
+        this.guard('combat', () => this.combat.update(dt, this.input));
+        this.guard('player', () => P.update(dt, this.input));
+        this.guard('interact', () => this.interact(dt));
+      } else this.guard('camera', () => P.applyCamera(0, false, dt, false));
       this.input.endFrame();
       const hour = this.sky.hour;
-      this.props.update(dt, P.pos);
-      this.people.update(dt, hour);
-      this.chatter.update(dt);
-      this.travellers.update(dt);
-      this.crime.update(dt);
-      this.animals.update(dt, P.pos);
-      this.horses.update(dt, P.pos);
-      this.bandits.update(dt);
-      this.dungeons.update(dt);
-      this.places.update(dt);
+      this.guard('props', () => this.props.update(dt, P.pos));
+      this.guard('people', () => this.people.update(dt, hour));
+      this.guard('chatter', () => this.chatter.update(dt));
+      this.guard('travellers', () => this.travellers.update(dt));
+      this.guard('crime', () => this.crime.update(dt));
+      this.guard('animals', () => this.animals.update(dt, P.pos));
+      this.guard('horses', () => this.horses.update(dt, P.pos));
+      this.guard('bandits', () => this.bandits.update(dt));
+      this.guard('dungeons', () => this.dungeons.update(dt));
+      this.guard('places', () => this.places.update(dt));
       this.storyT = (this.storyT || 0) - dt;
-      if (this.storyT <= 0) { this.storyT = 1; this.story.update(); }
-      this.foes.update(dt);
-      this.crowd.update(dt);
-      this.stealth.update(dt);
-      this.hints.update(dt);
+      if (this.storyT <= 0) { this.storyT = 1; this.guard('story', () => this.story.update()); }
+      this.guard('foes', () => this.foes.update(dt));
+      this.guard('crowd', () => this.crowd.update(dt));
+      this.guard('stealth', () => this.stealth.update(dt));
+      this.guard('hints', () => this.hints.update(dt));
       if (this.inv.count('coin_pouch')) { const n = this.inv.count('coin_pouch'); this.inv.take('coin_pouch', n); let gold = 0; for (let k = 0; k < n; k++) gold += 6 + Math.floor(Math.random() * 20); this.gold += gold; this.audio.coins(); this.ui.toast(`The pouch${n > 1 ? 'es hold' : ' holds'} ${gold} gold.`); }
-      this.stations.update(dt);
-      this.business.update(dt, hour);
-      this.law.update(dt);
-      this.minds.update(dt);
-      this.alchemy.update(dt);
+      this.guard('stations', () => this.stations.update(dt));
+      this.guard('business', () => this.business.update(dt, hour));
+      this.guard('law', () => this.law.update(dt));
+      this.guard('minds', () => this.minds.update(dt));
+      this.guard('alchemy', () => this.alchemy.update(dt));
       this.inv.capacity = (this.gear?.pack ? 80 : 50) + this.alchemy.carryBonus() + this.perk('carry');
-      this.quests.update();
-      this.skills.update(dt);
-      this.ui.tracker();
-      this.updateFishing(dt);
-      this.updateChips(dt);
+      this.guard('quests', () => this.quests.update());
+      this.guard('skills', () => this.skills.update(dt));
+      this.guard('ui', () => this.ui.tracker());
+      this.guard('updateFishing', () => this.updateFishing(dt));
+      this.guard('updateChips', () => this.updateChips(dt));
       // visiting towns
       const tw = this.world.townAt(P.pos.x, P.pos.z, 0);
       if (tw && !this.visited.has(tw.id)) { this.visited.add(tw.id); this.ui.toast(`${tw.name}, a ${tw.label.toLowerCase()}.`); if (this.visited.size > 1) this.hints.show('town'); }
@@ -1818,10 +1851,10 @@ class Game {
       this.audio.env.forest = this.underground ? 0 : this.world.forestMask(P.pos.x, P.pos.z);
       this.audio.env.day = 1 - this.sky.night;
       this.audio.env.water = this.underground ? 0 : Math.max(0, 1 - Math.max(0, this.world.height(P.pos.x, P.pos.z) - WATER) / 6);
-      this.audio.update(dt);
+      this.guard('audio', () => this.audio.update(dt));
       this.autosaveT = (this.autosaveT || 0) + dt;
       if (this.autosaveT > 45) { this.autosaveT = 0; this.save(); }
-      this.ui.hud();
+      this.guard('ui', () => this.ui.hud());
     } else if (!this.playing) {
       // title screen: drift over the valley
       const a = this.time * 0.03;

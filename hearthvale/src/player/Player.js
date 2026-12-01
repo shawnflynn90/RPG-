@@ -203,10 +203,8 @@ export class Player {
     }
 
     const prevY = this.pos.y;
-    this.pos.x += this.vel.x * dt;
-    this.pos.z += this.vel.z * dt;
     const head = this.pos.y + (this.crouch ? 1.2 : 1.8);
-    g.collision.resolve(this.pos, RADIUS, this.pos.y, head, this.pos.y + STEP);
+    g.collision.slide(this.pos, this.vel.x * dt, this.vel.z * dt, RADIUS, this.pos.y, head, this.pos.y + STEP);
     g.nature.resolve(this.pos, RADIUS, this.pos.y);
     const B = HALF - 30;
     this.pos.x = clamp(this.pos.x, -B, B); this.pos.z = clamp(this.pos.z, -B, B);

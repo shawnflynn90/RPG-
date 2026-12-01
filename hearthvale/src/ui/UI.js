@@ -133,6 +133,10 @@ export class UI {
   // the quest you're following, top right
   tracker() {
     const g = this.game, Q = g.quests;
+    // twice a second is plenty (building the journal's entries isn't free)
+    const now = performance.now();
+    if (now - (this.trackerT || 0) < 500) return;
+    this.trackerT = now;
     // the quests you're following (up to three); if none, the story and the first active favour
     const J = g.journal, ents = J.entries();
     let shown = ents.filter((e) => g.trackedSet.has(e.id) && !e.done);

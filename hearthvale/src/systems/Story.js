@@ -41,15 +41,15 @@ export class Story {
   // Maud spots you coming up from the beach
   maudWatch() {
     const g = this.game, n = g.places.maud, P = g.player.pos;
-    if (!n || this.pro !== 'beach' || !g.people.active.has(n) || n.hidden || g.ui.panelOpen) { if (n) n.intercept = null; return; }
+    if (!n || this.pro !== 'beach' || !g.people.active.has(n) || n.hidden || g.ui.panelOpen || n.dead || n.down || n.hostile || (n.fear || 0) >= 5 || g.dying) { if (n) n.intercept = null; return; }
     const d = Math.hypot(n.x - P.x, n.z - P.z);
     if (this.maudGaveUp) return;
     if (d < 22 && !n.intercept) {
       n.intercept = P;
       g.people.say(n, 'You there! Goodness, look at the state of you! Come here, come here.');
-      g.chatter.bubble(n, 'You there! Come here!'); setTimeout(() => g.chatter.bubble(n, null), 3500);
+      g.chatter.flash(n, 'You there! Come here!');
     }
-    if (n.intercept && d < 3.2) { n.intercept = null; this.maudTalk(n); }
+    if (n.intercept && d < 3.2 && !(g.player.lyingT > 0)) { n.intercept = null; this.maudTalk(n); }
     else if (n.intercept && d > 45) { n.intercept = null; this.maudGaveUp = true; g.people.say(n, 'Suit yourself, then! Come back if you need anything, dear.'); }
   }
 

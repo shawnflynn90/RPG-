@@ -312,12 +312,12 @@ export class Quests {
     for (const [k, v] of Object.entries(r.xp || {})) g.skills.add(k, v);
     for (const [k, v] of Object.entries(r.items || {})) g.give(k, v);
     if (r.rep) g.law.addRep(q.town, r.rep);
-    const giver = g.towns.people.find((p) => p.id === q.giver);
+    const giver = g.towns.people.find((p) => p.id === q.giver) || g.places.residents.find((p) => p.id === q.giver);
     if (giver) g.minds.feel(giver, { anger: -3, fear: -2, trust: 3 }, `The newcomer helped me: ${q.title}.`);
     g.minds.rumor(q.town, 'help', true, 'the help');
     g.stats.quests = (g.stats.quests || 0) + 1;
     g.audio.coins(); g.audio.chime();
-    g.ui.toast(`Quest complete: ${q.title}. +${r.gold} gold${Object.keys(r.xp || {}).length ? ', ' + Object.entries(r.xp).map(([k, v]) => `+${v} ${SKILLS[k].name}`).join(', ') : ''}`);
+    g.ui.toast(`Quest complete: ${q.title}. +${r.gold || 0} gold${Object.keys(r.xp || {}).length ? ', ' + Object.entries(r.xp).map(([k, v]) => `+${v} ${SKILLS[k].name}`).join(', ') : ''}`);
     g.goal('quest');
     // somebody else in town will have something new
     const info = g.towns.byTown.get(q.town);
@@ -342,6 +342,21 @@ export class Quests {
 
   update() {
     const g = this.game;
+    // a favour for someone who has since died can't be finished
+    this.deadT = (this.deadT || 0) - 1;
+    if (this.deadT <= 0) {
+      this.deadT = 120;
+      const who = (id) => g.towns.people.find((p) => p.id === id) || g.places.residents.find((p) => p.id === id);
+      for (const q of this.list) {
+        if (q.state !== 'active' && q.state !== 'offered') continue;
+        const giver = who(q.giver), to = q.to && who(q.to);
+        if (giver?.dead || to?.dead) {
+          if (q.state === 'active') g.ui.toast(`${q.title}: ${(giver?.dead ? giver : to).name} is dead. It can't be finished now.`);
+          q.state = 'failed'; g.trackedSet?.delete(q.id);
+          if (q.key === 'letter') g.inv.take('letter', 1);
+        }
+      }
+    }
     if (!this.mats) this.mats = { offer: this.markTexture('!', '#ffd45a'), ready: this.markTexture('?', '#ffd45a'), letter: this.markTexture('✉', '#ffffff'), story: this.markTexture('★', '#ffcc33') };
     for (const n of g.people.active) {
       if (!n.body) continue;

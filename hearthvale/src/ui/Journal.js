@@ -89,6 +89,7 @@ export class Journal {
       out.push({ id: q.id, group: 'Heard about', title: q.title, who: `${q.giverName}${tname(q.town) ? `, ${tname(q.town)}` : ''}`, text: q.text, steps: [{ text: `Talk to ${q.giverName} to take it on`, done: false, how: `Look for the "!" over their head in ${tname(q.town) || 'the wilds'}.` }], reward: q.reward, q, offered: true });
     }
     for (const q of Q.list.filter((x) => x.state === 'done')) out.push({ id: q.id, group: 'Done', title: q.title, who: q.giverName, text: q.text, steps: [], done: true, q });
+    for (const q of Q.list.filter((x) => x.state === 'failed')) out.push({ id: q.id, group: 'Failed', title: q.title, who: q.giverName, text: `${q.giverName} is dead. This one can never be finished.`, steps: [], done: true, q });
     return out;
   }
 
@@ -108,7 +109,7 @@ export class Journal {
       tabs: this.tabs('quests'),
       body: () => {
         const list = this.entries();
-        if (!list.find((e) => e.id === this.sel)) this.sel = list.find((e) => e.group !== 'Done')?.id || list[0]?.id;
+        if (!list.find((e) => e.id === this.sel)) this.sel = list.find((e) => !e.done)?.id || list[0]?.id;
         const cur = list.find((e) => e.id === this.sel);
         let left = '', grp = '';
         for (const e of list) {

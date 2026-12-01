@@ -100,7 +100,7 @@ export class Crime {
       theft: [`Someone's been at my things! My ${item} is gone!`, `Thief! Where's my ${item}?`],
       killing: ['Who killed my animal?!', 'Something\'s happened to my beasts!'],
     }[c.type] || ['Something\'s not right here.'];
-    if (by) { g.people.say(by, pick(shout)); g.chatter.bubble(by, pick(shout)); setTimeout(() => g.chatter.bubble(by, null), 4000); g.minds.feel(by, { fear: c.type === 'murder' ? 4 : 1 }, `I found out someone ${WHAT[c.type] || 'wronged'} ${c.victimName || 'us'}.`); }
+    if (by) { g.people.say(by, pick(shout)); g.chatter.flash(by, pick(shout), 4000); g.minds.feel(by, { fear: c.type === 'murder' ? 4 : 1 }, `I found out someone ${WHAT[c.type] || 'wronged'} ${c.victimName || 'us'}.`); }
     if (town) g.minds.rumor(town.id, c.type === 'murder' ? 'murder' : c.type, false, { murder: 'the murder', knockout: 'the beating', theft: 'the robbery', killing: 'the dead animal' }[c.type] || 'the trouble');
     // caught standing over it
     const dHere = Math.hypot(P.x - c.x, P.z - c.z);

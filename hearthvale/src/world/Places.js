@@ -442,7 +442,6 @@ export class Places {
     }
     if (g.underground) return;
     this.t = 0.5;
-    if (g.underground) return;
     for (const n of this.residents) {
       const d = Math.hypot(n.x - pp.x, n.z - pp.z);
       if (d < 160 && !g.people.active.has(n)) { g.people.makeBody(n); g.people.active.add(n); n.wildK = null; }
@@ -550,12 +549,12 @@ export class Places {
   marked(id) { return this.game.story?.reveals?.(id); }
 
   serialize() {
-    return { state: this.state, treasure: this.treasure || null, npcs: Object.fromEntries(this.residents.map((n) => [n.id, [n.memory, n.disposition, n.anger || 0, n.fear || 0, n.trust || 0]])) };
+    return { state: this.state, treasure: this.treasure || null, npcs: Object.fromEntries(this.residents.map((n) => [n.id, [n.memory, n.disposition, n.anger || 0, n.fear || 0, n.trust || 0, n.dead ? 1 : 0, n.lastMet ?? null]])) };
   }
 
   load(s) {
     if (!s) return;
     this.state = s.state || {}; this.treasure = s.treasure || null;
-    for (const n of this.residents) { const m = s.npcs?.[n.id]; if (m) { n.memory = m[0]; n.disposition = m[1]; n.anger = m[2]; n.fear = m[3]; n.trust = m[4]; } }
+    for (const n of this.residents) { const m = s.npcs?.[n.id]; if (m) { n.memory = m[0] || []; n.disposition = m[1] || 0; n.anger = m[2] || 0; n.fear = m[3] || 0; n.trust = m[4] || 0; n.dead = !!m[5]; if (n.dead) n.down = 1e9; if (m[6] !== null && m[6] !== undefined) n.lastMet = m[6]; } }
   }
 }

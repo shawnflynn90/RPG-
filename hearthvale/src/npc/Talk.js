@@ -96,6 +96,7 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
 
   open(n) {
     const g = this.game;
+    this.busy = false;
     this.npc = n;
     g.people.talking = n;
     n.face = Math.atan2(g.player.pos.x - n.x, g.player.pos.z - n.z);
@@ -131,7 +132,7 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
         houses: () => { g.ui.closePanel(); g.openHouses(this.town(n)); },
         room: () => {
           if (g.gold < 10) return 'Not enough gold';
-          g.gold -= 10; g.audio.coins(); g.ui.closePanel(); g.sleep(true); return null;
+          g.ui.closePanel(); if (g.sleep(true)) { g.gold -= 10; g.audio.coins(); } return null;
         },
         board: () => { g.ui.closePanel(); g.openBoard(this.town(n)); },
         bye: () => g.ui.closePanel(),
@@ -145,11 +146,11 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
         hire: () => { g.ui.closePanel(); this.hirePanel(n); },
         fire: () => { g.business.dismiss(n); this.log.push({ me: true, text: 'I won\'t need you at the shop any more.' }, { who: n.name, text: ['Oh. Right. Well, thanks for the work.', 'Hmph. Fine. Your loss.'][Math.floor(Math.random() * 2)] }); },
         story: (k) => { const lines = g.story.act(n, k); if (lines) this.log.push(...lines); },
-        qhear: (id) => { const q = g.quests.list.find((x) => x.id === id); this.log.push({ who: n.name, text: q.text }); this.pendingOffer = q; },
-        qaccept: (id) => { const q = g.quests.list.find((x) => x.id === id); g.quests.accept(q); this.log.push({ me: true, text: 'I\'ll do it.' }, { who: n.name, text: 'Thank you! Come back when it\'s done.' }); n.disposition = (n.disposition || 0) + 0.5; this.pendingOffer = null; },
+        qhear: (id) => { const q = g.quests.list.find((x) => x.id === id); if (!q) return; this.log.push({ who: n.name, text: q.text }); this.pendingOffer = q; },
+        qaccept: (id) => { const q = g.quests.list.find((x) => x.id === id); if (!q || q.state !== 'offered') { this.pendingOffer = null; return; } g.quests.accept(q); this.log.push({ me: true, text: 'I\'ll do it.' }, { who: n.name, text: 'Thank you! Come back when it\'s done.' }); n.disposition = (n.disposition || 0) + 0.5; this.pendingOffer = null; },
         qdecline: () => { this.log.push({ me: true, text: 'Sorry, not right now.' }, { who: n.name, text: 'Ah well. If you change your mind, you know where to find me.' }); this.pendingOffer = null; },
-        qturn: (id) => { const q = g.quests.list.find((x) => x.id === id); this.log.push({ me: true, text: 'It\'s done.' }, { who: n.name, text: ['Wonderful! Here, take this, you\'ve earned it.', 'Bless you! As promised.', 'You\'re a marvel. Thank you!'][Math.floor(Math.random() * 3)] }); g.quests.complete(q); },
-        qletter: () => { const q = g.quests.deliverTo(n); this.log.push({ me: true, text: `A letter for you, from ${q.giverName}.` }, { who: n.name, text: 'For me? How kind of you to bring it all this way. Here, for your trouble.' }); g.quests.complete(q); },
+        qturn: (id) => { const q = g.quests.list.find((x) => x.id === id); if (!q || !g.quests.ready(q)) return; this.log.push({ me: true, text: 'It\'s done.' }, { who: n.name, text: ['Wonderful! Here, take this, you\'ve earned it.', 'Bless you! As promised.', 'You\'re a marvel. Thank you!'][Math.floor(Math.random() * 3)] }); g.quests.complete(q); },
+        qletter: () => { const q = g.quests.deliverTo(n); if (!q) return; this.log.push({ me: true, text: `A letter for you, from ${q.giverName}.` }, { who: n.name, text: 'For me? How kind of you to bring it all this way. Here, for your trouble.' }); g.quests.complete(q); },
       },
       onClose: () => { if (g.people.talking === n) g.people.talking = null; this.npc = null; this.draft = ''; },
     });
@@ -274,14 +275,15 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
       }
     }
     if (!reply) reply = this.scripted(n, text);
-    if (this.npc !== n) return;
+    // (walked off mid-sentence: the next conversation mustn't be left waiting on this one)
     this.busy = false;
-    this.log.push({ who: n.name, text: reply.say });
-    if (Array.isArray(reply.options) && reply.options.length) this.options = reply.options.slice(0, 3).map(String);
-    if (reply.remember) { n.memory.push(String(reply.remember).slice(0, 160)); if (n.memory.length > 12) n.memory.shift(); }
+    if (this.npc !== n) return;
+    this.log.push({ who: n.name, text: String(reply.say).slice(0, 600) });
+    if (Array.isArray(reply.options) && reply.options.length) this.options = reply.options.slice(0, 3).map((o) => String(o).slice(0, 80));
+    if (reply.remember) { n.memory = n.memory || []; n.memory.push(String(reply.remember).slice(0, 160)); if (n.memory.length > 12) n.memory.shift(); }
     if (reply.mood === 'friendly') n.disposition = Math.min(5, (n.disposition || 0) + 0.5);
     if (reply.mood === 'annoyed') n.disposition = Math.max(-5, (n.disposition || 0) - 0.5);
-    if (reply.action) reply.action();
+    if (typeof reply.action === 'function') reply.action();
     g.ui.refresh();
   }
 

@@ -137,7 +137,15 @@ export class Chatter {
   }
 
   // ---------- speech bubbles ----------
+  // a line over someone's head for a few seconds (a newer line isn't cleared by an older one's timer)
+  flash(n, text, ms = 3500) {
+    this.bubble(n, text);
+    const tok = n.bubbleTok;
+    setTimeout(() => { if (n.bubbleTok === tok) this.bubble(n, null); }, ms);
+  }
+
   bubble(n, text) {
+    n.bubbleTok = (n.bubbleTok || 0) + 1;
     if (n.bubble) { n.body?.grp.remove(n.bubble); n.bubble.material.map.dispose(); n.bubble.material.dispose(); n.bubble = null; }
     if (!text || !n.body) return;
     const cv = document.createElement('canvas');

@@ -150,8 +150,8 @@ export class Horses {
     const nx = h.x + Math.sin(h.heading) * h.speed * dt, nz = h.z + Math.cos(h.heading) * h.speed * dt;
     const nh = g.world.height(nx, nz);
     if (nh < WATER - 1.0 || nh - h.y > 1.6) { h.speed *= 0.3; if (h !== g.player.riding) h.heading += 1.2; return false; }
-    const tmp = { x: nx, z: nz };
-    const hit = g.collision.resolve(tmp, 0.65, h.y + 0.3, h.y + 2.4, h.y + 0.6);
+    const tmp = { x: h.x, z: h.z };
+    const hit = g.collision.slide(tmp, nx - h.x, nz - h.z, 0.65, h.y + 0.3, h.y + 2.4, h.y + 0.6);
     g.nature.resolve(tmp, 0.65, h.y);
     h.x = tmp.x; h.z = tmp.z;
     const ground = Math.max(g.world.height(h.x, h.z), g.collision.groundAt(h.x, h.z, 0.4, h.y + 0.6));

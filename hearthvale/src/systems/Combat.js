@@ -36,7 +36,7 @@ export class Combat {
     if (s.stagger) { target.staggerT = Math.max(target.staggerT || 0, s.stagger); target.windup = 0; }
     if (s.knock) {
       const a = Math.atan2(target.x - g.player.pos.x, target.z - g.player.pos.z);
-      target.x += Math.sin(a) * s.knock * 0.6; target.z += Math.cos(a) * s.knock * 0.6;
+      g.collision.shove(target, Math.sin(a) * s.knock * 0.6, Math.cos(a) * s.knock * 0.6, target.P?.r ? target.P.r * 0.6 : 0.35);
     }
     if (s.label) { g.ui.xpPop(s.label); g.player.kick = 0.06; }
     return d;

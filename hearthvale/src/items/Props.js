@@ -200,9 +200,11 @@ export class Props {
     for (const p of this.list) if (!p.held && Math.abs(p.x - x) < r && Math.abs(p.z - z) < r) fn(p);
   }
 
-  serialize() {
-    return this.list.filter((p) => !p.held && !p.temp).map((p) => {
-      const o = [p.type, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.rot.toFixed(2)];
+  // what's carried is saved as set down at your feet, but stays in your arms in the game
+  serialize(feet) {
+    return this.list.filter((p) => (!p.held || feet) && !p.temp).map((p) => {
+      const at = p.held ? feet : p;
+      const o = [p.type, +at.x.toFixed(2), +(p.held ? feet.y + 0.05 : p.y).toFixed(2), +at.z.toFixed(2), +p.rot.toFixed(2)];
       if (p.data || p.owner || p.town) o.push({ d: p.data, o: p.owner, t: p.town });
       return o;
     });
@@ -216,6 +218,7 @@ export class Props {
   load(arr) {
     this.clear();
     for (const o of arr) {
+      if (!Array.isArray(o) || !ITEMS[o[0]] || ![o[1], o[2], o[3]].every(Number.isFinite)) continue;
       const ex = o[5] || {};
       this.spawn(o[0], o[1], o[2], o[3], o[4], { data: ex.d || null, owner: ex.o || null, town: ex.t || null, rest: true });
     }

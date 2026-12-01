@@ -201,7 +201,7 @@ export class Bandits {
     b.hurt = true;
     g.audio.hit();
     const a = Math.atan2(b.x - g.player.pos.x, b.z - g.player.pos.z);
-    b.x += Math.sin(a) * 0.4; b.z += Math.cos(a) * 0.4;
+    g.collision.shove(b, Math.sin(a) * 0.4, Math.cos(a) * 0.4, 0.35);
     g.skills.add('combat', 3);
     if (mult > 1) g.skills.add('stealth', 10);
     if (b.hp > 0) return;
