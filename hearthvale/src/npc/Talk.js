@@ -1,6 +1,7 @@
 // Conversations. When the game runs as a published Claude artifact, each townsperson's replies are written
 // live by Claude from who they are, what they are doing, what their town needs, and what they remember of
-// you. Everywhere else a small scripted conversation answers instead.
+// you. Everywhere else a scripted conversation answers instead, from the same life story (see Lives.js): ask
+// anyone about their family, their work, what worries them, their neighbours, and they answer as themselves.
 import { esc } from '../ui/UI.js';
 import { ITEMS } from '../items/Items.js';
 import { ROLES } from '../systems/Economy.js';
@@ -52,15 +53,16 @@ It is ${g.sky.timeString()} on day ${g.sky.day + 1}; you are ${doing}.
 ${f.t.name} has: ${f.shops.join(', ') || 'no shops'}; a market square with a well and stalls; a notice board where people post paid jobs.
 Jobs posted today: ${f.jobs.join('; ') || 'none'}.
 Empty houses the reeve is selling: ${f.sale.join('; ') || 'none'}.
-Nearby places: ${f.near.join('; ')}.
+Nearby places (only mention if asked for directions): ${f.near.join('; ')}.
 How life works here (only mention if relevant): anyone may fell trees, mine rocks, farm, build a house anywhere, cook, and open a shop by setting up a counter and stocking it; merchants buy and sell goods.
+${g.lives.sheet(n)}
 ${g.story.persona(n)}${n.traveller ? `\nYou are on the road, travelling between towns; you are not from here. You met the newcomer on the road.` : ''}${n.wild ? `\nYou don't live in a town: you live at ${g.places.list.find((p) => p.id === n.place)?.name || 'a place by the road'}, out on the road near ${f.t.name}. ${n.lore || ''}` : ''}
 ${this.questLine(n)}The newcomer is ${g.law.repWord(n.town)} in ${f.t.name}${(g.law.bounty[n.town] || 0) > 0 ? ' and is wanted by the guard for crimes here' : ''}.
 The newcomer ${f.owned ? `owns ${f.owned} house(s) in the valley` : 'owns no house yet'}${f.mine.length ? ` and runs these shops: ${f.mine.join(', ')}` : ''}. They have ${g.gold} gold.
 What you remember of the newcomer:
 ${mem}
 ${disp}
-Rules: stay fully in character; speak plainly with a light old-fashioned flavour; 1-3 sentences per reply; only know what someone in your position would; never mention being an AI or anything modern. You can gossip, give advice and directions, haggle, ask questions, or ask the newcomer for a favour.
+Rules: you are a real person with your own life, not a guide. Answer what was actually asked, as yourself: your family, your work, your worries, your opinions of people, the town's stories. Don't steer the talk to directions, other towns or how to play unless asked. Have opinions and moods; ask the newcomer things back now and then. Stay fully in character; speak plainly with a light old-fashioned flavour; 1-3 sentences per reply; only know what someone in your position would; never mention being an AI or anything modern. You can gossip, give advice, haggle, or ask the newcomer for a favour.
 Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoyed", "remember": "short note worth remembering, or empty", "options": ["three short things", "the newcomer", "might say next"]}`;
   }
 
@@ -105,7 +107,7 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
     if (!n.visitor && (n.hostile || n.fear >= 6 || n.fleeT > 0)) { this.confront(n); return; }
     this.log = [{ who: n.name, text: n.visitor ? this.greeting(n) : g.minds.greeting(n) }];
     this.pendingOffer = null;
-    this.options = ['Any work going?', 'Tell me about this place.', 'Any advice for a newcomer?'];
+    this.options = n.age === 'child' ? this.followUps(n) : ['Tell me about yourself.', ...this.followUps(n).filter((o) => o !== 'Tell me about yourself.').slice(0, 1), 'Any work going?'];
     const trader = g.economy.isTrader(n);
     this.faceNpc(n);
     g.ui.open({
@@ -288,40 +290,195 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
   }
 
   scripted(n, text) {
-    const g = this.game, f = this.facts(n), t = text.toLowerCase();
+    const g = this.game, f = this.facts(n), t = ' ' + text.toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9' ]+/g, ' ') + ' ';
+    const has = (re) => re.test(t);
     const say = (s, options) => ({ say: s, options });
     const mood = g.minds.mood(n);
+    const L = g.lives.of(n);
+    const pick = (a) => a[Math.floor(Math.random() * a.length)];
+    const fn = (p) => p.name.split(' ')[0];
+    n.asked = n.asked || new Set();
+    const topic = (k, note) => { const first = !n.asked.has(k); n.asked.add(k); if (first && note) { n.memory = n.memory || []; n.memory.push(note); if (n.memory.length > 12) n.memory.shift(); } return first; };
+    const friend = mood === 'friend' || (n.disposition || 0) >= 2 || g.law.repOf(n.town) >= 15;
+    const stranger = !(n.memory || []).length && g.law.repOf(n.town) < 8;
     if (/sorry|apolog|forgive/.test(t) && (mood === 'furious' || mood === 'annoyed' || mood === 'cold')) {
       if (Math.random() < 0.5) { g.minds.feel(n, { anger: -2, trust: 0.5 }); return say('...Hmph. Alright. Just don\'t let it happen again.', ['Thank you.', 'It won\'t.']); }
       return say('Words are cheap.', ['What can I do to make it right?', 'Fine. Goodbye.']);
     }
-    if (n.age === 'child') return say(['Wanna play tag? You\'re it!', 'Mum says I shouldn\'t talk to strangers.', 'Have you got any sweets?', 'I saw a wolf once! It was THIS big.', 'When I grow up I\'m going to be a knight!'][Math.floor(Math.random() * 5)], ['Run along now.', 'A knight, eh?', 'Goodbye.']);
-    if (mood === 'furious' || mood === 'cold') return say(['I\'ve nothing to say to you.', 'Leave me be.', 'Go away.'][Math.floor(Math.random() * 3)], ['I\'m sorry.', 'Goodbye.']);
-    if (mood === 'afraid' || mood === 'nervous') return say(['P-please, just... what do you want?', 'I don\'t want trouble...'][Math.floor(Math.random() * 2)], ['I won\'t hurt you.', 'Goodbye.']);
-    const offer = this.game.quests.forNpc(n).find((q) => q.state === 'offered');
-    if (offer && /work|job|help|favou?r|need/.test(t)) { this.pendingOffer = offer; return say(offer.text, ['I\'ll do it.', 'Not right now.']); }
-    if (/^i'?ll do it/.test(t) && this.pendingOffer) { const q = this.pendingOffer; this.pendingOffer = null; return { say: 'Thank you! Come back when it\'s done.', action: () => { if (q.state !== 'offered') return; for (const t of this.game.quests.accept(q) || []) this.log.push({ who: n.name, text: t }); } }; }
-    if (/work|job|money|earn|help/.test(t)) {
-      return say(f.jobs.length ? `Folk post jobs on the board by the well. Today: ${f.jobs[0]}${f.jobs[1] ? `, and ${f.jobs[1]}` : ''}.` : 'Nothing on the board today. Fell some timber and sell it to the carpenter, that always pays.', ['Where is the board?', 'What sells well?', 'Thanks.']);
-    }
-    if (/sell|buy|trade|price|pay/.test(t)) {
+    if (mood === 'furious' || mood === 'cold') return say(pick(['I\'ve nothing to say to you.', 'Leave me be.', 'Go away.']), ['I\'m sorry.', 'Goodbye.']);
+    if (mood === 'afraid' || mood === 'nervous') return say(pick(['P-please, just... what do you want?', 'I don\'t want trouble...']), ['I won\'t hurt you.', 'Goodbye.']);
+    const offer = g.quests.forNpc(n).find((q) => q.state === 'offered');
+    if (/^ i'?ll do it/.test(t) && this.pendingOffer) { const q = this.pendingOffer; this.pendingOffer = null; return { say: 'Thank you! Come back when it\'s done.', action: () => { if (q.state !== 'offered') return; for (const tx of g.quests.accept(q) || []) this.log.push({ who: n.name, text: tx }); } }; }
+    if (/not right now|^ no /.test(t) && this.pendingOffer) { this.pendingOffer = null; return say('Ah well. If you change your mind, you know where to find me.', this.followUps(n)); }
+    if (n.age === 'child') return this.childTalk(n, t, L);
+
+    // someone they know, by name
+    const town = g.towns.byTown.get(n.town);
+    const known = [...(town?.people || []), ...L.kin.map((k) => k.p)].filter((p) => p !== n && p.name);
+    const named = known.find((p) => new RegExp(`\\b${fn(p).toLowerCase()}\\b`).test(t));
+    const R = [];
+    const add = (re, fnc) => R.push([re, fnc]);
+    add(/\b(your name|who are you|who might you be|introduce)\b/, () => `${n.name}. ${n.job === 'townsfolk' ? 'I live here, that\'s about the size of it.' : `I'm the ${(JOB[n.job] || n.job).replace(/ \(.*/, '').replace(/^old /, '')} here.`}${stranger ? ' And you\'re the one they found on the beach, I\'d wager.' : ''}`);
+    add(/\b(how are you|how s it going|how is it going|how are things|how s life|how is life|how have you been|how was your day|how s your day|you well|you alright|how do you do)\b/, () => {
+      const m = { friend: 'All the better for seeing you.', happy: 'Can\'t complain. Well, I could, but who\'d listen?', warm: 'Well enough, thank you for asking.', neutral: 'Middling.', wary: 'Fine.', annoyed: 'I\'ve had better days.' }[mood] || 'Well enough.';
+      const doing = n.plan?.key === 'work' || n.plan?.key === 'stall' ? 'Busy, as you see.' : n.plan?.key === 'tavern' ? 'Enjoying a drink, until now.' : '';
+      return `${m} ${doing} ${pick([`Though I've had ${L.worry.split('.')[0]} on my mind.`, '', `Truth be told, I'm tired.`])}`.replace(/\s+/g, ' ').trim();
+    });
+    add(/\b(how old|your age)\b/, () => L.age > 60 ? `${L.age} this winter. Don't say I don't look it.` : `${L.age}. ${L.age > 40 ? 'Older than I feel, most days.' : 'Old enough to know better.'}`);
+    add(/\b(family|married|wife|husband|children|kids|son|daughter|brother|sister|parents|mother|father|mum|dad|alone|live with|anyone at home|sweetheart)\b/, () => {
+      topic('family', 'The newcomer asked about my family.');
+      const at = L.kin.filter((k) => !['employer', 'help'].includes(k.rel));
+      let s = at.length ? `I live with ${at.map((k) => `my ${k.rel} ${fn(k.p)}`).join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : pick(['I live alone. Suits me, mostly.', 'Just me and the mice.']);
+      if (L.absent.length) s += ` ${L.absent[0]}.`;
+      if (/mother|father|parents|mum|dad/.test(t) || Math.random() < 0.5) s += ` ${L.parents}`;
+      const kid = at.find((k) => k.rel === 'son' || k.rel === 'daughter');
+      if (kid && Math.random() < 0.6) s += ` ${fn(kid.p)}'s ${pick(['a handful', 'the light of my life', 'cleverer than me already', 'always off up some tree'])}.`;
+      return s;
+    });
+    add(/\b(where are you from|where were you born|where you from|grow up|grew up|born here|born|how long have you (lived|been)|from around here|from here)\b/, () => {
+      topic('from');
+      return L.born === 'here' ? `Born and raised here. ${L.age} years and I've never lived anywhere else.${L.age > 30 ? ' Been to the coast twice.' : ''}` : `I was born in ${L.born}. Came here ${L.yearsHere} years ago${L.spouse ? ` and met my ${L.kin.find((k) => k.p === L.spouse)?.rel}` : ''}${pick([', and never left.', '; it grows on you.', '. Still feel like the newcomer some days, so I know how you feel.'])}`;
+    });
+    add(/\b(any|got any|need|looking for|find) (work|job|jobs)\b|\bwork for (you|me)\b|\bjobs? (board|going)\b|\bearn\b|\bmake (some )?money\b/, () => {
+      if (offer) { this.pendingOffer = offer; return { quest: true, say: offer.text }; }
+      return f.jobs.length ? `Folk post jobs on the board by the well. Today: ${f.jobs[0]}${f.jobs[1] ? `, and ${f.jobs[1]}` : ''}.` : 'Nothing on the board today. Fell some timber and sell it to the carpenter, that always pays.';
+    });
+    add(/\b(favou?rite|for fun|free time|hobby|hobbies|pastime|rest day|spare time|enjoy|like to (eat|drink|do)|do you like|love)\b/, () => {
+      topic('likes', 'The newcomer asked what I enjoy.');
+      if (/\b(eat|food|dish|meal)\b/.test(t)) return `${L.food[0].toUpperCase() + L.food.slice(1)}. ${pick(['Nothing better.', 'My mother made the best in the valley.', 'I\'d walk a mile for it.'])}`;
+      if (/\b(drink|ale|wine|mead|cider)\b/.test(t)) return `${L.drink[0].toUpperCase() + L.drink.slice(1)}. ${pick(['In moderation. Mostly.', 'Ask the innkeeper, she knows.'])}`;
+      if (/\b(place|spot)\b/.test(t)) return `${L.spot[0].toUpperCase() + L.spot.slice(1)}. ${pick(['It\'s quiet there.', 'You can think there.'])}`;
+      return `When I get a moment? ${L.pastime[0].toUpperCase() + L.pastime.slice(1)}. And ${L.food}, if anyone's cooking. My favourite place is ${L.spot}.`;
+    });
+    add(/\b(what do you do|your (job|work|trade|craft)|how did you (become|start|get into|end up|come to be|come to)|do you like (your|being|the work|it here)|why did you become|enjoy (your|the) work|been doing this)\b/, () => {
+      topic('job', 'The newcomer asked about my work.');
+      return `${L.jobStory} ${pick([`I love ${L.jobLike}.`, `Best part's ${L.jobLike}.`])} ${pick([`Worst part? ${L.jobGripe[0].toUpperCase() + L.jobGripe.slice(1)}.`, `I could do without ${L.jobGripe}.`])}`.trim();
+    });
+    add(/\b(hate|can't stand|cannot stand|dislike|annoys you|bothers you)\b/, () => `${L.dislike[0].toUpperCase() + L.dislike.slice(1)}. ${pick(['Don\'t get me started.', 'There, I\'ve said it.', 'Can\'t abide it.'])}`);
+    add(/\b(worr|trouble|troubling|problem|wrong|afraid|scared|fear|sad|upset|on your mind|matter)\b/, () => {
+      topic('worry', 'The newcomer asked what was troubling me.');
+      if (offer) { this.pendingOffer = offer; return { quest: true, say: `Since you ask... ${offer.text}` }; }
+      return `${pick(['Honestly?', 'Since you ask...', 'Well...'])} ${L.worry[0].toUpperCase() + L.worry.slice(1)}.${friend ? ' Thank you for asking. Not many do.' : ''}`;
+    });
+    add(/\b(hope|dream|wish|future|someday|one day|plans|want out of life|if you could)\b/, () => { topic('hope', 'The newcomer asked about my hopes.'); return `${pick(['Me? I\'d like', 'What I want is', 'Someday I\'d like'])} ${L.hope}. ${pick(['Daft, maybe.', 'We\'ll see.', 'A body can dream.'])}`; });
+    add(/\b(secret|confess|tell me something|something nobody knows)\b/, () => friend ? (topic('secret', 'I told the newcomer a secret of mine.'), `${pick(['Between us?', 'Don\'t tell a soul.'])} ${L.secret[0].toUpperCase() + L.secret.slice(1)}.`) : pick(['Secrets? I hardly know you.', 'Buy me a drink and ask me again in a year.', 'Ha. Nice try, stranger.']));
+    add(/\b(remember|history|stories|story|old days|long ago|happened|used to|back then)\b/, () => pick([`I'll never forget ${L.event}.`, `They still talk about ${L.town.event}. My grandmother swore it was true.`]));
+    add(/\b(think of me|about me|like me|trust me|what do they say about me|opinion of me)\b/, () => {
+      const m = n.memory || [];
+      if (stranger) return pick(['I don\'t know you yet. You washed up from somewhere, that\'s all anyone knows.', 'Ask me when I know you better.']);
+      return friend ? pick(['You\'re alright. Better than alright.', 'I\'m glad you turned up in this town, if you want the truth.']) : (n.disposition || 0) < 0 ? 'I\'m still making up my mind, and you\'re not helping.' : `You've ${m.length > 2 ? 'been about a fair bit' : 'kept yourself to yourself'}. ${pick(['Can\'t say fairer than that.', 'Time will tell.'])}`;
+    });
+    add(/\b(news|gossip|rumou?rs?|heard anything|heard any|what's new|whats new|going on|happening)\b/, () => {
+      const rs = (g.minds.rumors[n.town] || []).slice(-3);
+      const v = L.views[Math.floor(Math.random() * L.views.length)];
+      const bits = [];
+      if (rs.length) bits.push(`Folk are talking about ${rs[rs.length - 1].text || 'the newcomer'}.`);
+      if (v) bits.push(g.lives.viewOf(n, v.p).replace(/^(\w+)\?/, (m, nm) => `${bits.length ? 'And have' : 'Have'} you met ${nm}?`));
+      bits.push(pick(['The wolves have been howling closer every night.', 'Prices are up again at the store.', 'They say there were lights at the barrows last week.', 'The Hearth\'s still cold. People don\'t like it.']));
+      return bits.join(' ');
+    });
+    add(/\b(hearth|ember|barrows?|hollow king|morvane|aldra|ghosts?|undead|the dead|lights in the hills|kindler)\b/, () => L.believer
+      ? pick(['Don\'t joke about the barrows. My grandfather saw the dead walk, once, the year the Hearth guttered.', 'The Ember kept the cold away for three hundred years. Now it\'s gone, and you feel it, don\'t you? In the evenings.'])
+      : pick(['Barrow kings and walking dead. Stories to keep children in bed.', 'The Hearth\'s a fire. Someone stole a coal. It\'s a crime, not a curse, whatever the old folk say.']));
+    add(/\b(neighbou?rs?|friends?|who (else|lives|should i (talk|speak))|anyone (else|interesting)|know anyone|get on with|enemies)\b/, () => {
+      topic('people');
+      const vs = L.views.slice(0, 2);
+      return vs.length ? vs.map((v) => g.lives.viewOf(n, v.p)).join(' ') : 'I keep myself to myself.';
+    });
+    add(/\b(tell me about (yourself|you)|about yourself|your life|who you are|your story)\b/, () => {
+      topic('self', 'The newcomer asked about my life.');
+      const fam = L.kin.find((k) => ['wife', 'husband'].includes(k.rel));
+      const kids = L.kin.filter((k) => ['son', 'daughter'].includes(k.rel));
+      const job = L.jobStory.includes(L.born) ? `These days I'm the ${(JOB[n.job] || n.job).replace(/ \(.*/, '')} here, and glad of it.` : L.jobStory;
+      return `Not much to tell. ${L.born === 'here' ? 'Born here' : `Came here from ${L.born} ${L.yearsHere} years back`}, ${L.age} years old${fam ? `, married to ${fn(fam.p)}` : ''}${kids.length ? `${fam ? ',' : ','} with ${kids.length > 1 ? `${kids.length} children` : `a ${kids[0].rel}`}` : ''}. ${job}`;
+    });
+    add(/\b(this (place|town|village|hamlet)|tell me about (the|your|this) (town|village|place)|what's it like here|whats it like here|like living here|about the town|about here)\b/, () => {
+      topic('town');
+      return `${f.t.name}? ${L.born === 'here' ? 'Home. Always has been.' : `I've been here ${L.yearsHere} years and it still surprises me.`} We're known for ${L.town.known}. ${pick([`Ask anyone about ${L.town.event}.`, `My favourite spot is ${L.spot}.`, `We've ${f.shops.slice(0, 3).join(', ').toLowerCase() || 'not much'}, and a market by the well.`])}`;
+    });
+    add(/\b(how do i get to|how (do|can) i get|which way|nearest (town|village)|next (town|village)|other (towns|villages)|nearby (towns?|villages?)|directions?|far is it)\b/, () => `Closest are ${f.near.slice(0, 3).join(', ')}. Follow the roads, and don't leave them after dark.`);
+    add(/\b(sell|buy|trade|price|prices|shop)\b/, () => {
       if (g.economy.isTrader(n)) return { say: 'Let\'s see what you need.', action: () => { g.ui.closePanel(); g.openTrade(n); } };
-      return say(`Try ${f.shops.slice(0, 2).join(' or ') || 'the market stalls'}. Cooked food fetches a fair price, and fine furniture more.`, ['Where can I cook?', 'Thanks.']);
+      return `Try ${f.shops.slice(0, 2).join(' or ').toLowerCase() || 'the market stalls'}. Cooked food fetches a fair price, and fine furniture more.`;
+    });
+    add(/\b(house|houses|home for sale|settle|build a house|somewhere to live|place to live)\b/, () => f.sale.length ? `The reeve is selling: ${f.sale.join('; ')}. Or take a hammer and build your own, anywhere you like.` : 'No houses empty here just now. Plenty of land, though. A hammer, planks and stone, and you can build your own.');
+    add(/\b(plank|planks|timber|logs?|chop|axe)\b/, () => 'Fell a tree with an axe and the logs fall where it lands. Saw them into planks at a workbench, or split them into firewood.');
+    add(/\b(stone|rock|iron|ore|mine|mining|pickaxe)\b/, () => 'Take a pickaxe to the rocks. Iron ore shows rusty in the hills; smelt two ore to a bar in a furnace with some firewood.');
+    add(/\b(cook|cooking|recipe|hungry|starving|meal)\b/, () => `A campfire roasts fish and meat, a stove makes stews, an oven bakes bread and pies. Me, I'd kill for ${L.food} right now.`);
+    add(/\b(flour|wheat|seeds?|crops?|plant|farming|grow)\b/, () => 'Till the ground with a hoe and plant seeds. Wheat and carrots take two days, potatoes three. Grind wheat at a millstone for flour.');
+    add(/\b(advice|tips?|what should i do|where (do|should) i start|newcomer)\b/, () => pick(['Get yourself an axe, a workbench and a roof. After that the valley\'s yours.', 'Help folk. Word gets round, and doors open.', `Stay on the roads after dark. And try ${L.food} at the tavern.`]));
+    add(/\b(weather|rain|raining|cold|warm|sunny|winter|summer)\b/, () => pick([`${g.sky.hour < 10 ? 'Chill this morning' : g.sky.hour > 19 ? 'Getting cold out' : 'Fair enough today'}. ${L.believer ? 'It\'s been colder since the Hearth went out. You can\'t tell me it hasn\'t.' : 'My knees say rain by tomorrow.'}`]));
+    add(/\b(stupid|idiot|ugly|fool|shut up|hate you|smell)\b/, () => { g.minds.feel(n, { anger: 2, trust: -1 }); n.disposition = (n.disposition || 0) - 0.5; return pick(['Charming. Is that how they talk where you washed up?', 'Mind your tongue.', 'And a good day to you too.']); });
+    add(/\b(beautiful|handsome|kind of you|lovely|wonderful|you're great|you are great|like you|nice)\b/, () => { n.disposition = (n.disposition || 0) + 0.3; return pick(['Oh, go on with you.', 'Well! That\'s nice to hear.', 'Flattery\'s free, I suppose. Thank you.']); });
+    add(/^ (hi|hello|hey|hail|good (morning|day|evening|afternoon)|greetings|well met) /, () => `${pick([this.log.length > 2 ? 'Hello again.' : 'Hello yourself.', `${g.sky.hour < 12 ? 'Morning' : g.sky.hour < 18 ? 'Afternoon' : 'Evening'}.`])} ${pick(['What can I do for you?', `I was just thinking about ${L.worry.split('.')[0]}.`, ''])}`.trim());
+    add(/\b(bye|goodbye|farewell|see you|thanks|thank you)\b/, () => pick(['Fare you well.', 'Mind how you go.', 'Come by again.']));
+
+    // a person they know, mentioned by name
+    if (named && !/\b(your name)\b/.test(t)) {
+      topic('people');
+      return say(this.style(n, g.lives.viewOf(n, named)), this.followUps(n));
     }
-    if (/house|home|live|settle|land|build/.test(t)) {
-      return say(f.sale.length ? `The reeve is selling: ${f.sale.join('; ')}. Or take a hammer and build your own, anywhere you like.` : 'No houses empty here just now. Plenty of land, though. A hammer, some planks and stone, and you can build your own.', ['How do I build?', 'Where do I get planks?']);
+    for (const [re, fnc] of R) {
+      if (!re.test(t)) continue;
+      const out = fnc();
+      if (out && typeof out === 'object') return out.quest ? say(out.say, ['I\'ll do it.', 'Not right now.']) : { ...out, options: this.followUps(n) };
+      return say(this.style(n, out), this.followUps(n));
     }
-    if (/plank|wood|timber|tree|log/.test(t)) return say('Fell a tree with an axe, and the logs fall where it lands. Saw them into planks at a workbench, or split them into firewood with a few axe blows.', ['And stone?', 'Thanks.']);
-    if (/stone|rock|iron|ore|mine/.test(t)) return say('Take a pickaxe to the rocks. Iron ore shows rusty in the hills; smelt two ore to a bar in a furnace with some firewood.', ['Thanks.']);
-    if (/cook|food|eat|hungry|restaurant|inn|meal/.test(t)) {
-      if (/restaurant|shop|business/.test(t)) return say('Want to run your own place? Build a shop counter, stock it with good cooking, hang a sign and add some chairs. Open it up and people will come, more if you\'re near a town or a road.', ['What sells best?', 'Thanks.']);
-      return say('A campfire roasts fish and meat. A stove makes stews and soups, an oven bakes bread and pies. Keep firewood in them.', ['Where do I get flour?', 'Thanks.']);
-    }
-    if (/flour|wheat|farm|seed|crop|grow/.test(t)) return say('Till the ground with a hoe and plant seeds. Wheat and carrots take two days, potatoes three. Grind wheat at a millstone for flour.', ['Thanks.']);
-    if (/where|town|place|direction|travel|go/.test(t)) return say(`Closest are ${f.near.slice(0, 3).join(', ')}. Follow the roads.`, ['Tell me about this place.', 'Thanks.']);
-    if (/place|about|town|here/.test(t)) return say(`${f.t.name}? Quiet, mostly. We have ${f.shops.join(', ').toLowerCase() || 'not much'}, and a market by the well.`, ['Any work going?', 'Any houses for sale?']);
-    if (/advice|tip|newcomer|start/.test(t)) return say('Get yourself an axe, a workbench and a roof over your head. After that the valley\'s yours. Folk pay well for a hot meal.', ['How do I build?', 'Any work going?']);
-    if (/bye|thank/.test(t)) return say('Fare you well.', ['Goodbye.']);
-    return say(['Is that so?', 'Hm. Can\'t say I know much about that.', 'You\'re a curious one.', 'Well, the harvest won\'t bring itself in.'][Math.floor(Math.random() * 4)], ['Any work going?', 'Tell me about this place.', 'Goodbye.']);
+    // something they've no answer for: they answer as themselves anyway, without repeating
+    n.fallbackN = (n.fallbackN || 0) + 1;
+    const fb = [
+      `Can't say I know much about that. ${L.worry ? `Truth is, I've had ${L.worry.split('.')[0]} on my mind.` : ''}`,
+      `Hm. You'd want to ask someone cleverer than me. ${L.views[0] ? `${fn(L.views[0].p)}, maybe.` : ''}`,
+      `That's a strange thing to ask. ${stranger ? 'Where did you say you washed up from?' : 'You\'re a curious one.'}`,
+      `I wouldn't know. I've been at ${n.job === 'townsfolk' ? 'the washing' : 'work'} since dawn and my head's full of ${L.jobGripe}.`,
+      `Couldn't tell you. Ask me about ${n.job === 'townsfolk' ? 'this town' : 'my trade'}, I know about that.`,
+    ];
+    return say(this.style(n, fb[(n.fallbackN + (n.id.length % 5)) % fb.length].trim()), this.followUps(n));
+  }
+
+  // children talk like children
+  childTalk(n, t, L) {
+    const pick = (a) => a[Math.floor(Math.random() * a.length)];
+    const ma = L.kin.find((k) => k.rel === 'mother'), pa = L.kin.find((k) => k.rel === 'father');
+    const sib = L.kin.find((k) => k.rel === 'brother' || k.rel === 'sister');
+    const say = (s) => ({ say: s, options: ['How old are you?', 'Where\'s your mum?', 'What do you want to be?', 'Goodbye.'] });
+    if (/\b(how old|age)\b/.test(t)) return say(`${L.age}! ${pick(['And a half.', 'Nearly ' + (L.age + 1) + '.'])}`);
+    if (/\b(mum|mother|dad|father|parents|family|brother|sister)\b/.test(t)) return say(`${ma ? `Mum's ${ma.p.name.split(' ')[0]}` : pa ? `Dad's ${pa.p.name.split(' ')[0]}` : 'I live with my gran'}${sib ? `, and my ${sib.rel} ${sib.p.name.split(' ')[0]} is ${pick(['annoying', 'all right I suppose', 'my best friend'])}` : ''}. ${pick(['They say I\'m not to talk to strangers.', 'Are you going to tell on me?'])}`);
+    if (/\b(want to be|grow up|dream|wish)\b/.test(t)) return say(`I'm going to be ${L.hope.replace(/^to (be )?/, '')}! ${pick(['You\'ll see.', 'Pip says I can\'t but I can.'])}`);
+    if (/\b(name|who are you)\b/.test(t)) return say(`${n.name.split(' ')[0]}. Who are YOU? Did you really come out of the sea?`);
+    return say(pick(['Wanna play tag? You\'re it!', 'Mum says I shouldn\'t talk to strangers.', 'Have you got any sweets?', 'I saw a wolf once! It was THIS big.', 'Did you really wash up on the beach? Were there mermaids?', `My favourite thing is ${L.food}.`]));
+  }
+
+  // the same words in their own voice
+  style(n, s) {
+    const tr = n.traits || [];
+    const r = (Math.abs(Math.sin((n.id.length * 7 + s.length) * 12.9898)) * 1e4) % 1;
+    if (/\?\s*$/.test(s) || /wash(ed)? up|beach/.test(s)) return s;
+    if (tr.includes('gruff') && r < 0.5) return `${['Hmph.', 'Aye.', 'Hm.'][Math.floor(r * 6) % 3]} ${s}`;
+    if (tr.includes('shy') && r < 0.5) return `Oh, um. ${s}`;
+    if (tr.includes('nosy') && r < 0.3) return `${s} ${['And you? What brings you to these parts?', 'Now tell me, where did you wash up from?', 'Who are your people, then?'][Math.floor(r * 6) % 3]}`;
+    if (tr.includes('kind') && r < 0.4) return `${s} ${['You take care, now.', 'Bless you for asking.'][Math.floor(r * 4) % 2]}`;
+    if (tr.includes('superstitious') && r < 0.35) return `${s} Touch wood.`;
+    if (tr.includes('witty') && r < 0.35) return `${s} Or so I tell people.`;
+    return s;
+  }
+
+  // what you might ask next: the things about them you haven't asked yet
+  followUps(n) {
+    const L = this.game.lives.of(n), asked = n.asked || new Set();
+    if (n.age === 'child') return ['How old are you?', 'Where\'s your mum?', 'What do you want to be?'];
+    const job = (JOB[n.job] || n.job).replace(/ \(.*/, '').replace(/^.* of /, '');
+    const opts = [];
+    if (this.game.quests.forNpc(n).some((q) => q.state === 'offered')) opts.push('Is something troubling you?');
+    if (!asked.has('family')) opts.push(L.kin.length ? 'Tell me about your family.' : 'Do you have family?');
+    if (!asked.has('job') && n.job !== 'townsfolk') opts.push(`How did you come to be a ${job}?`);
+    if (!asked.has('from')) opts.push('Where are you from?');
+    if (!asked.has('worry')) opts.push('What\'s on your mind lately?');
+    if (!asked.has('likes')) opts.push('What do you do for fun?');
+    if (!asked.has('hope')) opts.push('What do you hope for?');
+    if (!asked.has('people') && L.views[0]) opts.push(`What do you make of ${L.views[0].p.name.split(' ')[0]}?`);
+    if (!asked.has('town')) opts.push('Tell me about this town.');
+    opts.push('Heard any news?', 'Any work going?');
+    return opts.slice(0, 3);
   }
 }

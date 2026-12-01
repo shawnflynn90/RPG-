@@ -5,6 +5,8 @@ import { G } from '../world/World.js';
 import { RNG } from '../core/math.js';
 
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+import { genderOf } from '../npc/Lives.js';
+
 export const FIRST = ['Ada', 'Bram', 'Cora', 'Dunstan', 'Edda', 'Finn', 'Greta', 'Hugh', 'Ida', 'Jory', 'Kit', 'Lena', 'Mabel', 'Ned', 'Osric', 'Pip', 'Quinn', 'Rosa', 'Silas', 'Tilda', 'Ulric', 'Vera', 'Wat', 'Yara', 'Alder', 'Bess', 'Cedric', 'Dora', 'Elric', 'Fay', 'Gil', 'Hattie', 'Isolde', 'Jasper', 'Kate', 'Lorne', 'Maud', 'Nell', 'Oswin', 'Peg', 'Rowan', 'Sybil', 'Tam', 'Una', 'Walt', 'Wren', 'Agnes', 'Basil', 'Clem', 'Della'];
 export const LAST = ['Miller', 'Thatcher', 'Cooper', 'Fletcher', 'Ashdown', 'Brook', 'Hale', 'Marsh', 'Reed', 'Stone', 'Tanner', 'Wood', 'Barley', 'Fenn', 'Holt', 'Quill', 'Rook', 'Shaw', 'Thorne', 'Wick'];
 
@@ -465,6 +467,7 @@ export class Towns {
         id: `${t.id}p${n++}`, name: name(), female: rng.next() < 0.5, job, town: t.id, home, work, traits: [traits[rng.int(0, traits.length - 1)], traits[rng.int(0, traits.length - 1)]].filter((v, i, a) => a.indexOf(v) === i),
         skin: rng.int(0, 4), shirt: rng.int(0, 7), hair: rng.int(0, 5), age: rng.next() < 0.15 ? 'old' : 'adult', memory: [], disposition: 0,
       };
+      { const gf = genderOf(p.name); if (gf !== null) p.female = gf; } // a Kate is a woman, a Bram a man
       info.people.push(p); this.people.push(p);
       if (home) (home.residents = home.residents || []).push(p);
       return p;
@@ -484,7 +487,7 @@ export class Towns {
     // the town guard lives at the hall
     const hall = info.houses.find((h) => h.kind === 'hall');
     const nGuards = { city: 4, town: 3, village: 2, hamlet: 1 }[t.kind];
-    for (let k = 0; k < nGuards; k++) { const gd = mk('guard', hall || null, null); gd.female = false; gd.age = 'adult'; }
+    for (let k = 0; k < nGuards; k++) { const gd = mk('guard', hall || null, null); gd.female = genderOf(gd.name) ?? false; gd.age = 'adult'; }
     // market vendors live in the first homes
     const homes = info.houses.filter((h) => h.kind === 'home' && !h.forSale);
     info.stalls.forEach((st, k) => {
@@ -505,6 +508,7 @@ export class Towns {
         id: `${t.id}p${n++}`, name: name(extra.last), female: rng.next() < 0.5, job, town: t.id, home, work: null, traits: [traits[rng.int(0, traits.length - 1)], traits[rng.int(0, traits.length - 1)]].filter((v, i, a) => a.indexOf(v) === i),
         skin: extra.skin ?? rng.int(0, 4), shirt: rng.int(0, 7), hair: rng.int(0, 5), age: extra.age || (rng.next() < 0.15 ? 'old' : 'adult'), memory: [], disposition: 0,
       };
+      { const gf = genderOf(p.name); if (gf !== null) p.female = gf; } // a Kate is a woman, a Bram a man
       info.people.push(p); this.people.push(p);
       if (home) (home.residents = home.residents || []).push(p);
       return p;

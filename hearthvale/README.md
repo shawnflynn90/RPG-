@@ -182,9 +182,11 @@ On a phone or tablet, drag the left side of the screen to move and the right sid
   the shelf by itself, so you can take one without disturbing the rest.
 - **Towns and people.** 13 towns, villages and hamlets of timber-framed houses along main streets and back lanes, with
   shops, taverns, apothecaries, stables and market squares, home to over 600 people (families with children included) with homes, jobs and daily routines, each on their own hours: farmers hoe their fields and eat lunch out there, woodcutters chop in the woods, others do housework, tend the garden, shop, haggle at the market, sit on the porch or chat in the square, then supper at home or a seat at the tavern, and bed. People are solid: they step aside for each other and for you, and nobody passes through a wall, however hard they're hit (knockback, crowds and horses all move in small swept steps). They go in and out by the doors, use the stairs to reach the upper floor, and anyone chasing you indoors comes in through the door after you. Every building can
-  be entered and everything inside can be moved (people notice if you walk off with their things). Talk to anyone: when
-  the game runs as a Claude artifact, replies are written live by Claude from who they are and what they remember of you;
-  elsewhere a scripted conversation answers.
+  be entered and everything inside can be moved (people notice if you walk off with their things). Talk to anyone: everyone has a life of their own (an age, where they were born, the real family under
+  their roof, how they came to their trade, a worry, a hope, favourite food and haunts, opinions of named neighbours, a
+  secret for friends, the town's old stories). When the game runs as a Claude artifact, Claude writes their replies from
+  that life and what they remember of you; elsewhere a scripted conversation answers from the same life, so asking a
+  farmer about her children or the smith what he makes of the baker gets a real answer.
 - **The world.** A valley ringed by sea (about 5.8 km across for new games; saves from before the compact valley keep their 8 km one, and can move their character over from the title screen), with rolling meadows, forests, mountain ranges, lakes and roads
   between the towns, a day-night cycle, and synthesised ambient sound and music.
 

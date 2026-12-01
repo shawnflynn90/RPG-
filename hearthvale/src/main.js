@@ -31,6 +31,7 @@ import { SKIN, SHIRT } from './npc/People.js';
 import { People } from './npc/People.js';
 import { Animals } from './npc/Animals.js';
 import { Talk } from './npc/Talk.js';
+import { Lives } from './npc/Lives.js';
 import { Player } from './player/Player.js';
 import { Audio } from './audio/Audio.js';
 import { UI, esc } from './ui/UI.js';
@@ -153,6 +154,7 @@ class Game {
     this.people = new People(this);
     this.animals = new Animals(this);
     this.horses = new Horses(this);
+    this.lives = new Lives(this);
     this.talk = new Talk(this);
     this.skills = new Skills(this);
     this.law = new Law(this);
