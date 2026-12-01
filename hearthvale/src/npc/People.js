@@ -53,7 +53,12 @@ export function bodyParts(n, townIdx) {
     for (const s of [-1, 1]) g.box(0.03, 0.06, 0.05, { x: s * 0.13, y: 0.73, color: skin }); // ears
     if (bandit) {
       g.box(0.25, 0.1, 0.06, { y: 0.66, z: -0.12, color: [0.15, 0.13, 0.12] }); // mask
-      if (n.job === 'chief') { g.sphere(0.15, { y: 0.84, sy: 0.75, color: [0.45, 0.38, 0.32] }); g.cone(0.04, 0.16, 4, { x: 0.12, y: 0.95, rz: -0.6, color: [0.85, 0.82, 0.75] }); g.cone(0.04, 0.16, 4, { x: -0.12, y: 0.95, rz: 0.6, color: [0.85, 0.82, 0.75] }); }
+      const K = n.kit || {};
+      if (K.body === 'leather_armor') { g.box(0.44, 0.5, 0.26, { y: 0.3, color: [0.45, 0.28, 0.15] }); g.box(0.06, 0.52, 0.27, { x: 0.1, y: 0.3, rz: 0.5, color: [0.25, 0.16, 0.09] }); }
+      if (K.head === 'iron_helm') { g.sphere(0.15, { y: 0.84, sy: 0.75, color: [0.55, 0.56, 0.6] }); g.box(0.025, 0.12, 0.02, { y: 0.74, z: -0.14, color: [0.5, 0.52, 0.56] }); }
+      else if (K.head === 'leather_cap') g.sphere(0.145, { y: 0.84, sy: 0.7, color: [0.42, 0.28, 0.16] });
+      else if (K.head === null && n.job !== 'chief') g.box(0.25, 0.08, 0.25, { y: 0.88, color: hair });
+      else if (n.job === 'chief') { g.sphere(0.15, { y: 0.84, sy: 0.75, color: [0.45, 0.38, 0.32] }); g.cone(0.04, 0.16, 4, { x: 0.12, y: 0.95, rz: -0.6, color: [0.85, 0.82, 0.75] }); g.cone(0.04, 0.16, 4, { x: -0.12, y: 0.95, rz: 0.6, color: [0.85, 0.82, 0.75] }); }
       else { g.cone(0.17, 0.32, 8, { y: 0.95, color: [0.2, 0.18, 0.16] }); g.box(0.27, 0.32, 0.08, { y: 0.72, z: 0.11, color: [0.2, 0.18, 0.16] }); }
     } else if (guard) {
       g.sphere(0.15, { y: 0.84, sy: 0.75, color: [0.62, 0.64, 0.68] });
@@ -78,10 +83,20 @@ export function bodyParts(n, townIdx) {
     g.box(0.07, 0.08, 0.1, { y: 0.56, color: skin }); // neck
   });
   const leg = mk(2, (g) => { g.box(0.15, 0.72, 0.16, { y: -0.36, color: legsCol }); g.box(0.16, 0.13, 0.25, { y: -0.74, z: -0.035, color: [0.22, 0.15, 0.1] }); });
-  const armL = mk(3, (g) => { g.box(0.12, 0.5, 0.13, { y: -0.25, color: shirt }); g.box(0.1, 0.12, 0.1, { y: -0.56, color: skin }); });
+  const armL = mk(3, (g) => {
+    g.box(0.12, 0.5, 0.13, { y: -0.25, color: shirt }); g.box(0.1, 0.12, 0.1, { y: -0.56, color: skin });
+    if (bandit && n.kit?.shield) { g.cyl(0.26, 0.26, 0.04, 10, { x: -0.09, y: -0.38, rz: 1.5708, color: [0.5, 0.36, 0.2] }); g.cyl(0.06, 0.06, 0.05, 8, { x: -0.11, y: -0.38, rz: 1.5708, color: [0.45, 0.45, 0.48] }); }
+  });
   const armR = mk(4, (g) => {
     g.box(0.12, 0.5, 0.13, { y: -0.25, color: shirt }); g.box(0.1, 0.12, 0.1, { y: -0.56, color: skin });
-    if (bandit) { g.cyl(0.018, 0.018, 0.14, 6, { y: -0.6, z: -0.08, rx: 1.5, color: [0.35, 0.22, 0.12] }); g.box(0.02, 0.06, 0.7, { y: -0.6, z: -0.5, color: [0.72, 0.74, 0.78] }); g.box(0.03, 0.03, 0.16, { y: -0.6, z: -0.15, rx: 0, ry: 1.57, color: [0.5, 0.42, 0.3] }); }
+    if (bandit) {
+      // whatever they're actually carrying
+      const w = n.kit?.weapon || 'sword', RUST = [0.5, 0.33, 0.22], STEELC = [0.72, 0.74, 0.78], WOODC = [0.35, 0.22, 0.12];
+      if (w === 'rusty_dagger' || w === 'knife') { g.cyl(0.016, 0.016, 0.12, 6, { y: -0.6, z: -0.07, rx: 1.5, color: WOODC }); g.box(0.018, 0.045, 0.3, { y: -0.6, z: -0.28, color: w === 'knife' ? STEELC : RUST }); }
+      else if (w === 'old_axe' || w === 'axe') { g.cyl(0.018, 0.018, 0.62, 6, { y: -0.6, z: -0.28, rx: 1.5, color: WOODC }); g.box(0.03, 0.16, 0.14, { y: -0.54, z: -0.54, color: w === 'axe' ? STEELC : RUST }); }
+      else if (w === 'mace') { g.cyl(0.02, 0.02, 0.55, 6, { y: -0.6, z: -0.25, rx: 1.5, color: WOODC }); g.sphere(0.07, { y: -0.6, z: -0.56, color: [0.45, 0.45, 0.48] }); }
+      else { g.cyl(0.018, 0.018, 0.14, 6, { y: -0.6, z: -0.08, rx: 1.5, color: WOODC }); g.box(0.02, 0.06, 0.7, { y: -0.6, z: -0.5, color: STEELC }); g.box(0.03, 0.03, 0.16, { y: -0.6, z: -0.15, rx: 0, ry: 1.57, color: [0.5, 0.42, 0.3] }); }
+    }
     else if (n.job === 'woodcutter') { g.cyl(0.018, 0.018, 0.7, 6, { y: -0.55, z: -0.1, rx: 1.5, color: C.wood }); g.box(0.03, 0.12, 0.14, { y: -0.58, z: -0.44, color: [0.5, 0.52, 0.56] }); }
     else if (n.job === 'smith') { g.cyl(0.016, 0.016, 0.35, 6, { y: -0.6, z: -0.1, rx: 1.5, color: C.wood }); g.box(0.07, 0.07, 0.13, { y: -0.6, z: -0.28, color: [0.4, 0.4, 0.42] }); }
   });
@@ -182,7 +197,7 @@ export class People {
     b.grp.rotation.set(0, n.face + Math.PI, 0);
     b.hips.rotation.set(0, 0, 0);
     b.hips.position.set(0, 0.86, 0);
-    const moving = n.moving;
+    const moving = n.moving && !n.down; // the fallen don't walk
     b.phase += dt * (moving ? (n.run ? 11 : 7) : 2);
     let leg = 0, arm = 0;
     if (moving) { leg = Math.sin(b.phase) * (n.run ? 0.8 : 0.5); arm = -leg * 0.8; }

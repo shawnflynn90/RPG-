@@ -55,6 +55,10 @@ On a phone or tablet, drag the left side of the screen to move and the right sid
   how you got there. Smoke rises over rooftops inland. On the way up, Old Maud in the cottage by the water will call
   you over, ask who you are, and send you on with her late husband's clothes, boots, a little food and a few coins.
   Nobody in the valley knows your face: expect "You're not from around here, are you?" until they get to know you.
+- **Bandits carry real gear.** Each one has their own loadout (a rusty dagger, a hunting knife, an old hatchet, an
+  axe or a sword; the chief a sword or a mace; a hood, cap or helm; sometimes leather armour, boots or a shield), you
+  can see it on them, it sets how hard they hit and how well they block, and when they fall some of it drops: the
+  weapon more often than not, the chief's always.
 - **Set up for every job.** Nobody sends a castaway off empty-handed. Take on a favour and whoever asked makes sure you
   can do it: the tools you lack (a rusty dagger before a fight, an old hatchet for firewood, a worn pickaxe and just
   enough ore, firewood and a handle stick for the smith's test, a spare rod for the fisher), just enough material for

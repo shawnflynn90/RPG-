@@ -2,11 +2,28 @@
 // cutthroats with a chief. They lounge about until they notice you, then the whole camp comes at you.
 // Sneak in, strike from the shadows, or fight it out. Cleared camps are taken over by a new band after a week.
 import { RNG } from '../core/math.js';
+import { ITEMS } from '../items/Items.js';
 import { G, HALF, SCALE } from '../world/World.js';
 
 const NAMES = ['Grim', 'Scab', 'Rook', 'Mags', 'Crow', 'Tamsin', 'Vex', 'Hobb', 'Nettle', 'Grub', 'Ash', 'Slate', 'Moll', 'Gutter'];
 const CHIEFS = ['Black Ned', 'Red Moll', 'Ulf the Grey', 'One-Eyed Jory', 'Mad Gilda', 'Hask the Knife', 'Old Wolf Bram', 'Sly Winnifred'];
-const LOOT = [['bandit_hood', 0.4], ['leather_cap', 0.15], ['leather_boots', 0.15], ['leather_armor', 0.08], ['sword', 0.06], ['wooden_shield', 0.08], ['bread', 0.3], ['sausage', 0.2], ['potion_heal', 0.12]];
+const LOOT = [['bread', 0.3], ['sausage', 0.2], ['potion_heal', 0.15]];
+// what a bandit carries: a weapon, something on their head, and sometimes armour, boots or a shield. You see it on
+// them, it changes how hard they hit and how well they block, and some of it comes off when they fall.
+const WEAPONS = [['rusty_dagger', 35, 8], ['knife', 15, 9], ['old_axe', 20, 10], ['axe', 10, 11], ['sword', 20, 12]];
+const CHIEF_WEAPONS = [['sword', 60, 15], ['mace', 40, 17]];
+const roll = (table) => { const t = table.reduce((a, e) => a + e[1], 0); let r = Math.random() * t; for (const e of table) { r -= e[1]; if (r <= 0) return e; } return table[0]; };
+function loadout(chief) {
+  const [weapon, , dmg] = roll(chief ? CHIEF_WEAPONS : WEAPONS);
+  const r = Math.random;
+  return {
+    weapon, dmg,
+    head: chief ? (r() < 0.5 ? 'iron_helm' : 'leather_cap') : r() < 0.6 ? 'bandit_hood' : r() < 0.65 ? 'leather_cap' : null,
+    body: r() < (chief ? 0.8 : 0.3) ? 'leather_armor' : null,
+    feet: r() < (chief ? 0.6 : 0.35) ? 'leather_boots' : null,
+    shield: r() < (chief ? 0.4 : 0.15) ? 'wooden_shield' : null,
+  };
+}
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 export class Bandits {
@@ -95,12 +112,13 @@ export class Bandits {
     const n = c.size;
     for (let k = 0; k < n; k++) {
       const chief = k === 0;
+      const kit = loadout(chief);
       const a = k / n * 6.28, r = chief ? 2.5 : 4 + (k % 2);
       const b = {
         id: `${c.id}b${k}`, bandit: true, camp: c.id, name: chief ? c.chief : `${pick(NAMES)} the bandit`, job: chief ? 'chief' : 'bandit',
         female: Math.random() < 0.3, skin: k % 5, shirt: 6, hair: k % 6, age: 'adult', traits: ['gruff'], memory: [],
         x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r, face: a + Math.PI, hp: chief ? 140 : 55, maxHp: chief ? 140 : 55,
-        dmg: chief ? 15 : 9, guard: chief ? 0.4 : 0.12, state: 'idle', pose: k % 3 ? 'sitGround' : 'stand', t: Math.random() * 5, home: { x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r }, atkT: 0, windup: 0, aware: 0,
+        kit, dmg: kit.dmg, guard: (chief ? 0.3 : 0.08) + (kit.shield ? 0.2 : 0), state: 'idle', pose: k % 3 ? 'sitGround' : 'stand', t: Math.random() * 5, home: { x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r }, atkT: 0, windup: 0, aware: 0,
       };
       b.y = g.world.height(b.x, b.z);
       g.people.makeBody(b);
@@ -145,7 +163,7 @@ export class Bandits {
 
   think(b, dt) {
     const g = this.game, P = g.player;
-    if (b.dead) { b.down = 999; g.people.pose(b, dt); return; }
+    if (b.dead) { b.down = 999; b.moving = false; b.run = false; b.windup = 0; g.people.pose(b, dt); return; }
     const c = this.campOf(b);
     const dx = P.pos.x - b.x, dz = P.pos.z - b.z, d = Math.abs(P.pos.y - b.y) > 8 ? 999 : Math.hypot(dx, dz);
     // spotting the player alerts the whole camp
@@ -209,8 +227,15 @@ export class Bandits {
     g.people.say(b, pick(['Argh...', 'Curse you...', 'Ugh!']));
     // what they were carrying
     g.props.pop('coin_pouch', b.x, b.y + 0.8, b.z, 1);
-    for (const [it, p] of LOOT) if (Math.random() < p * (b.job === 'chief' ? 2.5 : 1)) g.props.pop(it, b.x, b.y + 0.8, b.z, 1.2);
-    if (b.job === 'chief') { g.story?.onChiefKilled(b.camp, b); g.props.pop('coin_pouch', b.x, b.y + 0.8, b.z, 1); g.props.pop(Math.random() < 0.5 ? 'iron_helm' : 'leather_armor', b.x, b.y + 0.8, b.z, 1.2); }
+    b.moving = false; b.run = false; b.windup = 0;
+    // what they were carrying: the weapon more often than not, and now and then a bit of their gear
+    const chief = b.job === 'chief', kit = b.kit || {}, dropped = [];
+    if (kit.weapon && Math.random() < (chief ? 1 : 0.6)) dropped.push(kit.weapon);
+    for (const slot of ['head', 'body', 'feet', 'shield']) if (kit[slot] && Math.random() < (chief ? 0.6 : slot === 'head' ? 0.45 : 0.35)) dropped.push(kit[slot]);
+    for (const it of dropped) g.props.pop(it, b.x, b.y + 0.8, b.z, 1.2);
+    if (dropped.length) g.ui.toast(`${b.name.replace(' the bandit', '')} dropped: ${dropped.map((id) => ITEMS[id]?.name || id).join(', ')}.`);
+    for (const [it, p] of LOOT) if (Math.random() < p * (chief ? 2.5 : 1)) g.props.pop(it, b.x, b.y + 0.8, b.z, 1.2);
+    if (b.job === 'chief') { g.story?.onChiefKilled(b.camp, b); g.props.pop('coin_pouch', b.x, b.y + 0.8, b.z, 1); }
     g.skills.add('combat', b.job === 'chief' ? 60 : 25);
     g.stats.bandits = (g.stats.bandits || 0) + 1;
     const c = this.campOf(b);
