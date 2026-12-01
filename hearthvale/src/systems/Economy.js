@@ -10,8 +10,8 @@ export const ROLES = {
 };
 
 export const SHOP_STOCK = {
-  store: ['clay_jar', 'candle', 'mug', 'book', 'bread', 'apple', 'potato', 'carrot', 'wheat_seeds', 'carrot_seeds', 'firewood', 'plank', 'stick', 'stone', 'rope', 'torch', 'lantern', 'fishing_rod', 'hoe', 'chest', 'barrel', 'crate', 'chair', 'table', 'bed', 'rug', 'flowers', 'counter', 'sign'],
-  smith: ['iron_ingot', 'iron_ore', 'axe', 'pickaxe', 'hammer', 'hoe', 'knife', 'sword', 'lantern', 'anvil', 'stove', 'furnace'],
+  store: ['leather_cap', 'leather_boots', 'fur_cloak', 'clay_jar', 'candle', 'mug', 'book', 'plate', 'bowl', 'bucket', 'bread', 'apple', 'potato', 'carrot', 'wheat_seeds', 'carrot_seeds', 'firewood', 'plank', 'stick', 'stone', 'rope', 'torch', 'lantern', 'fishing_rod', 'hoe', 'chest', 'barrel', 'crate', 'chair', 'table', 'bed', 'rug', 'flowers', 'counter', 'sign'],
+  smith: ['iron_ingot', 'iron_ore', 'axe', 'pickaxe', 'hammer', 'hoe', 'knife', 'sword', 'iron_helm', 'chainmail', 'wooden_shield', 'iron_shield', 'lantern', 'anvil', 'stove', 'furnace'],
   baker: ['bread', 'berry_pie', 'apple_pie', 'flour', 'wheat', 'wheat_seeds', 'oven', 'quern'],
   carpenter: ['plank', 'log', 'stick', 'rope', 'workbench', 'tanning_rack', 'keg', 'chair', 'stool', 'table', 'bench', 'bed', 'chest', 'barrel', 'crate', 'shelf', 'counter', 'sign'],
   innkeeper: ['stew', 'roast_meat', 'cooked_fish', 'bread', 'mushroom_soup', 'fish_chowder', 'apple_pie', 'ale', 'cider'],
@@ -26,7 +26,7 @@ export const SHOP_STOCK = {
 // what each kind of trader will buy from you
 const BUYS = {
   store: (d) => d.cat !== 'quest',
-  smith: (d) => ['iron_ore', 'iron_ingot', 'stone'].includes(d.id) || d.cat === 'tool',
+  smith: (d) => ['iron_ore', 'iron_ingot', 'stone'].includes(d.id) || d.cat === 'tool' || d.cat === 'gear',
   baker: (d) => ['wheat', 'flour', 'berries', 'apple', 'egg'].includes(d.id) || d.cat === 'dish',
   carpenter: (d) => ['log', 'plank', 'stick', 'firewood'].includes(d.id) || d.cat === 'furniture' || d.cat === 'station',
   innkeeper: (d) => d.cat === 'food' || d.cat === 'dish' || d.cat === 'crop',

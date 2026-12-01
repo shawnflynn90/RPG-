@@ -240,6 +240,7 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
     this.draft = '';
     this.log.push({ me: true, text });
     this.busy = true;
+    g.skills.add('speech', 1);
     g.ui.refresh();
     let reply = null;
     if (this.ai) {

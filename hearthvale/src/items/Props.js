@@ -53,7 +53,8 @@ export class Props {
     this.game.scene.remove(p.mesh);
     const i = this.list.indexOf(p);
     if (i >= 0) this.list.splice(i, 1);
-    this.wakeAround(p.x, p.y + p.def.hy, p.z, Math.max(p.def.hx, p.def.hz) + 0.6);
+    if (p.def.boards) this.wakeAround(p.x, p.y, p.z, Math.max(p.def.hx, p.def.hz) + 0.1, 0.05, p.def.hy + 0.1);
+    else this.wakeAround(p.x, p.y + p.def.hy, p.z, Math.max(p.def.hx, p.def.hz) + 0.05);
   }
 
   sync(p) {
@@ -76,6 +77,7 @@ export class Props {
       // shelves: things can sit on every board, not just on top
       if (p.def.boards) {
         c.noStand = true;
+        c.noProps = true; // things sit inside the shelf's frame
         p.cols = p.def.boards.map((by) => {
           const b = this.game.collision.addBox(p.x, p.z, p.def.hx - 0.03, p.def.hz - 0.01, p.rot, p.y + by - 0.04, p.y + by, 'prop');
           b.noBlock = true; b.noCeil = true; b.prop = p;
@@ -98,10 +100,11 @@ export class Props {
     this.awake.add(p);
   }
 
-  wakeAround(x, y, z, r) {
+  // wake only what was resting on the thing that moved (its base near height y), not its neighbours
+  wakeAround(x, y, z, r, below = 0.15, above = 0.12) {
     for (const q of this.list) {
       if (!q.resting || q.held) continue;
-      if (Math.abs(q.x - x) < r + q.def.hx && Math.abs(q.z - z) < r + q.def.hz && q.y >= y - 2 && q.y < y + 4) this.wake(q);
+      if (Math.abs(q.x - x) < r && Math.abs(q.z - z) < r && q.y >= y - below && q.y <= y + above) this.wake(q);
     }
   }
 
@@ -127,7 +130,7 @@ export class Props {
       // walls stop sideways motion
       const r = Math.min(p.def.hx, p.def.hz, 0.25);
       this.tmp.set(p.x, 0, p.z);
-      if (g.collision.resolve(this.tmp, r, p.y + 0.1, p.y + p.def.hy, p.y + 0.12)) {
+      if (g.collision.resolve(this.tmp, r, p.y + 0.1, p.y + p.def.hy, p.y + 0.12, 'noProps')) {
         p.x = this.tmp.x; p.z = this.tmp.z; p.vx *= -0.2; p.vz *= -0.2;
       }
       let ground = this.surfaceAt(p.x, p.z, Math.min(p.def.hx, p.def.hz) * 0.6, p.y + 0.2);

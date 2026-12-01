@@ -89,7 +89,7 @@ export class Player {
     let sprinting = (input.down('ShiftLeft') || input.down('ShiftRight') || input.down('Sprint')) && ax.y > 0.2 && !this.crouch && !this.exhausted && load < 1;
     let speed = this.crouch ? 1.9 : 4.4;
     if (sprinting) speed = 7.8;
-    speed *= g.alchemy.speedMult();
+    speed *= g.alchemy.speedMult() * (1 + (g.skills.level('athletics') - 1) * 0.012);
     if (load >= 1) speed *= 0.55; // over-burdened
     else if (g.held && g.held.def.w > 20) speed *= 0.8;
 
@@ -100,7 +100,9 @@ export class Player {
     if (this.swimming) speed = sprinting ? 3.6 : 2.4;
     if (depth > 0.6 && !this.swimming) speed *= 0.65;
     if (sprinting && (ax.x || ax.y)) {
-      this.stamina -= dt * (this.swimming ? 12 : 14);
+      this.stamina -= dt * (this.swimming ? 12 : 14) * Math.max(0.5, 1 - (g.skills.level('athletics') - 1) * 0.025);
+      this.runXp = (this.runXp || 0) + dt * Math.hypot(this.vel.x, this.vel.z);
+      if (this.runXp > 40) { this.runXp = 0; g.skills.add('athletics', 2); }
       if (this.stamina <= 0) { this.stamina = 0; this.exhausted = true; }
     }
     this.vitals(dt, sprinting);
@@ -138,7 +140,8 @@ export class Player {
       this.onGround = false;
     } else {
       if ((input.hit('Space') || input.hit('Jump')) && this.onGround && !steep && this.stamina > 5) {
-        this.vel.y = this.crouch ? 4.5 : 6.6;
+        this.vel.y = (this.crouch ? 4.5 : 6.6) * (1 + (g.skills.level('athletics') - 1) * 0.008);
+        if (Math.random() < 0.3) g.skills.add('athletics', 1);
         this.onGround = false;
         this.stamina -= 5;
       }
@@ -213,7 +216,9 @@ export class Player {
   ride(dt, input, ax) {
     const g = this.game, h = this.riding;
     const gallop = input.down('ShiftLeft') || input.down('ShiftRight') || input.down('Sprint');
-    const target = ax.y > 0.2 ? (gallop ? 13 * g.alchemy.speedMult() : 6) : ax.y < -0.2 ? -2 : 0;
+    const target = ax.y > 0.2 ? (gallop ? 13 * g.alchemy.speedMult() * (1 + (g.skills.level('riding') - 1) * 0.015) : 6) : ax.y < -0.2 ? -2 : 0;
+    this.rideXp = (this.rideXp || 0) + dt * Math.abs(h.speed);
+    if (this.rideXp > 60) { this.rideXp = 0; g.skills.add('riding', 2); }
     h.speed += (target - h.speed) * Math.min(1, dt * (Math.abs(target) > Math.abs(h.speed) ? 1.4 : 3));
     // the horse turns toward where you look; A and D rein it round
     this.yaw -= ax.x * 1.7 * dt;
@@ -268,11 +273,16 @@ export class Player {
   // struck by something; a raised sword facing the attacker turns most of the blow
   hurt(n, cause, from) {
     if (this.game.dying) return;
+    const g = this.game;
     if (this.blocking && from) {
       const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
       const dx = from.x - this.pos.x, dz = from.z - this.pos.z, d = Math.hypot(dx, dz) || 1;
-      if ((dx * fx + dz * fz) / d > 0.3) { n *= 0.25; this.stamina = Math.max(0, this.stamina - 10); this.game.audio.clang(); this.game.skills.add('combat', 1); }
+      const block = g.gear?.shield ? ITEMS[g.gear.shield].gear.block : 0.75;
+      if ((dx * fx + dz * fz) / d > 0.3) { n *= 1 - block; this.stamina = Math.max(0, this.stamina - 10); g.audio.clang(); g.skills.add('combat', 1); }
     }
+    // armour soaks part of every blow
+    const armor = g.gearStat ? g.gearStat('armor') : 0;
+    n *= 40 / (40 + armor);
     this.health -= n;
     this.lastHurt = this.game.time;
     this.game.audio.hit();
@@ -314,11 +324,7 @@ export class Player {
     this.viewHemi = hemi;
     this.hand = new THREE.Group();
     this.viewScene.add(this.hand);
-    const g = new Geo(500);
-    g.box(0.11, 0.11, 0.42, { z: 0.22, color: [0.42, 0.33, 0.24] }); // sleeve
-    g.box(0.09, 0.08, 0.1, { z: -0.02, color: [0.86, 0.66, 0.52] }); // hand
-    g.box(0.025, 0.06, 0.09, { x: 0.055, y: 0.01, z: -0.04, color: [0.86, 0.66, 0.52] }); // thumb
-    this.arm = new THREE.Mesh(g.build(), this.game.mat);
+    this.arm = new THREE.Mesh(this.armGeo([0.86, 0.66, 0.52], [0.42, 0.33, 0.24]), this.game.mat);
     this.hand.add(this.arm);
     this.torchLight = new THREE.PointLight(0xffa860, 0, 16, 1.4);
     this.game.scene.add(this.torchLight);
@@ -328,10 +334,28 @@ export class Player {
     this.flame.add(core);
     this.flame.visible = false;
     this.hand.add(this.flame);
+    this.shieldMesh = new THREE.Mesh(undefined, this.game.mat);
+    this.shieldMesh.visible = false;
+    this.viewScene.add(this.shieldMesh);
     this.toolMesh = new THREE.Mesh(undefined, this.game.mat);
     this.toolMesh.visible = false;
     this.hand.add(this.toolMesh);
     this.toolId = null;
+  }
+
+  armGeo(skin, sleeve) {
+    const g = new Geo(500);
+    g.box(0.11, 0.11, 0.42, { z: 0.22, color: sleeve }); // sleeve
+    g.box(0.115, 0.05, 0.05, { z: 0.02, color: sleeve.map((c) => c * 0.8) }); // cuff
+    g.box(0.09, 0.08, 0.1, { z: -0.02, color: skin }); // hand
+    g.box(0.025, 0.06, 0.09, { x: 0.055, y: 0.01, z: -0.04, color: skin }); // thumb
+    return g.build();
+  }
+
+  // the arm you see matches your skin and what you wear
+  setLook(skin, sleeve) {
+    this.arm.geometry.dispose();
+    this.arm.geometry = this.armGeo(skin, sleeve);
   }
 
   setTool(id) {
@@ -375,8 +399,16 @@ export class Player {
     }
     this.torchLight.intensity = torch ? 2.2 + Math.sin(this.game.time * 13) * 0.25 : 0;
     this.torchLight.position.set(this.pos.x, this.pos.y + 1.9, this.pos.z);
+    // a shield on the left arm
+    const sh = this.game.gear?.shield;
+    this.shieldMesh.visible = !!sh && !this.game.held && !this.sitting;
+    if (sh) {
+      if (this.shieldId !== sh) { this.shieldId = sh; this.shieldMesh.geometry = this.game.itemModels[sh]; }
+      if (this.blocking) { this.shieldMesh.position.set(-0.05, -0.2, -0.45); this.shieldMesh.rotation.set(Math.PI / 2, 0, 0); }
+      else { this.shieldMesh.position.set(-0.42, -0.42 + bob, -0.55); this.shieldMesh.rotation.set(Math.PI / 2 - 0.2, 0.5, 0); }
+    }
     // raising a sword to block
-    if (this.blocking) { this.hand.position.set(0.12, -0.2, -0.5); this.hand.rotation.set(0.1, 0.2, 1.2); }
+    else if (this.blocking) { this.hand.position.set(0.12, -0.2, -0.5); this.hand.rotation.set(0.1, 0.2, 1.2); }
     const night = this.game.sky.night;
     this.viewHemi.intensity = 1.4 - night * 0.9;
     this.viewSun.intensity = 1.4 - night * 1.1;

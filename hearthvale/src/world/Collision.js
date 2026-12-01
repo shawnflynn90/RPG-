@@ -84,12 +84,12 @@ export class Collision {
   }
 
   // Push a vertical capsule (circle radius r, from feet to head) out of colliders. Mutates pos.
-  resolve(pos, r, feet, head, stepTop) {
+  resolve(pos, r, feet, head, stepTop, ignore) {
     let hit = false;
     for (let iter = 0; iter < 3; iter++) {
       let moved = false;
       this.query(pos.x, pos.z, r + 1, (c) => {
-        if (c.noBlock || c.y1 <= stepTop || c.y0 >= head) return; // can step onto it or pass beneath
+        if (c.noBlock || (ignore && c[ignore]) || c.y1 <= stepTop || c.y0 >= head) return; // can step onto it or pass beneath
         if (c.type === 0) {
           const dx = pos.x - c.x, dz = pos.z - c.z;
           const d = Math.hypot(dx, dz);

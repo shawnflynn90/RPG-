@@ -198,6 +198,15 @@ function decorGeo(g, type) {
       g.ico(0.09, { x, y: 0.2, z, sy: 0.6, color: C.leaf2 });
       g.ico(0.05, { x, y: 0.38, z, color: [[0.92, 0.3, 0.35], [0.95, 0.85, 0.3], [0.65, 0.42, 0.85], [0.98, 0.98, 0.95]][k % 4] });
     }
+  } else if (type === 'tent') {
+    g.prism([-1.4, 0, 1.4, 0, 0, 1.8], 2.6, { color: [0.55, 0.5, 0.4], vary: 0.08 });
+    g.prism([-0.5, 0, 0.5, 0, 0, 0.9], 0.04, { z: 1.31, color: [0.15, 0.12, 0.1] });
+    g.cyl(0.04, 0.04, 2.0, 5, { y: 1.0, z: 1.35, color: C.darkWood });
+    g.cyl(0.04, 0.04, 2.0, 5, { y: 1.0, z: -1.35, color: C.darkWood });
+  } else if (type === 'stakes') {
+    for (let k = 0; k < 6; k++) g.cyl(0.07, 0.09, 1.8 + (k % 3) * 0.25, 5, { x: -1.25 + k * 0.5, y: 0.9, rx: 0.15, color: C.bark });
+    g.cone(0.08, 0.25, 5, { x: 0, y: 2.0, color: C.bark });
+    g.box(3.0, 0.08, 0.06, { y: 0.9, z: 0.08, color: C.darkWood });
   } else if (type === 'trough') {
     g.box(1.8, 0.5, 0.6, { y: 0.25, color: C.wood });
     g.box(1.65, 0.02, 0.45, { y: 0.45, color: [0.3, 0.45, 0.55], vary: 0 });
@@ -209,7 +218,7 @@ function decorGeo(g, type) {
   }
 }
 
-export const DECOR = { trough: { box: [0.9, 0.3], h: 0.5 }, picket: { box: [1.5, 0.08], h: 1.0 }, flowerbed: { none: true }, well: { r: 1.05, h: 0.9 }, stall: { box: [1.3, 0.6], h: 0.94 }, lamppost: { r: 0.12, h: 3, light: [0.42, 2.6] }, board: { box: [0.95, 0.1], h: 2.2 }, anvil: { box: [0.3, 0.17], h: 0.69 } };
+export const DECOR = { tent: { box: [1.3, 1.4], h: 1.8 }, stakes: { box: [1.5, 0.12], h: 1.9 }, trough: { box: [0.9, 0.3], h: 0.5 }, picket: { box: [1.5, 0.08], h: 1.0 }, flowerbed: { none: true }, well: { r: 1.05, h: 0.9 }, stall: { box: [1.3, 0.6], h: 0.94 }, lamppost: { r: 0.12, h: 3, light: [0.42, 2.6] }, board: { box: [0.95, 0.1], h: 2.2 }, anvil: { box: [0.3, 0.17], h: 0.69 } };
 
 // ---------------- the building manager ----------------
 export class Building {
@@ -343,7 +352,7 @@ export class Building {
     b.dirty = true;
     if (p.town) this.removedTown.add(p.id);
     const c = Building.center(p);
-    this.game.props.wakeAround(c.x, p.y - 0.5, c.z, 3.5);
+    this.game.props.wakeAround(c.x, p.y, c.z, 3.5, 0.6, 0.4);
   }
 
   bucketOf(p) {

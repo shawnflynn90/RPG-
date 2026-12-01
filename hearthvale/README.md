@@ -21,7 +21,7 @@ npm run build:single   # also writes dist/hearthvale.html, the whole game in one
 
 | Key | Action |
 |---|---|
-| W A S D, Shift, Space, C | Move, run, jump, crouch |
+| W A S D, Shift, Space, C | Move, run, jump, crouch (crouching is sneaking) |
 | Mouse | Look (click the screen to capture the mouse) |
 | Left click | Use your tool: chop, mine, dig, hunt, cast a line, place a building piece |
 | E | Use: open, talk, sit, sleep, pick up, put down, put into |
@@ -33,10 +33,12 @@ npm run build:single   # also writes dist/hearthvale.html, the whole game in one
 | 1–7, mouse wheel | Switch tools |
 | Tab | Backpack and hand crafting |
 | B | Building pieces (needs a hammer) · X takes a piece down |
-| M | Map. Click a town you have visited to travel there |
+| M | Map: drag, scroll or +/− to zoom, click a visited town to travel, right click to drop a pin |
+| P | Character: your look, armour and the gear you wear |
 | H | Show or hide the Ideas list |
 | J / K | Quests / Skills |
-| Right click with a sword | Block |
+| Right click with a sword or shield | Block |
+| F while sneaking behind someone | Pickpocket |
 | Esc | Pause, settings, save |
 
 On a phone or tablet, drag the left side of the screen to move and the right side to look, and use the on-screen buttons.
@@ -64,8 +66,10 @@ On a phone or tablet, drag the left side of the screen to move and the right sid
   stock it with goods and open up. Customers walk in, buy, sit down to eat if there are seats, and leave. More come with
   fair prices, cooked dishes, seats, a shop sign, some decoration and a busy spot. Sales go on while you are away; collect
   the takings from the till.
-- **Skills that grow.** Eleven skills level up as you use them: woodcutting, mining, farming, fishing, hunting, cooking,
-  crafting, smithing, building, trading and combat. Higher levels chop and mine faster, harvest and hunt more, cook
+- **Skills that grow.** Every skill levels up by doing it: woodcutting, mining, farming, fishing, hunting, cooking,
+  crafting, smithing, building, trading, combat, alchemy, stealth (sneaking near people, unseen thefts, pickpocketing,
+  sneak attacks), athletics (running and jumping), riding and speech (talking people down, gifts). Your character level
+  rises with all of them. Higher levels chop and mine faster, harvest and hunt more, cook
   quicker, get better prices and unlock recipes (stews at cooking 3, pies at 4, a sword at smithing 5...).
 - **Quests.** People with a "!" over their heads need a hand: firewood for an old neighbour, flour for the baker,
   wolves raiding the flocks, a lost locket in the woods, letters to carry to other towns, a feast for the tavern, an
@@ -96,11 +100,25 @@ On a phone or tablet, drag the left side of the screen to move and the right sid
   shout for the guard; brave folk fight back, others run. Guards track down anyone with an unpaid fine: pay, spend a
   night in the cells, or fight. People turn to look at you, comment on what you're carrying, the hour and your
   reputation, and every town remembers how you behaved (prices and service follow).
-- **Wild animals.** Deer and rabbits bolt, boars charge when hurt, wolves hunt in packs in the forests at night.
+- **Sneaking.** Crouch to sneak. People see in a cone in front of them and hear you close by; darkness, a cloak and
+  moving slowly help, a lit torch and clanking iron armour give you away. The eye at the top of the screen shows if you
+  are hidden, noticed or seen. Take something nobody saw you take and it is not a crime; strike someone unaware for
+  extra damage; lift a purse from a pocket. Stealth levels up the more you get away with it.
+- **Bandit camps.** Fourteen camps of tents, a fire and a loot chest hide in the woods and hills, each with a chief and
+  their crew. They attack on sight, chase you a long way and drop coin, weapons and armour. Guards will pay you to clear
+  the nearest one. Cleared camps fill up again after a week.
+- **Gear and your character.** Make your character at the start (body, skin, hair, beard, clothes) and change it any
+  time. Wear helmets, leather or chainmail, boots, a fur cloak and a wooden or iron shield: armour soaks up damage, but
+  heavy iron is noisy when you sneak. Buy gear from smiths and stores, craft it, or take it from bandits.
+- **Wild animals.** Deer, rabbits and foxes bolt, goats climb the mountains, boars charge when hurt, wolves hunt in
+  packs in the forests at night, and bears guard their patch of deep forest (bear claws go into potions).
   Fight with a sword or axe and hold right click to block. Hides from the hunt go on a tanning rack to make leather
   (for a bigger pack). Carry a torch at night.
 - **More to make.** An anvil forges tools; a brewing keg turns wheat, apples and berries into ale, cider and wine;
   herbs make a healing tea; omelettes, soups, stews, pies and fish pie.
+- **Homes worth looking in.** Houses and shops are full of things: plates, bowls, mugs, pots, candles, books, food on
+  the table, and wares that suit the trade on every shelf. Chests and barrels hold their own mix. Every item sits on
+  the shelf by itself, so you can take one without disturbing the rest.
 - **Towns and people.** 13 towns, villages and hamlets of timber-framed houses along main streets and back lanes, with
   shops, taverns, apothecaries, stables and market squares, home to over 600 people (families with children included) with homes, jobs and daily routines: work, lunch, evenings in the tavern, bed. Every building can
   be entered and everything inside can be moved (people notice if you walk off with their things). Talk to anyone: when
@@ -145,14 +163,17 @@ hearthvale/
       Law.js               Property, crime, witnesses, guards, fines, reputation
       Quests.js            Favours from townsfolk
       Alchemy.js           Ingredient properties, brewing and potion effects
+      Stealth.js           Who can see or hear you, sneaking, pickpocketing, sneak attacks
     npc/
       People.js            Townsfolk routines, walking routes, customers
-      Animals.js           Deer, rabbits, hens, boars and wolves
+      Animals.js           Deer, rabbits, foxes, goats, hens, boars, wolves and bears
+      Bandits.js           Bandit camps, their crews and loot
       Horses.js            Horses: buying, taming, riding, calling
       Minds.js             Moods, greetings, gossip, gifts and confrontations
       Talk.js              Conversations (Claude or scripted)
     player/Player.js       Movement, hunger, sitting, the hands and tools you see
     audio/Audio.js         Synthesised sound and music
   tools/sheet.html         Developer page that renders every item model (npm run dev, open /tools/sheet.html)
-    ui/UI.js               HUD, panels and the map
+    ui/UI.js               HUD, compass, panels and the map
+    ui/Character.js        Character creator and the gear screen
 ```

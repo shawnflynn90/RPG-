@@ -20,7 +20,7 @@ export class Inventory {
   has(req) { for (const k in req) if (this.count(k) < req[k]) return false; return true; }
   takeAll(req) { if (!this.has(req)) return false; for (const k in req) this.take(k, req[k]); return true; }
   list() {
-    const order = ['tool', 'dish', 'food', 'crop', 'seed', 'material', 'furniture', 'station'];
+    const order = ['quest', 'tool', 'gear', 'potion', 'dish', 'food', 'crop', 'seed', 'reagent', 'material', 'goods', 'furniture', 'station', 'coins'];
     return Object.keys(this.items).sort((a, b) => order.indexOf(ITEMS[a].cat) - order.indexOf(ITEMS[b].cat) || ITEMS[a].name.localeCompare(ITEMS[b].name));
   }
 }

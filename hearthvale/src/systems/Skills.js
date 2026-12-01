@@ -12,6 +12,10 @@ export const SKILLS = {
   building: { name: 'Building', how: 'Raise building pieces', perks: ['Level 3: stone walls cost less', 'Level 5: one plank saved on every wall'] },
   trading: { name: 'Trading', how: 'Buy, sell and run a shop', perks: ['Each level: merchants give you better prices', 'Level 5: more customers at your shops'] },
   alchemy: { name: 'Alchemy', how: 'Taste ingredients and brew potions', perks: ['Each level: stronger, longer-lasting potions', 'Now and then an extra potion from a brew'] },
+  stealth: { name: 'Stealth', how: 'Sneak about (C), steal unseen, pick pockets, strike the unaware', perks: ['Each level: harder to notice', 'Sneak attacks hit harder as you level', 'Better odds when picking pockets'] },
+  athletics: { name: 'Athletics', how: 'Run, sprint, swim and jump', perks: ['Each level: a little faster', 'Sprinting tires you less'] },
+  riding: { name: 'Riding', how: 'Ride horses', perks: ['Each level: your horse gallops faster'] },
+  speech: { name: 'Speech', how: 'Talk, persuade, calm, haggle and give gifts', perks: ['Each level: easier to talk people down', 'Gifts and apologies go further'] },
   combat: { name: 'Combat', how: 'Fight wolves, boars and worse', perks: ['Each level: harder hits and more health'] },
 };
 
@@ -73,6 +77,9 @@ export class Skills {
   buyMult() { return Math.max(0.85, 1 - (this.level('trading') - 1) * 0.012); }
   sellMult() { return 1 + (this.level('trading') - 1) * 0.025; }
   meets(recipe) { return !recipe.lvl || this.level(recipe.skill) >= recipe.lvl; }
+
+  // your overall level grows with every skill
+  charLevel() { let t = 0; for (const k in SKILLS) t += this.level(k) - 1; return 1 + Math.floor(t / 3); }
 
   serialize() { return { ...this.xp }; }
   load(s) { if (s) for (const k in SKILLS) this.xp[k] = s[k] || 0; this.game.player.maxHealth = 100 + (this.level('combat') - 1) * 5; }

@@ -163,7 +163,7 @@ export class Minds {
     if (!g.inv.take(id)) return null;
     const v = this.giftValue(n, id);
     this.feel(n, { anger: -v * 1.5, fear: -v, trust: v }, `The newcomer gave me a gift: ${ITEMS[id].name.toLowerCase()}.`);
-    g.skills.add('trading', 2);
+    g.skills.add('speech', 3);
     if (v >= 2.5) return pick([`For me? Oh, how thoughtful. Thank you!`, `My favourite! You shouldn't have.`, `Well! That's very kind of you.`]);
     if (v >= 1) return pick(['Thank you, that\'s kind.', 'Oh, thank you.', 'How nice. Thanks.']);
     return pick(['Er... thanks, I suppose.', 'What am I meant to do with this?', 'Hm. Well. Thank you.']);
@@ -172,11 +172,17 @@ export class Minds {
   // ---------- confrontations ----------
   // the player tries to talk someone down (or up)
   standoff(n, choice) {
+    const r0 = this.standoffInner(n, choice);
+    this.game.skills.add('speech', r0.ok ? 10 : 3);
+    return r0;
+  }
+
+  standoffInner(n, choice) {
     const g = this.game, P = g.player, people = g.people;
     this.init(n);
     const kind = n.traits.some((t) => KIND.includes(t)) ? 0.15 : 0, hard = n.traits.some((t) => HARD.includes(t)) ? 0.15 : 0;
     const armed = !g.held && ['sword', 'axe', 'pickaxe'].includes(g.tool);
-    const combat = g.skills.level('combat'), trade = g.skills.level('trading');
+    const combat = g.skills.level('combat'), trade = g.skills.level('trading') * 0.5 + g.skills.level('speech') * 1.5;
     const guard = n.job === 'guard';
     const r = Math.random();
     switch (choice) {

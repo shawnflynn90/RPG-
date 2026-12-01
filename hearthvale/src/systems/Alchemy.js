@@ -28,6 +28,7 @@ export const REAGENTS = {
   quartz: { props: ['strength', 'nightsight'], where: 'Mining rocks high in the hills' },
   feather: { props: ['burden', 'fortune'], where: 'Village hens' },
   mushroom: { props: ['growth', 'burden'], where: 'Woods' },
+  bear_claw: { props: ['strength', 'heal'], where: 'Bears, deep in the forests and hills' },
 };
 
 export class Alchemy {

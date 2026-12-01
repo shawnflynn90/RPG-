@@ -9,6 +9,9 @@ export const KINDS = {
   rabbit: { name: 'rabbit', hp: 8, speed: 6.5, walk: 0.8, flee: 9, meat: 1, hide: 0, xp: 10 },
   chicken: { name: 'hen', hp: 6, speed: 3.2, walk: 0.6, flee: 3, meat: 1, hide: 0, xp: 4, egg: true },
   wolf: { name: 'wolf', hp: 40, speed: 7.0, walk: 1.4, flee: 0, meat: 1, hide: 1, xp: 35, hunter: true, dmg: 9, sight: 30 },
+  bear: { name: 'bear', hp: 130, speed: 6.4, walk: 0.9, flee: 0, meat: 4, hide: 2, xp: 70, dmg: 20, sight: 12, claws: true },
+  fox: { name: 'fox', hp: 7, speed: 7.5, walk: 1.0, flee: 12, meat: 0, hide: 0.6, xp: 12 },
+  goat: { name: 'mountain goat', hp: 22, speed: 6.5, walk: 0.8, flee: 15, meat: 2, hide: 0.5, xp: 18 },
   boar: { name: 'boar', hp: 55, speed: 6.0, walk: 0.9, flee: 0, meat: 3, hide: 1, xp: 40, dmg: 12, sight: 6 },
 };
 
@@ -36,6 +39,37 @@ function parts(kind) {
       }),
       leg: mk(8, (g) => { g.box(0.08, 0.5, 0.09, { y: -0.25, color: fur }); g.box(0.09, 0.05, 0.12, { y: -0.5, z: -0.02, color: [0.3, 0.3, 0.3] }); }),
       bodyY: 0.68, legY: -0.15, legs: [[-0.12, -0.35], [0.12, -0.35], [-0.12, 0.35], [0.12, 0.35]], r: 0.55, cy: 0.7,
+    };
+  }
+  if (kind === 'bear') {
+    const fur = [0.3, 0.2, 0.13];
+    return {
+      body: mk(11, (g) => {
+        g.sphere(0.6, { sz: 1.45, sy: 0.85, color: fur });
+        g.sphere(0.4, { y: 0.25, z: -0.45, color: fur }); // hump
+        g.sphere(0.3, { y: 0.2, z: -0.95, color: fur }); // head
+        g.box(0.2, 0.17, 0.25, { y: 0.12, z: -1.22, color: [0.5, 0.38, 0.28] });
+        g.box(0.08, 0.06, 0.05, { y: 0.17, z: -1.35, color: C.black });
+        for (const s of [-1, 1]) { g.sphere(0.07, { x: s * 0.18, y: 0.45, z: -0.9, color: fur }); g.box(0.04, 0.04, 0.03, { x: s * 0.12, y: 0.28, z: -1.18, color: C.black }); }
+      }),
+      leg: mk(12, (g) => { g.box(0.22, 0.6, 0.24, { y: -0.3, color: fur }); g.box(0.24, 0.08, 0.3, { y: -0.62, z: -0.04, color: [0.2, 0.14, 0.1] }); }),
+      bodyY: 0.95, legY: -0.25, legs: [[-0.28, -0.6], [0.28, -0.6], [-0.28, 0.6], [0.28, 0.6]], r: 0.9, cy: 0.95,
+    };
+  }
+  if (kind === 'fox') {
+    const fur = [0.85, 0.42, 0.15];
+    return {
+      body: mk(13, (g) => { g.box(0.2, 0.2, 0.55, { color: fur }); g.box(0.16, 0.12, 0.4, { y: -0.06, color: [0.95, 0.92, 0.88] }); g.box(0.17, 0.16, 0.2, { y: 0.1, z: -0.34, color: fur }); g.cone(0.06, 0.14, 4, { y: 0.06, z: -0.5, rx: -1.57, color: fur }); for (const s of [-1, 1]) g.cone(0.04, 0.1, 4, { x: s * 0.06, y: 0.24, z: -0.32, color: fur }); g.cyl(0.03, 0.08, 0.4, 6, { y: 0.02, z: 0.42, rx: -1.2, color: fur }); g.sphere(0.04, { y: -0.08, z: 0.6, color: C.white }); }),
+      leg: mk(14, (g) => g.box(0.05, 0.25, 0.05, { y: -0.12, color: [0.25, 0.18, 0.12] })),
+      bodyY: 0.33, legY: -0.08, legs: [[-0.07, -0.2], [0.07, -0.2], [-0.07, 0.2], [0.07, 0.2]], r: 0.3, cy: 0.33,
+    };
+  }
+  if (kind === 'goat') {
+    const fur = [0.85, 0.82, 0.76];
+    return {
+      body: mk(15, (g) => { g.box(0.34, 0.38, 0.8, { color: fur }); g.box(0.2, 0.4, 0.22, { y: 0.28, z: -0.42, rx: 0.4, color: fur }); g.box(0.17, 0.2, 0.3, { y: 0.48, z: -0.6, color: fur }); g.box(0.06, 0.15, 0.06, { y: 0.3, z: -0.72, color: fur }); for (const s of [-1, 1]) g.cone(0.03, 0.28, 5, { x: s * 0.06, y: 0.68, z: -0.5, rx: 0.7, color: [0.35, 0.3, 0.25] }); }),
+      leg: mk(16, (g) => { g.box(0.07, 0.55, 0.07, { y: -0.27, color: fur }); g.box(0.08, 0.05, 0.08, { y: -0.55, color: [0.2, 0.18, 0.15] }); }),
+      bodyY: 0.75, legY: -0.15, legs: [[-0.1, -0.3], [0.1, -0.3], [-0.1, 0.3], [0.1, 0.3]], r: 0.5, cy: 0.75,
     };
   }
   if (kind === 'boar') {
@@ -116,6 +150,9 @@ export class Animals {
     const roll = Math.random();
     let kind, n = 1;
     if ((fm > 0.45 || mm > 0.3) && dTown > 350 && roll < (night ? 0.45 : 0.1)) { kind = 'wolf'; n = 2 + Math.floor(Math.random() * 2); }
+    else if ((fm > 0.55 || mm > 0.35) && dTown > 450 && roll < 0.22) kind = 'bear';
+    else if (mm > 0.3 && h > 80 && roll < 0.55) { kind = 'goat'; n = 2 + Math.floor(Math.random() * 3); }
+    else if (roll > 0.85) kind = 'fox';
     else if (fm > 0.35 && roll < 0.35) kind = 'boar';
     else kind = Math.random() < 0.5 ? 'deer' : 'rabbit';
     if (kind === 'deer') n = 1 + Math.floor(Math.random() * 3);
@@ -143,7 +180,9 @@ export class Animals {
       a.t -= dt;
       const D = a.def;
       // ----- predators and angry boars -----
-      const hunting = D.hunter && !a.scared && !playerInTown && d < D.sight * (g.sky.night > 0.5 ? 1.3 : 1) && !g.dying;
+      const vis = g.stealth.visibility();
+      if (D.claws && d < D.sight * vis && !a.angry && !g.dying) { a.angry = true; g.audio.growl(true); }
+      const hunting = D.hunter && !a.scared && !playerInTown && d < D.sight * vis * (g.sky.night > 0.5 ? 1.3 : 1) && !g.dying;
       if ((hunting || a.angry) && a.state !== 'flee') {
         if (a.state !== 'attack') { a.state = 'attack'; if (D.hunter) g.audio.growl(false); }
         if (d > 60 || g.dying || (playerInTown && D.hunter)) { a.state = 'walk'; a.angry = false; a.t = 3; a.heading = Math.atan2(dx, dz); }
@@ -157,7 +196,7 @@ export class Animals {
           if (a.windup <= 0) { if (d < 2.1) g.player.hurt(D.dmg, `a ${D.name}`, a); a.atkT = 0.9 + Math.random() * 0.6; }
         } else if (d < 1.9 && a.atkT <= 0) a.windup = 0.35;
       } else {
-        const scared = (D.flee && d < D.flee) || (a.hurt && d < 60);
+        const scared = (D.flee && d < D.flee * Math.min(1.3, vis + 0.15)) || (a.hurt && d < 60);
         if (scared && a.state !== 'flee') { a.state = 'flee'; a.t = 4 + Math.random() * 2; }
         if (a.state === 'flee') {
           a.heading = Math.atan2(dx, dz) + Math.sin(g.time * 2 + a.x) * 0.4;
@@ -209,10 +248,12 @@ export class Animals {
   // returns true when the animal dies
   hit(a, dmg) {
     const g = this.game;
-    a.hp -= dmg;
+    const mult = g.stealth.sneakMult(a);
+    if (mult > 1) { g.ui.toast(`Sneak attack! ×${mult.toFixed(1)}`); g.skills.add('stealth', 6); }
+    a.hp -= dmg * mult;
     a.hurt = true;
     g.audio.hit();
-    if (a.def.hunter || a.kind === 'boar') {
+    if (a.def.hunter || a.kind === 'boar' || a.kind === 'bear') {
       if (a.hp < a.def.hp * 0.3 && a.kind === 'wolf') { a.state = 'flee'; a.scared = true; a.t = 8; a.angry = false; }
       else { a.angry = true; a.state = 'attack'; }
     } else { a.state = 'flee'; a.t = 6; }
@@ -222,10 +263,11 @@ export class Animals {
     const meat = a.def.meat + (hunt >= 3 && a.def.meat > 1 ? 1 : 0);
     for (let k = 0; k < meat; k++) g.props.pop('raw_meat', a.x, a.y + 0.6, a.z, 1.2);
     if (a.def.hide && (a.def.hide >= 1 || hunt >= 5 || Math.random() < a.def.hide + (hunt - 1) * 0.08)) g.props.pop('hide', a.x, a.y + 0.6, a.z, 1.0);
+    if (a.kind === 'bear') for (let k = 0; k < 1 + (Math.random() < 0.5 ? 1 : 0); k++) g.props.pop('bear_claw', a.x, a.y + 0.6, a.z, 1.0);
     if (a.kind === 'wolf') for (let k = 0; k < 1 + (Math.random() < 0.4 ? 1 : 0); k++) g.props.pop('wolf_fang', a.x, a.y + 0.6, a.z, 1.0);
     if (a.kind === 'chicken') for (let k = 0; k < 2; k++) g.props.pop('feather', a.x, a.y + 0.4, a.z, 0.8);
     g.skills.add('hunting', a.def.xp);
-    if (a.def.hunter || a.kind === 'boar') g.skills.add('combat', 20);
+    if (a.def.hunter || a.kind === 'boar' || a.kind === 'bear') g.skills.add('combat', a.kind === 'bear' ? 50 : 20);
     g.quests.event('kill', { kind: a.kind });
     if (a.tame) {
       // that was somebody's hen

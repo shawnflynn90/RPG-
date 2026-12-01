@@ -78,6 +78,34 @@ export class UI {
     this.subT = setTimeout(() => ($('#subtitle').innerHTML = ''), secs * 1000);
   }
 
+  // a compass strip along the top: the directions, your home, your horse and the quest you follow
+  compass() {
+    const g = this.game, P = g.player, strip = document.getElementById('compass-strip');
+    const marks = [['N', 0], ['NE', 45, 1], ['E', 90], ['SE', 135, 1], ['S', 180], ['SW', 225, 1], ['W', 270], ['NW', 315, 1]];
+    const bearing = (x, z) => ((Math.atan2(x - P.pos.x, -(z - P.pos.z)) * 180 / Math.PI) + 360) % 360;
+    const extra = [];
+    if (g.home) extra.push(['⌂', bearing(g.home.x, g.home.z)]);
+    const horse = g.horses.list.find((h) => h.owned && h !== P.riding);
+    if (horse) extra.push(['♞', bearing(horse.x, horse.z)]);
+    const q = g.quests.list.find((x) => x.id === g.tracked && x.state === 'active') || g.quests.active()[0];
+    if (q) {
+      let t = null;
+      if (q.spot && !g.quests.ready(q)) t = q.spot;
+      else { const tw = g.world.towns.find((tt) => tt.id === (q.key === 'letter' ? g.towns.people.find((p) => p.id === q.to)?.town : q.town)); if (tw) t = tw; }
+      if (t) extra.push(['!', bearing(t.x, t.z), 'q']);
+    }
+    for (const c of g.bandits.camps) if (c.found && !g.bandits.cleared(c) && Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 1500) extra.push(['✕', bearing(c.x, c.z), 'red']);
+    const head = ((-P.yaw * 180 / Math.PI) % 360 + 360) % 360;
+    const W = strip.clientWidth || 300;
+    const html = [];
+    const place = (txt, b, cls) => { let d = ((b - head + 540) % 360) - 180; if (Math.abs(d) > 75) return; html.push(`<span class="${cls}" style="left:${(50 + d / 150 * 100).toFixed(1)}%">${txt}</span>`); };
+    for (const [t, b, minor] of marks) place(t, b, minor ? 'minor' : '');
+    for (const [t, b, k] of extra) place(t, b, k === 'red' ? 'mk red' : 'mk');
+    const sig = html.join('');
+    if (sig !== this.lastCompass) { strip.innerHTML = sig + '<i id="compass-tick"></i>'; this.lastCompass = sig; }
+    void W;
+  }
+
   levelUp(name, lvl) {
     const el = document.getElementById('levelup');
     el.innerHTML = `<small>Level up</small>${esc(name)} ${lvl}`;
@@ -121,7 +149,16 @@ export class UI {
 
   hud() {
     const g = this.game, p = g.player;
-    this.set('clock', `Day ${g.sky.day + 1} · ${g.sky.timeString()}`);
+    this.set('clock', `Day ${g.sky.day + 1} · ${g.sky.timeString()} · Lv ${g.skills.charLevel()}`);
+    // sneaking: are you hidden?
+    const sn = document.getElementById('sneak');
+    if (p.crouch && !p.riding) {
+      sn.classList.remove('hidden');
+      const st = g.stealth.state;
+      this.set('sneak', st === 'seen' ? '👁 Seen' : st === 'noticed' ? '👁 Noticed' : '◌ Hidden');
+      sn.className = st === 'seen' ? 'seen' : st === 'noticed' ? 'noticed' : 'hidden-state';
+    } else sn.classList.add('hidden');
+    this.compass();
     this.set('gold', `${g.gold} gold`);
     const t = g.world.townAt(p.pos.x, p.pos.z, 30);
     this.set('place', t ? t.name : '');
@@ -166,11 +203,12 @@ export class UI {
     g.input.enabled = false; g.input.exitLock();
     this.mapOpen = true;
     const cv = $('#map-canvas');
-    const S = 768;
-    cv.width = cv.height = S;
-    const ctx = cv.getContext('2d');
-    if (!this.mapImg) {
-      const img = ctx.createImageData(S, S);
+    // the whole valley, painted once into an offscreen image
+    if (!this.mapBase) {
+      const S = 1024;
+      const base = document.createElement('canvas'); base.width = base.height = S;
+      const bctx = base.getContext('2d');
+      const img = bctx.createImageData(S, S);
       const w = g.world;
       for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
         const x = -HALF + (i + 0.5) * WORLD / S, z = -HALF + (j + 0.5) * WORLD / S;
@@ -179,79 +217,140 @@ export class UI {
         if (h < 0) { const d = Math.min(1, -h / 30); c = [70 - d * 30, 110 - d * 35, 140 - d * 30]; }
         else {
           const fm = w.forestMask(x, z);
-          const base = h > 210 ? GROUND_COLORS.snow : h > 150 ? GROUND_COLORS.rock : fm > 0.55 ? GROUND_COLORS.forest : h < 2.2 ? GROUND_COLORS.sand : GROUND_COLORS.grass;
+          const bc = h > 210 ? GROUND_COLORS.snow : h > 150 ? GROUND_COLORS.rock : fm > 0.55 ? GROUND_COLORS.forest : h < 2.2 ? GROUND_COLORS.sand : GROUND_COLORS.grass;
           const shade = 0.85 + Math.min(0.3, h / 600);
-          c = base.map((v) => v * 255 * shade);
-          // hill shading
-          const hx = w.base(x + 12, z) - h, hz = w.base(x, z + 12) - h;
-          const lit = 1 - (hx + hz) * 0.02;
-          c = c.map((v) => Math.max(0, Math.min(255, v * lit)));
+          const hx = w.base(x + 10, z) - h, hz = w.base(x, z + 10) - h;
+          const lit = 1 - (hx + hz) * 0.025;
+          c = bc.map((v) => Math.max(0, Math.min(255, v * 255 * shade * lit)));
         }
         const o = (j * S + i) * 4;
         img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
       }
-      this.mapImg = img;
+      bctx.putImageData(img, 0, 0);
+      this.mapBase = base;
+      this.mapPins = [];
     }
+    if (!this.mapView) this.mapView = { x: g.player.pos.x, z: g.player.pos.z, zoom: 1 };
+    this.mapView.x = g.player.pos.x; this.mapView.z = g.player.pos.z;
+    const size = () => { const r = cv.getBoundingClientRect(); cv.width = Math.round(r.width * (devicePixelRatio || 1)); cv.height = Math.round(r.height * (devicePixelRatio || 1)); };
+    size();
     this.drawMap();
-    cv.onclick = (e) => {
-      const r = cv.getBoundingClientRect();
-      const x = -HALF + (e.clientX - r.left) / r.width * WORLD, z = -HALF + (e.clientY - r.top) / r.height * WORLD;
-      const t = g.world.towns.find((tt) => Math.hypot(tt.x - x, tt.z - z) < 160);
+    // drag to pan, wheel or buttons to zoom, click a visited town to travel, right click to drop a pin
+    let drag = null, moved = 0;
+    const toWorld = (e) => { const r = cv.getBoundingClientRect(); const V = this.mapView, ppm = this.ppm(); return { x: V.x + (e.clientX - r.left - r.width / 2) * (devicePixelRatio || 1) / ppm, z: V.z + (e.clientY - r.top - r.height / 2) * (devicePixelRatio || 1) / ppm }; };
+    cv.onpointerdown = (e) => { drag = { x: e.clientX, y: e.clientY }; moved = 0; cv.setPointerCapture(e.pointerId); };
+    cv.onpointermove = (e) => {
+      if (!drag) return;
+      const ppm = this.ppm() / (devicePixelRatio || 1);
+      this.mapView.x -= (e.clientX - drag.x) / ppm; this.mapView.z -= (e.clientY - drag.y) / ppm;
+      moved += Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y);
+      drag = { x: e.clientX, y: e.clientY };
+      this.drawMap();
+    };
+    cv.onpointerup = (e) => {
+      drag = null;
+      if (moved > 6 || e.button !== 0) return;
+      const p = toWorld(e);
+      const t = g.world.towns.find((tt) => Math.hypot(tt.x - p.x, tt.z - p.z) < 26 / this.ppm() * (devicePixelRatio || 1) + 60);
       if (!t) return;
       if (!g.visited.has(t.id)) { $('#map-info').textContent = `${t.name}: you have not been there yet.`; return; }
       const d = Math.hypot(t.x - g.player.pos.x, t.z - g.player.pos.z);
       const hours = Math.max(1, Math.round(d / 900));
       this.closeMap(); g.travelTo(t, hours);
     };
+    cv.oncontextmenu = (e) => {
+      e.preventDefault();
+      const p = toWorld(e);
+      const near = this.mapPins.findIndex((q) => Math.hypot(q.x - p.x, q.z - p.z) < 30 / this.ppm() * (devicePixelRatio || 1) + 10);
+      if (near >= 0) this.mapPins.splice(near, 1); else this.mapPins.push(p);
+      this.drawMap();
+    };
+    cv.onwheel = (e) => { e.preventDefault(); this.zoomMap(e.deltaY < 0 ? 1.25 : 0.8); };
+    $('#map-in').onclick = () => this.zoomMap(1.4);
+    $('#map-out').onclick = () => this.zoomMap(1 / 1.4);
+    $('#map-me').onclick = () => { this.mapView.x = g.player.pos.x; this.mapView.z = g.player.pos.z; this.drawMap(); };
     $('#map-close').onclick = () => this.closeMap();
   }
 
+  zoomMap(f) { this.mapView.zoom = Math.max(1, Math.min(16, this.mapView.zoom * f)); this.drawMap(); }
+
+  // pixels per metre at the current zoom
+  ppm() { const cv = $('#map-canvas'); return Math.min(cv.width, cv.height) / WORLD * this.mapView.zoom; }
+
   drawMap() {
-    const g = this.game, cv = $('#map-canvas'), ctx = cv.getContext('2d'), S = cv.width;
-    const P = (x, z) => [(x + HALF) / WORLD * S, (z + HALF) / WORLD * S];
-    ctx.putImageData(this.mapImg, 0, 0);
-    ctx.strokeStyle = 'rgba(120, 85, 50, 0.9)'; ctx.lineWidth = 2;
+    const g = this.game, cv = $('#map-canvas'), ctx = cv.getContext('2d');
+    const V = this.mapView, ppm = this.ppm(), W = cv.width, H = cv.height, dpr = devicePixelRatio || 1;
+    // keep the view on the map
+    const halfW = W / 2 / ppm, halfH = H / 2 / ppm;
+    V.x = Math.max(-HALF + Math.min(halfW, HALF), Math.min(HALF - Math.min(halfW, HALF), V.x));
+    V.z = Math.max(-HALF + Math.min(halfH, HALF), Math.min(HALF - Math.min(halfH, HALF), V.z));
+    const P = (x, z) => [W / 2 + (x - V.x) * ppm, H / 2 + (z - V.z) * ppm];
+    ctx.fillStyle = '#28353d'; ctx.fillRect(0, 0, W, H);
+    const [ox, oz] = P(-HALF, -HALF);
+    ctx.imageSmoothingEnabled = V.zoom < 6;
+    ctx.drawImage(this.mapBase, ox, oz, WORLD * ppm, WORLD * ppm);
+    ctx.strokeStyle = 'rgba(120, 85, 50, 0.9)'; ctx.lineWidth = Math.max(1.5, 4 * ppm);
     for (const r of g.world.roads) {
       ctx.beginPath();
       r.pts.forEach((p, k) => { const [a, b] = P(p.x, p.z); k ? ctx.lineTo(a, b) : ctx.moveTo(a, b); });
       ctx.stroke();
     }
-    ctx.font = '600 13px Georgia, serif';
-    ctx.textAlign = 'center';
+    const label = (text, a, b, size = 13, color = '#1d140b') => {
+      ctx.font = `600 ${size * dpr}px Georgia, serif`; ctx.textAlign = 'center';
+      ctx.strokeStyle = 'rgba(255,245,220,0.85)'; ctx.lineWidth = 3 * dpr; ctx.strokeText(text, a, b); ctx.fillStyle = color; ctx.fillText(text, a, b);
+    };
+    // houses appear when you zoom in
+    if (V.zoom >= 4) {
+      ctx.fillStyle = 'rgba(120, 70, 50, 0.85)';
+      for (const h of g.building.houses.values()) { const c1 = h.H(0, 0), c2 = h.H(h.w * 3, 6); const [a, b] = P(Math.min(c1.x, c2.x), Math.min(c1.z, c2.z)); ctx.fillRect(a, b, Math.abs(c2.x - c1.x) * ppm, Math.abs(c2.z - c1.z) * ppm); }
+    }
     for (const t of g.world.towns) {
       const [a, b] = P(t.x, t.z);
       ctx.fillStyle = g.visited.has(t.id) ? '#3a2412' : 'rgba(58,36,18,0.55)';
-      const s = t.kind === 'city' ? 7 : t.kind === 'town' ? 6 : 4.5;
-      ctx.fillRect(a - s, b - s, s * 2, s * 2);
-      ctx.fillStyle = '#1d140b';
-      ctx.strokeStyle = 'rgba(255,245,220,0.8)'; ctx.lineWidth = 3;
-      ctx.strokeText(t.name, a, b - 11); ctx.fillText(t.name, a, b - 11);
+      const s = (t.kind === 'city' ? 7 : t.kind === 'town' ? 6 : 4.5) * dpr;
+      if (V.zoom < 4) ctx.fillRect(a - s, b - s, s * 2, s * 2);
+      label(t.name, a, b - 11 * dpr, t.kind === 'city' ? 15 : 13);
     }
-    // your buildings and shops
+    // bandit camps you've found
+    for (const c of g.bandits.camps) if (c.found) {
+      const [a, b] = P(c.x, c.z);
+      const cleared = g.bandits.cleared(c);
+      ctx.strokeStyle = cleared ? '#777' : '#c0392b'; ctx.lineWidth = 3 * dpr;
+      ctx.beginPath(); ctx.moveTo(a - 6 * dpr, b - 6 * dpr); ctx.lineTo(a + 6 * dpr, b + 6 * dpr); ctx.moveTo(a + 6 * dpr, b - 6 * dpr); ctx.lineTo(a - 6 * dpr, b + 6 * dpr); ctx.stroke();
+      if (V.zoom >= 2) label(c.name + (cleared ? ' (cleared)' : ''), a, b - 10 * dpr, 11, cleared ? '#555' : '#7a1e14');
+    }
+    // your things
     ctx.fillStyle = '#e8b65a';
-    for (const p of g.building.pieces.values()) if (!p.town && p.type === 'foundation') { const [a, b] = P((p.i + 0.5) * 3, (p.j + 0.5) * 3); ctx.fillRect(a - 2, b - 2, 4, 4); }
-    for (const s of g.business.shops()) { const [a, b] = P(s.counter.x, s.counter.z); ctx.beginPath(); ctx.arc(a, b, 5, 0, 6.3); ctx.fill(); }
+    for (const p of g.building.pieces.values()) if (!p.town && p.type === 'foundation') { const [a, b] = P((p.i + 0.5) * 3, (p.j + 0.5) * 3); ctx.fillRect(a - 2 * dpr, b - 2 * dpr, 4 * dpr, 4 * dpr); }
+    for (const s of g.business.shops()) { const [a, b] = P(s.counter.x, s.counter.z); ctx.beginPath(); ctx.arc(a, b, 5 * dpr, 0, 6.3); ctx.fill(); if (V.zoom >= 3) label(s.info.name, a, b + 16 * dpr, 11, '#5a3a10'); }
+    if (g.home) { const [a, b] = P(g.home.x, g.home.z); label('⌂', a, b + 5 * dpr, 18, '#7a5520'); }
+    for (const h of g.horses.list) if (h.owned && h !== g.player.riding) { const [a, b] = P(h.x, h.z); label('♞', a, b + 5 * dpr, 16, '#5a3a20'); if (V.zoom >= 3) label(h.name, a, b + 18 * dpr, 10, '#5a3a20'); }
     // quests
-    ctx.font = '700 18px Georgia, serif';
     for (const q of g.quests.active()) {
       let tx = null, tz = null;
-      if (q.key === 'locket' && !g.inv.count('locket')) { tx = q.spot.x; tz = q.spot.z; }
+      if (q.spot && !g.quests.ready(q) && !(q.key === 'locket' && g.inv.count('locket'))) { tx = q.spot.x; tz = q.spot.z; }
       else if (q.key === 'letter') { const n = g.towns.people.find((p) => p.id === q.to); const t = g.world.towns.find((tt) => tt.id === n?.town); if (t) { tx = t.x; tz = t.z; } }
       else if (g.quests.ready(q)) { const t = g.world.towns.find((tt) => tt.id === q.town); tx = t.x; tz = t.z; }
       if (tx === null) continue;
       const [a, b] = P(tx, tz);
-      ctx.fillStyle = '#ffd45a'; ctx.strokeStyle = '#3a2412'; ctx.lineWidth = 3;
-      ctx.strokeText(q.key === 'locket' ? '✕' : '!', a + 10, b + 6); ctx.fillText(q.key === 'locket' ? '✕' : '!', a + 10, b + 6);
+      label(q.key === 'locket' ? '✕' : '!', a + 12 * dpr, b + 6 * dpr, 18, '#b8860b');
     }
+    for (const pin of this.mapPins) { const [a, b] = P(pin.x, pin.z); label('📍', a, b, 16, '#c0392b'); }
     // you
     const [px, pz] = P(g.player.pos.x, g.player.pos.z);
     ctx.save();
     ctx.translate(px, pz);
     ctx.rotate(-g.player.yaw);
+    ctx.scale(dpr, dpr);
     ctx.fillStyle = '#d43a2a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(6, 7); ctx.lineTo(0, 3); ctx.lineTo(-6, 7); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(7, 8); ctx.lineTo(0, 4); ctx.lineTo(-7, 8); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.restore();
-    $('#map-info').textContent = 'Click a town you have visited to travel there. Gold squares are your buildings, gold dots your shops, ! and ✕ mark quests.';
+    // scale bar
+    const km = V.zoom >= 6 ? 100 : V.zoom >= 2 ? 500 : 1000;
+    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(14 * dpr, H - 30 * dpr, km * ppm + 12 * dpr, 20 * dpr);
+    ctx.fillStyle = '#f3ead8'; ctx.fillRect(20 * dpr, H - 16 * dpr, km * ppm, 3 * dpr);
+    ctx.font = `${11 * dpr}px system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.fillText(km >= 1000 ? '1 km' : `${km} m`, 20 * dpr, H - 20 * dpr);
+    $('#map-info').textContent = 'Drag to move, scroll or +/− to zoom. Click a town you have visited to travel. Right click drops a pin. ⌂ home · ♞ your horses · ✕ bandit camps · gold dots your shops · ! quests';
   }
 
   closeMap() {

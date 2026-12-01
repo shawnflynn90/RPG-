@@ -63,7 +63,8 @@ export class Law {
       if (n.hidden || n.down || n.visitor) continue;
       const d = Math.hypot(n.x - x, n.z - z);
       if (n.pose === 'sleep') { if (d < 4) { this.wake(n); out.push(n); } continue; }
-      if (d < (n.job === 'guard' ? r * 1.6 : r)) out.push(n);
+      // only people who actually notice you
+      if (d < (n.job === 'guard' ? r * 1.6 : r) && (this.game.stealth.canSee(n) || (n.aware || 0) > 0.7)) out.push(n);
     }
     return out;
   }
@@ -142,7 +143,10 @@ export class Law {
     if (!t) return;
     let seen = this.witnesses(ctx.x, ctx.z, ctx.r || 20).filter((n) => n !== ctx.victim);
     if (ctx.victim) seen = [ctx.victim, ...seen];
-    if (!seen.length) return false;
+    if (!seen.length) {
+      if (type === 'theft') { g.skills.add('stealth', 6 + Math.min(20, (ctx.value || 2) / 3)); if (!this.unseenT || g.time - this.unseenT > 20) { g.ui.toast('Nobody saw that.'); this.unseenT = g.time; } }
+      return false;
+    }
     const fine = { theft: Math.ceil((ctx.value || 2) * 2 + 5), assault: 25, knockout: 60, vandalism: 15, trespass: 10, killing: 40 }[type] || 10;
     this.bounty[t.id] = (this.bounty[t.id] || 0) + fine;
     this.addRep(t.id, -Math.ceil(fine / 6));

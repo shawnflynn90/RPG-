@@ -343,8 +343,17 @@ export class Towns {
           put('chest', h.H(W - 0.5, 1.2), toStart);
           shelf(h.H(W - 0.25, 3.0), toStart, 'home');
           if (h.floors === 1) put('rug', h.H(W / 2 + 0.5, 3.0), toEnd);
-          const foods = ['bread', 'apple', 'carrot', 'potato', 'egg', 'raw_fish'];
-          put(foods[(h.A | 0) % foods.length], { x: tb.x, z: tb.z }, toEnd, yF + 0.8);
+          const foods = ['bread', 'apple', 'carrot', 'potato', 'egg', 'raw_fish', 'cheese', 'sausage'];
+          const tableTop = yF + 0.78;
+          const T = (du, dv) => ({ x: tb.x + h.u[0] * du + h.inward[0] * dv, z: tb.z + h.u[1] * du + h.inward[1] * dv });
+          put('plate', T(-0.45, 0), toEnd, tableTop); put('plate', T(0.45, 0), toEnd, tableTop);
+          put('mug', T(-0.45, 0.25), toEnd, tableTop); put('mug', T(0.45, -0.25), toEnd, tableTop);
+          put(foods[(h.A | 0) % foods.length], T(0, 0.1), toEnd, tableTop);
+          if ((h.A | 0) % 3 === 0) put('candle', T(0, -0.25), toEnd, tableTop);
+          put('cooking_pot', h.H(0.75, 4.9), toEnd, yF + 0.92);
+          put('bucket', h.H(0.45, 2.6), toEnd);
+          put('broom', h.H(W - 0.3, 5.6), toStart);
+          if ((h.A | 0) % 2) put('basket', h.H(1.6, 5.5), toEnd); else put('clay_jar', h.H(1.5, 5.6), toEnd);
           put('lantern', h.H(W - 0.4, 0.4), toEnd, yF);
           break;
         }
@@ -358,6 +367,8 @@ export class Towns {
             put('bench', h.H(a, b - 0.8), toBack);
             put('bench', h.H(a, b + 0.8), toFront);
           }
+          for (const [a2, b2] of [[5.5, 1.6], [8.6, 1.6], [8.6, 4.3]]) { put('mug', h.H(a2 - 0.4, b2 - 0.15), toEnd, yF + 0.78); put('plate', h.H(a2 + 0.3, b2 + 0.1), toEnd, yF + 0.78); put(['cheese', 'bread', 'roast_meat'][(a2 | 0) % 3], h.H(a2 + 0.3, b2 + 0.1), toEnd, yF + 0.81); }
+          put('wine', h.H(2.7, 4.3), toFront, yF + 1.01); put('mug', h.H(1.2, 4.3), toFront, yF + 1.01);
           put('stew', h.H(1.6, 4.3), toFront, yF + 1.01);
           put('bread', h.H(2.5, 4.3), toFront, yF + 1.01);
           for (const [a, b] of [[1.2, 1.6], [4.6, 1.6], [7.8, 1.6], [10.8, 1.6]]) put('bed', h.H(a, b), toBack, yF + 3);
@@ -368,6 +379,9 @@ export class Towns {
           put('counter', h.H(W / 2, 4.3), toFront);
           shelf(h.H(1.0, 5.7), toFront, 'store'); shelf(h.H(W - 1.0, 5.7), toFront, 'store');
           put('crate', h.H(0.5, 0.6), toEnd); put('crate', h.H(0.5, 1.3), toEnd); put('barrel', h.H(W - 0.5, 0.6), toEnd);
+          put('basket', h.H(0.5, 0.6), toEnd, yF + 0.62); put('clay_jar', h.H(0.5, 1.3), toEnd, yF + 0.62);
+          for (const [k, it] of ['candle', 'rope', 'bowl', 'cheese'].entries()) put(it, h.H(W / 2 - 0.6 + k * 0.4, 4.3), toFront, yF + 1.01);
+          put('broom', h.H(W - 0.3, 3.0), toStart); put('bucket', h.H(W - 0.5, 1.4), toEnd);
           put('lantern', h.H(W - 0.6, 3.5), toEnd);
           break;
         }
@@ -375,7 +389,10 @@ export class Towns {
           put('furnace', h.H(1.2, 4.6), toFront);
           put('workbench', h.H(W - 1.4, 4.9), toFront);
           put('counter', h.H(W / 2, 2.6), toFront);
-          put('iron_ingot', h.H(W - 1.6, 4.9), toFront, yF + 0.9);
+          put('iron_ingot', h.H(W - 1.6, 4.9), toFront, yF + 0.9); put('iron_ingot', h.H(W - 1.3, 4.9), toFront, yF + 0.9);
+          put('anvil', h.H(2.6, 4.6), toFront);
+          put('axe', h.H(W / 2 - 0.5, 2.6), toEnd, yF + 1.01); put('hammer', h.H(W / 2 + 0.1, 2.6), toEnd, yF + 1.01); put('sword', h.H(W / 2 + 0.3, 2.45), toEnd, yF + 1.01);
+          put('iron_helm', h.H(W - 1.0, 4.9), toFront, yF + 0.9); put('bucket', h.H(1.9, 4.0), toEnd);
           put('barrel', h.H(0.5, 1.0), toEnd);
           break;
         }
@@ -383,7 +400,8 @@ export class Towns {
           put('oven', h.H(1.2, 4.9), toFront);
           put('counter', h.H(3.6, 2.6), toFront);
           put('quern', h.H(5.2, 4.9), toFront);
-          put('bread', h.H(3.3, 2.6), toFront, yF + 1.01); put('berry_pie', h.H(3.9, 2.6), toFront, yF + 1.01);
+          put('bread', h.H(3.3, 2.6), toFront, yF + 1.01); put('berry_pie', h.H(3.9, 2.6), toFront, yF + 1.01); put('bread', h.H(3.0, 2.6), toFront, yF + 1.01); put('apple_pie', h.H(4.2, 2.6), toFront, yF + 1.06);
+          put('flour', h.H(0.4, 3.2), toEnd); put('flour', h.H(0.4, 3.7), toEnd); put('basket', h.H(5.6, 4.0), toEnd); put('broom', h.H(0.4, 1.0), toEnd);
           shelf(h.H(5.7, 1.5), toStart, 'bakery');
           break;
         }
@@ -393,6 +411,7 @@ export class Towns {
           for (let k = 0; k < 3; k++) put('log', h.H(W - 1.2, 4.0 + k * 0.45), toEnd);
           put('plank', h.H(1.6, 4.9), toEnd, yF + 0.9);
           put('chair', h.H(W - 0.8, 1.0), toEnd); put('stool', h.H(W - 1.6, 1.0), toEnd);
+          put('table', h.H(W - 1.4, 2.6), toEnd); put('bowl', h.H(W - 1.6, 2.6), toEnd, yF + 0.78); put('bucket', h.H(0.4, 3.2), toEnd); put('crate', h.H(0.5, 1.0), toEnd);
           break;
         }
         case 'apothecary': {
@@ -410,6 +429,7 @@ export class Towns {
           put('bench', h.H(W / 2, 1.3), toBack);
           put('chest', h.H(0.6, 5.4), toEnd); shelf(h.H(W - 0.6, 5.0), toStart, 'hall');
           put('flowers', h.H(0.5, 0.5), toEnd);
+          put('book', h.H(W / 2 - 0.4, 3.4), toEnd, yF + 0.78); put('candle', h.H(W / 2 + 0.4, 3.4), toEnd, yF + 0.78); put('clay_jar', h.H(W / 2, 3.2), toEnd, yF + 0.78);
           break;
         }
       }
@@ -507,6 +527,25 @@ export class Towns {
       const kids = 1 + (rng.next() < 0.35 ? 1 : 0);
       for (let k = 0; k < kids; k++) mk('child', h, { age: 'child', last: parent.name.split(' ')[1], skin: parent.skin });
     }
+  }
+
+  rollContents(p) {
+    const land = this.game.law.landAt(p.x, p.z);
+    const kind = land?.house?.kind || 'home';
+    const r = Math.random;
+    const items = {};
+    const add = (id, n = 1) => { items[id] = (items[id] || 0) + n; };
+    const any = (list, n) => { for (let k = 0; k < n; k++) add(list[Math.floor(r() * list.length)]); };
+    if (p.type === 'barrel') any(kind === 'tavern' ? ['ale', 'cider', 'wine', 'apple'] : ['apple', 'potato', 'carrot', 'wheat', 'flour', 'raw_fish'], 2 + Math.floor(r() * 4));
+    else if (p.type === 'crate') any(kind === 'store' ? ['candle', 'rope', 'torch', 'plank', 'bowl', 'clay_jar', 'mug'] : kind === 'smithy' ? ['iron_ore', 'iron_ingot', 'stone', 'firewood'] : ['firewood', 'potato', 'carrot', 'rope', 'stick'], 2 + Math.floor(r() * 4));
+    else {
+      any(['bread', 'cheese', 'candle', 'book', 'mug', 'sausage', 'apple', 'leather_boots', 'herbs'], 2 + Math.floor(r() * 3));
+      if (r() < 0.55) add('coin_pouch');
+      if (r() < 0.15) add('necklace');
+      if (r() < 0.12) add(['leather_cap', 'fur_cloak', 'leather_armor', 'potion_heal', 'wine'][Math.floor(r() * 5)]);
+      if (kind === 'hall') { add('coin_pouch', 2); add('book', 2); }
+    }
+    return items;
   }
 
   // furnish houses that have no furniture yet (new houses in an older save)

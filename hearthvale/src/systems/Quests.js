@@ -48,6 +48,9 @@ const T = {
   remedy: { title: 'A Remedy for the Sick', jobs: ['herbalist'],
     text: () => 'Half the village has a fever and I can\'t brew fast enough. Make two healing draughts at an alchemy table and bring them here. Herbs and hearthmoss both have healing in them.',
     steps: [{ type: 'deliver', item: 'potion_heal', n: 2 }], reward: { gold: 90, xp: { alchemy: 70 }, rep: 6 } },
+  bandits: { title: 'Bandits on the Roads', jobs: ['guard'],
+    text: (n, q) => `There's a bandit camp ${q.where}, ${q.campName}. They've been robbing travellers. Clear it out and the town will pay you well. Mind yourself: there are a fair few of them, and their chief is a brute.`,
+    steps: [{ type: 'clear' }], reward: { gold: 160, xp: { combat: 90, stealth: 30 }, rep: 8 } },
   letter: { title: 'A Letter to Deliver', jobs: ['reeve', 'townsfolk', 'shopkeeper', 'farmer'], courier: true,
     text: (n, q) => `Would you carry this letter to ${q.toName} in ${q.toTown}? It's important, and the roads are long. They'll pay you on delivery.`,
     steps: [{ type: 'carry' }], reward: { gold: 30, xp: { trading: 25 }, rep: 3 } },
@@ -66,7 +69,7 @@ export class Quests {
     const g = this.game;
     g.world.towns.forEach((t, ti) => {
       const info = g.towns.byTown.get(t.id);
-      const keys = ti === 0 ? ['firewood', 'home', 'apprentice', 'flour', 'business', 'locket', 'wolves', 'feast', 'glowcaps', 'letter'] : Object.keys(T).filter((k, i) => (i + ti * 3) % 4 === 0 || k === 'letter');
+      const keys = ti === 0 ? ['firewood', 'home', 'apprentice', 'flour', 'business', 'locket', 'wolves', 'feast', 'glowcaps', 'bandits', 'letter'] : Object.keys(T).filter((k, i) => (i + ti * 3) % 4 === 0 || k === 'letter');
       for (const k of keys) this.offer(k, info);
     });
   }
@@ -89,6 +92,15 @@ export class Quests {
       if (!q.spot) q.spot = { x: t.x + t.R + 120, z: t.z };
       const DIRN = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'];
       q.where = `to the ${DIRN[Math.round(((Math.atan2(q.spot.z - t.z, q.spot.x - t.x) + 6.283) % 6.283) / 0.785) % 8]} of town`;
+    }
+    if (key === 'bandits') {
+      const t = info.town, camps = g.bandits?.camps || [];
+      const c = [...camps].sort((a, b) => Math.hypot(a.x - t.x, a.z - t.z) - Math.hypot(b.x - t.x, b.z - t.z))[0];
+      if (!c) return null;
+      q.camp = c.id; q.campName = c.name; q.spot = { x: c.x, z: c.z };
+      const DIRN = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'];
+      q.where = `${(Math.hypot(c.x - t.x, c.z - t.z) / 1000).toFixed(1)} km to the ${DIRN[Math.round(((Math.atan2(c.z - t.z, c.x - t.x) + 6.283) % 6.283) / 0.785) % 8]}`;
+      q.steps[0].camp = c.id;
     }
     if (key === 'letter') {
       const others = g.towns.people.filter((p) => p.town !== info.town.id && p.job !== 'guard' && !p.visitor);
@@ -127,6 +139,7 @@ export class Quests {
         if (type === 'kill' && s.type === 'kill' && s.kind === data.kind) s.have = Math.min(s.n, s.have + 1);
         if (type === 'make' && s.type === 'make' && s.item === data.item) s.have = Math.min(s.n, s.have + (data.n || 1));
         if (type === 'craft' && s.type === 'craftAt' && s.station === data.station) s.have = Math.min(s.n, s.have + 1);
+        if (type === 'clear' && s.type === 'clear' && s.camp === data.camp) s.have = 1;
       }
     }
     this.refresh();
@@ -137,6 +150,7 @@ export class Quests {
     switch (s.type) {
       case 'deliver': return this.count(s.item) >= s.n;
       case 'kill': case 'make': case 'craftAt': return s.have >= s.n;
+      case 'clear': return s.have >= 1;
       case 'sales': return (g.stats.sales || 0) - (s.start || 0) >= s.n;
       case 'find': return g.inv.count(s.item) > 0;
       case 'carry': return false;
@@ -172,6 +186,7 @@ export class Quests {
       case 'find': return g.inv.count(s.item) ? `Return the locket to ${q.giverName}` : 'Find the locket in the woods (marked on your map)';
       case 'carry': return `Take the letter to ${q.toName} in ${q.toTown}`;
       case 'home': return 'Build a house with walls, a door and a roof, or buy one';
+      case 'clear': return s.have ? `Return to ${q.giverName}` : `Clear out ${q.campName} (marked on your map)`;
       default: return '';
     }
   }

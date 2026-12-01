@@ -8,18 +8,20 @@ import { Geo, C } from '../core/Geo.js';
 import { G } from '../world/World.js';
 
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
-const SKIN = [[0.96, 0.8, 0.66], [0.9, 0.7, 0.55], [0.78, 0.58, 0.42], [0.58, 0.4, 0.28], [0.42, 0.29, 0.2]];
-const SHIRT = [[0.55, 0.2, 0.18], [0.2, 0.35, 0.55], [0.3, 0.45, 0.25], [0.6, 0.5, 0.3], [0.45, 0.3, 0.5], [0.75, 0.72, 0.62], [0.35, 0.3, 0.25], [0.6, 0.38, 0.15]];
-const HAIR = [[0.15, 0.1, 0.07], [0.4, 0.25, 0.12], [0.75, 0.6, 0.3], [0.55, 0.2, 0.08], [0.6, 0.6, 0.6], [0.1, 0.08, 0.06]];
+export const SKIN = [[0.96, 0.8, 0.66], [0.9, 0.7, 0.55], [0.78, 0.58, 0.42], [0.58, 0.4, 0.28], [0.42, 0.29, 0.2]];
+export const SHIRT = [[0.55, 0.2, 0.18], [0.2, 0.35, 0.55], [0.3, 0.45, 0.25], [0.6, 0.5, 0.3], [0.45, 0.3, 0.5], [0.75, 0.72, 0.62], [0.35, 0.3, 0.25], [0.6, 0.38, 0.15]];
+export const HAIR = [[0.15, 0.1, 0.07], [0.4, 0.25, 0.12], [0.75, 0.6, 0.3], [0.55, 0.2, 0.08], [0.6, 0.6, 0.6], [0.1, 0.08, 0.06]];
 const APRON = { smith: [0.3, 0.22, 0.15], baker: [0.95, 0.94, 0.9], innkeeper: [0.85, 0.8, 0.7], server: [0.85, 0.8, 0.7], carpenter: [0.5, 0.38, 0.22] };
 export const TOWN_COLORS = [[0.6, 0.15, 0.15], [0.15, 0.3, 0.6], [0.2, 0.45, 0.25], [0.55, 0.45, 0.1], [0.4, 0.2, 0.5], [0.15, 0.45, 0.5], [0.5, 0.3, 0.15]];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
-function bodyParts(n, townIdx) {
+export function bodyParts(n, townIdx) {
   const skin = SKIN[n.skin % 5], hair = n.age === 'old' ? [0.78, 0.78, 0.76] : HAIR[n.hair % 6];
+  const pants = n.look?.pants;
   const guard = n.job === 'guard';
-  const shirt = guard ? [0.45, 0.45, 0.48] : SHIRT[n.shirt % 8];
-  const legsCol = n.female && !guard ? shirt.map((c) => c * 0.8) : [0.3, 0.27, 0.24];
+  const bandit = n.job === 'bandit' || n.job === 'chief';
+  const shirt = n.look?.shirt || (guard ? [0.45, 0.45, 0.48] : bandit ? [0.32, 0.24, 0.17] : SHIRT[n.shirt % 8]);
+  const legsCol = pants || (n.female && !guard ? shirt.map((c) => c * 0.8) : [0.3, 0.27, 0.24]);
   const tabard = TOWN_COLORS[townIdx % TOWN_COLORS.length];
   const mk = (seed, f) => { const g = new Geo(seed); f(g); return g.build(); };
   const torso = mk(1, (g) => {
@@ -35,10 +37,21 @@ function bodyParts(n, townIdx) {
     for (const s of [-1, 1]) { g.box(0.045, 0.035, 0.01, { x: s * 0.06, y: 0.76, z: -0.121, color: [0.98, 0.98, 0.96] }); g.box(0.022, 0.03, 0.012, { x: s * 0.06, y: 0.76, z: -0.124, color: C.black }); g.box(0.07, 0.015, 0.012, { x: s * 0.06, y: 0.8, z: -0.123, color: hair.map((c) => c * 0.8) }); }
     g.box(0.08, 0.015, 0.01, { y: 0.655, z: -0.121, color: [0.6, 0.32, 0.28] }); // mouth
     for (const s of [-1, 1]) g.box(0.03, 0.06, 0.05, { x: s * 0.13, y: 0.73, color: skin }); // ears
-    if (guard) {
+    if (bandit) {
+      g.box(0.25, 0.1, 0.06, { y: 0.66, z: -0.12, color: [0.15, 0.13, 0.12] }); // mask
+      if (n.job === 'chief') { g.sphere(0.15, { y: 0.84, sy: 0.75, color: [0.45, 0.38, 0.32] }); g.cone(0.04, 0.16, 4, { x: 0.12, y: 0.95, rz: -0.6, color: [0.85, 0.82, 0.75] }); g.cone(0.04, 0.16, 4, { x: -0.12, y: 0.95, rz: 0.6, color: [0.85, 0.82, 0.75] }); }
+      else { g.cone(0.17, 0.32, 8, { y: 0.95, color: [0.2, 0.18, 0.16] }); g.box(0.27, 0.32, 0.08, { y: 0.72, z: 0.11, color: [0.2, 0.18, 0.16] }); }
+    } else if (guard) {
       g.sphere(0.15, { y: 0.84, sy: 0.75, color: [0.62, 0.64, 0.68] });
       g.box(0.29, 0.03, 0.29, { y: 0.8, color: [0.5, 0.52, 0.56] });
       g.box(0.025, 0.12, 0.02, { y: 0.74, z: -0.14, color: [0.55, 0.57, 0.6] }); // nasal guard
+    } else if (n.hairStyle !== undefined) {
+      // the player's own look
+      const st = n.hairStyle;
+      if (st !== 2) { g.box(0.25, 0.08, 0.25, { y: 0.88, color: hair }); g.box(0.25, 0.2, 0.06, { y: 0.78, z: 0.11, color: hair }); }
+      if (st === 1) g.box(0.27, 0.36, 0.07, { y: 0.66, z: 0.12, color: hair });
+      if (st === 3) { g.box(0.08, 0.3, 0.08, { y: 0.66, z: 0.17, color: hair }); g.sphere(0.05, { y: 0.83, z: 0.15, color: hair }); }
+      if (n.beard) g.box(0.2, 0.12, 0.05, { y: 0.62, z: -0.12, color: hair });
     } else {
       g.box(0.25, 0.08, 0.25, { y: 0.88, color: hair });
       g.box(0.25, 0.2, 0.06, { y: 0.78, z: 0.11, color: hair });
@@ -55,6 +68,7 @@ function bodyParts(n, townIdx) {
   const armR = mk(4, (g) => {
     g.box(0.12, 0.5, 0.13, { y: -0.25, color: shirt }); g.box(0.1, 0.12, 0.1, { y: -0.56, color: skin });
     if (guard) { g.cyl(0.02, 0.02, 2.0, 6, { y: -0.3, z: -0.05, color: C.darkWood }); g.cone(0.04, 0.22, 4, { y: 0.8, z: -0.05, color: [0.7, 0.72, 0.76] }); }
+    else if (bandit) { g.cyl(0.018, 0.018, 0.14, 6, { y: -0.6, z: -0.08, rx: 1.5, color: [0.35, 0.22, 0.12] }); g.box(0.02, 0.06, 0.7, { y: -0.6, z: -0.5, color: [0.72, 0.74, 0.78] }); g.box(0.03, 0.03, 0.16, { y: -0.6, z: -0.15, rx: 0, ry: 1.57, color: [0.5, 0.42, 0.3] }); }
     else if (n.job === 'woodcutter') { g.cyl(0.018, 0.018, 0.7, 6, { y: -0.55, z: -0.1, rx: 1.5, color: C.wood }); g.box(0.03, 0.12, 0.14, { y: -0.58, z: -0.44, color: [0.5, 0.52, 0.56] }); }
     else if (n.job === 'smith') { g.cyl(0.016, 0.016, 0.35, 6, { y: -0.6, z: -0.1, rx: 1.5, color: C.wood }); g.box(0.07, 0.07, 0.13, { y: -0.6, z: -0.28, color: [0.4, 0.4, 0.42] }); }
   });
