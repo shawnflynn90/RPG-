@@ -101,6 +101,7 @@ export class Minds {
     if (n.job === 'guard') {
       if ((g.law.bounty[n.town] || 0) > 0) return pick(['You\'ve a fine to settle, and I\'ve a mind to collect it.', 'Criminal. Pay what you owe.']);
       if (m === 'friend' || m === 'warm') return pick(['Citizen. Good to see an honest face.', 'All quiet, thanks to folk like you.']);
+      if (daysSince === null && g.law.repOf(n.town) < 8) return pick(['Haven\'t seen your face before. Keep your nose clean while you\'re here.', 'A stranger. Where have you come from, then?', 'New in town? Mind yourself. We keep a close eye on strangers.']);
       return pick(['Move along, citizen.', 'Keep the peace and we\'ll get along.', 'Anything to report?', 'Mind yourself in town.']);
     }
     const parts = [];
@@ -115,6 +116,9 @@ export class Minds {
       warm: ['Ah, good to see you!', `${tod}! Nice to see a familiar face.`, 'Hello again! How are you keeping?'],
       friend: ['Well met, friend! What can I do for you?', 'There you are! Always a pleasure.', 'My favourite newcomer! Come, talk a while.'],
     };
+    // a face nobody knows
+    const stranger = daysSince === null && g.law.repOf(n.town) < 8 && (m === 'neutral' || m === 'wary' || m === 'warm');
+    if (stranger) pools[m] = ['You\'re not from around here, are you?', 'Don\'t think I know your face.', 'A stranger! We don\'t get many of those.', 'New in town? You\'ve the look of someone who\'s had a hard road.', 'Hm. Not from these parts, are you?', 'Well now. And who might you be?'];
     let line = pick(pools[m] || pools.neutral);
     if (line === n.lastGreeting) line = pick(pools[m] || pools.neutral);
     n.lastGreeting = line;
@@ -130,6 +134,8 @@ export class Minds {
     if (daysSince !== null && daysSince < 0.08 && m !== 'afraid') extras.push(pick(['Back again?', 'Forget something?']));
     else if (daysSince !== null && daysSince > 3) extras.push('Haven\'t seen you in a while.');
     if (g.tool === 'sword' && !g.held && m !== 'friend') extras.push(pick(['And put that sword away, would you?', 'Must you wave that blade about?']));
+    if (g.gear?.body === 'rags') extras.push(pick(['Those clothes have seen better days.', 'Did you swim here?', 'You\'re dripping on my doorstep.']));
+    else if (stranger && Math.random() < 0.4 && g.story?.pro) extras.push(pick(['They say something washed up on the beach. Was that you?', 'Folk are already talking about the stranger from the shore.']));
     if (P.health < 40) extras.push(pick(['You\'re hurt! What happened to you?', 'You look terrible. Get some rest.']));
     if (n.lastRumor && !n.lastRumor.told) {
       extras.push(n.lastRumor.good ? pick(['Word is you\'ve been helping folk around here.', 'I hear good things about you.']) : pick([`I heard about ${n.lastRumor.text}.`, `Folk are saying you were mixed up in ${n.lastRumor.text}.`]));

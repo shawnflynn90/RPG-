@@ -22,38 +22,70 @@ export class Input {
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
 
+    // The click that grabs the mouse is only that: it never swings whatever is in your hand. And for a
+    // moment after a menu or dialogue closes, clicks are ignored, so a stray click can't land an axe on someone.
+    this.quietUntil = 0;
+    this.drag = null;
     canvas.addEventListener('mousedown', (e) => {
       if (!this.enabled) return;
-      if (!this.locked && !this.dragLook) this.requestLock();
-      if (e.button === 0) { this.mouseDown = true; if (this.locked || this.dragLook) this.clicked = true; }
-      if (e.button === 2) { this.rightDown = true; if (this.locked || this.dragLook) this.rightClicked = true; }
+      if (!this.locked && !this.dragLook) { this.requestLock(); return; }
+      if (performance.now() < this.quietUntil) return;
+      if (this.dragLook) {
+        // no pointer lock (some embedded pages forbid it): dragging looks around, a plain click swings
+        if (e.button === 0) this.drag = { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 };
+        if (e.button === 2) { this.rightDown = true; this.rightClicked = true; }
+        return;
+      }
+      if (e.button === 0) { this.mouseDown = true; this.clicked = true; }
+      if (e.button === 2) { this.rightDown = true; this.rightClicked = true; }
     });
-    addEventListener('mouseup', (e) => { if (e.button === 0) this.mouseDown = false; if (e.button === 2) this.rightDown = false; });
+    addEventListener('mouseup', (e) => {
+      if (e.button === 0) {
+        this.mouseDown = false;
+        const d = this.drag; this.drag = null;
+        if (d && this.enabled && d.moved < 6 && performance.now() - d.t < 450 && performance.now() >= this.quietUntil) this.clicked = true;
+      }
+      if (e.button === 2) this.rightDown = false;
+    });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     this.wheel = 0;
     canvas.addEventListener('wheel', (e) => { if (this.enabled) { this.wheel += Math.sign(e.deltaY); e.preventDefault(); } }, { passive: false });
     addEventListener('mousemove', (e) => {
       if (!this.enabled) return;
-      if (this.locked || (this.dragLook && this.mouseDown)) { this.mouseDX += e.movementX || 0; this.mouseDY += e.movementY || 0; }
+      if (this.locked || (this.dragLook && this.drag)) {
+        this.mouseDX += e.movementX || 0; this.mouseDY += e.movementY || 0;
+        if (this.drag) this.drag.moved += Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0);
+      }
     });
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === canvas;
       this.onLockChange(this.locked);
     });
     document.addEventListener('pointerlockerror', () => {
-      // sandboxed frames may forbid pointer lock: fall back to click-and-drag look
+      // sandboxed frames may forbid pointer lock: fall back to click-and-drag look.
+      // (A failed automatic re-grab after closing a menu is not that: the browser just wants a click first.)
+      if (this.autoReq) { this.autoReq = false; return; }
       this.dragLook = true;
       this.onLockChange(false, true);
     });
     this.setupTouch();
   }
 
-  requestLock() {
-    if (this.isTouch) return;
+  requestLock(auto = false) {
+    if (this.isTouch || (auto && (this.dragLook || this.locked))) return;
+    this.autoReq = auto;
     try {
       const p = this.canvas.requestPointerLock?.();
-      if (p && p.catch) p.catch(() => { this.dragLook = true; this.onLockChange(false, true); });
-    } catch { this.dragLook = true; }
+      if (p && p.catch) p.catch(() => { if (auto) { this.autoReq = false; return; } this.dragLook = true; this.onLockChange(false, true); });
+    } catch { if (!auto) this.dragLook = true; }
+  }
+
+  // back from a menu: grab the mouse again without needing a click, and swallow clicks for a moment
+  resume() {
+    this.quietUntil = performance.now() + 350;
+    this.mouseDown = false; this.rightDown = false; this.drag = null;
+    this.clicked = false; this.rightClicked = false;
+    this.requestLock(true);
   }
 
   exitLock() { if (document.pointerLockElement) document.exitPointerLock(); }

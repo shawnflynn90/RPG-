@@ -735,6 +735,17 @@ export class People {
 
   wildStep(n, dt, hour) {
     const w = n.wild;
+    // hurrying over to someone (Maud, when a castaway comes up the beach)
+    if (n.intercept) {
+      const t = n.intercept, dx = t.x - n.x, dz = t.z - n.z, d = Math.hypot(dx, dz);
+      n.hidden = false;
+      if (d > 2) { const m = Math.min(d - 2, 2.2 * dt); n.x += dx / d * m; n.z += dz / d * m; n.y = this.groundY(n.x, n.z, n.y); n.moving = true; n.pose = 'walk'; }
+      else { n.moving = false; n.pose = 'talk'; }
+      n.face = Math.atan2(dx, dz);
+      n.wildK = null;
+      this.pose(n, dt);
+      return;
+    }
     const night = hour >= 21.5 || hour < 6.5;
     const spots = w.spots;
     const k = night ? -1 : Math.floor(hour / 2.5 + w.seed) % spots.length;

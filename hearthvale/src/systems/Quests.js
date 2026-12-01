@@ -194,7 +194,8 @@ export class Quests {
       const y = g.world.height(q.spot.x, q.spot.z);
       g.props.spawn('locket', q.spot.x, y + 0.05, q.spot.z, 0, { rest: true, data: { quest: q.id } });
     }
-    g.ui.toast(`New quest: ${q.title}`);
+    g.ui.toast(`New quest: ${q.title}. It's in your journal (J).`);
+    if (g.trackedSet && g.trackedSet.size < 3) g.trackedSet.add(q.id);
     g.audio.chime();
     this.refresh();
   }

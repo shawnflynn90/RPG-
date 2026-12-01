@@ -35,6 +35,7 @@ import { Player } from './player/Player.js';
 import { Audio } from './audio/Audio.js';
 import { UI, esc } from './ui/UI.js';
 import { Hints } from './ui/Hints.js';
+import { Journal } from './ui/Journal.js';
 import { Combat, WEAPONS } from './systems/Combat.js';
 import { Dungeons } from './world/Dungeons.js';
 import { Foes } from './npc/Foes.js';
@@ -87,6 +88,8 @@ class Game {
     this.audio = new Audio();
     this.ui = new UI(this);
     this.hints = new Hints(this);
+    this.journal = new Journal(this);
+    this.trackedSet = new Set();
     this.combat = new Combat(this);
     this.time = 0;
     this.gold = 0;
@@ -167,6 +170,7 @@ class Game {
     this.dungeons = new Dungeons(this);
     this.places = new Places(this);
     this.bandits.placeExtra(12);
+    this.places.shore();
     this.story = new Story(this);
     this.chatter = new Chatter(this);
     this.travellers = new Travellers(this);
@@ -213,15 +217,17 @@ class Game {
       for (const info of this.towns.byTown.values()) for (const f of info.fields) this.farming.addField(f, f.crop, this.now());
       this.places.ensureFields();
       this.economy.newDay(0);
-      const cap = this.world.towns[0];
-      const arm = cap.arms[0];
-      const D = [[1, 0], [0, 1], [-1, 0], [0, -1]][arm];
-      const x = cap.x + D[0] * 13 - D[1] * 1.5, z = cap.z + D[1] * 13 + D[0] * 1.5;
-      this.player.place(x, z, Math.atan2(D[0], D[1]) + Math.PI);
-      this.gold = 80;
-      this.inv.add('axe'); this.inv.add('hammer'); this.inv.add('torch'); this.inv.add('bread', 2); this.inv.add('apple', 3);
+      // you wash up on the beach below the capital with nothing but what you're wearing
+      const B = this.places.beach;
+      if (B) this.player.place(B.x, B.z, B.yaw);
+      else { const cap = this.world.towns[0]; this.player.place(cap.x + 300, cap.z, Math.PI / 2); }
+      this.sky.hour = 6.8;
+      this.gold = 0;
+      this.inv.add('rags'); this.equip('rags');
+      this.player.health = 55; this.player.hunger = 30;
+      this.story.pro = 'beach';
       this.quests.assign();
-      this.tool = 'axe';
+      this.tool = null; this.player.setTool(null);
       let carry = null; try { carry = JSON.parse(store.get('hearthvale-carry') || 'null'); } catch { carry = null; }
       if (carry) {
         // the same person, arriving in the new valley
@@ -233,12 +239,10 @@ class Game {
         if (carry.story) this.story.load(carry.story);
         this.applyLook();
         setTimeout(() => this.ui.toast(`Welcome to the valley, ${this.look.name}. Everything you carried came with you; the old valley's buildings stay behind.`), 600);
-      } else setTimeout(() => this.character.openCreator(() => {
-        this.ui.toast(`Welcome to Hearthvale, ${this.look.name}. The valley is yours: do whatever you like.`);
-        setTimeout(() => this.ui.toast('Your Ideas list (top left) has a few suggestions. Press H to hide it.'), 4500);
-        setTimeout(() => this.hints.show('welcome'), 1500);
-        setTimeout(() => this.hints.show('story'), 40000);
-      }), 300);
+      } else {
+        this.settings.goals = false; this.applySettings();
+        setTimeout(() => this.character.openCreator(() => this.wakeOnBeach()), 300);
+      }
     } else this.applySave(save);
     if (!this.quests.list.length) this.quests.assign();
     this.quests.assignWild();
@@ -277,7 +281,7 @@ class Game {
       economy: this.economy.serialize(), npcs, stats: this.stats, goals: [...this.goals], visited: [...this.visited],
       skills: this.skills.serialize(), law: this.law.serialize(), quests: this.quests.serialize(), gear: this.gear || {},
       alchemy: this.alchemy.serialize(), rumors: this.minds.rumors, horses: this.horses.serialize(),
-      look: this.look, bandits: this.bandits.serialize(),
+      look: this.look, bandits: this.bandits.serialize(), tracked: [...this.trackedSet],
       crime: this.crime.serialize(), explore: { dungeons: this.dungeons.serialize(), perks: this.perks, read: [...this.read], places: this.places?.serialize(), story: this.story?.serialize() },
     };
     const ok = store.set(SAVE_KEY, JSON.stringify(data));
@@ -299,6 +303,7 @@ class Game {
     this.horses.load(s.horses);
     this.look = { ...DEFAULT_LOOK, ...(s.look || {}) };
     this.bandits.load(s.bandits);
+    this.trackedSet = new Set(s.tracked || []);
     const ex = s.explore || {};
     this.dungeons.load(ex.dungeons); this.perks = ex.perks || {}; this.read = new Set(ex.read || []);
     this.places?.load(ex.places); this.story?.load(ex.story);
@@ -344,6 +349,7 @@ class Game {
     $('#btn-howto').onclick = () => this.howTo();
     $('#btn-howto2').onclick = () => this.howTo();
     $('#btn-resume').onclick = () => this.unpause();
+    $('#btn-journal').onclick = () => { this.unpause(); this.journal.open(); };
     $('#btn-save').onclick = () => { if (this.save()) this.ui.toast('Saved.'); };
     $('#btn-settings').onclick = () => this.openSettings();
     $('#btn-newgame').onclick = () => {
@@ -366,8 +372,8 @@ class Game {
       if (e.code === 'KeyM' && !this.paused && !this.ui.panelOpen) { if (this.ui.mapOpen) this.ui.closeMap(); else this.ui.openMap(); }
       if ((e.code === 'KeyJ' || e.code === 'KeyK' || e.code === 'KeyP') && !this.paused && !this.ui.mapOpen) {
         const id = { KeyJ: 'quests', KeyK: 'skills', KeyP: 'character' }[e.code];
-        if (this.ui.panelOpen && this.ui.panelDef?.id === id) this.ui.closePanel();
-        else if (!this.ui.panelOpen) id === 'quests' ? this.openQuests() : id === 'skills' ? this.openSkills() : this.character.openSheet();
+        if (this.ui.panelOpen && (this.ui.panelDef?.id === id || (id === 'quests' && this.ui.panelDef?.id === 'journal'))) this.ui.closePanel();
+        else if (!this.ui.panelOpen || ['journal', 'books', 'quests', 'skills', 'character'].includes(this.ui.panelDef?.id)) id === 'quests' ? this.journal.open() : id === 'skills' ? this.openSkills() : this.character.openSheet();
       }
     });
     // touch buttons
@@ -378,7 +384,7 @@ class Game {
         this.audio.start();
         if (k === 'Tab') { if (!this.ui.panelOpen) this.openInventory(); return; }
         if (k === 'KeyM') { this.ui.openMap(); return; }
-        if (k === 'KeyJ') { if (!this.ui.panelOpen) this.openQuests(); return; }
+        if (k === 'KeyJ') { if (!this.ui.panelOpen) this.journal.open(); return; }
         if (k === 'KeyK') { if (!this.ui.panelOpen) this.openSkills(); return; }
         if (k === 'KeyP') { if (!this.ui.panelOpen) this.character.openSheet(); return; }
         if (k === 'Escape') { this.pause(); return; }
@@ -425,6 +431,7 @@ class Game {
     if (this.ui.panelOpen || this.paused || this.ui.mapOpen) return;
     this.input.enabled = true;
     this.input.keys.clear();
+    this.input.resume();
     $('#lockhint').classList.toggle('hidden', this.input.locked || this.input.isTouch || this.input.dragLook);
   }
 
@@ -536,6 +543,20 @@ class Game {
     this.inv.add(id);
     delete this.gear[slot];
     this.applyLook();
+  }
+
+  // the opening: waves, sand, a town in the distance
+  wakeOnBeach() {
+    const P = this.player;
+    $('#fade').classList.add('on');
+    P.lyingT = 9;
+    const lines = [[600, '...'], [2400, 'The sound of waves. Salt on your lips. Sand in your mouth.'], [5600, 'You don\'t remember how you got here.'], [8800, 'Wet rags, bare feet, empty hands.']];
+    setTimeout(() => $('#fade').classList.remove('on'), 2200);
+    for (const [t, l] of lines) setTimeout(() => this.ui.subtitle(this.look.name || 'You', l, 3), t);
+    setTimeout(() => {
+      this.ui.toast(`Smoke rises over rooftops inland. A town: ${this.world.towns[0].name}.`);
+      this.hints.show('welcome');
+    }, 11500);
   }
 
   // going through the pockets of someone who can't stop you
@@ -1682,7 +1703,25 @@ class Game {
   openSkills() {
     const S = this.skills;
     this.ui.open({
-      id: 'skills', title: 'Skills', sub: 'Everything you do makes you better at it.',
+      id: 'skills', title: 'Journal', sub: 'Everything you do makes you better at it.',
+      tabs: this.journal.tabs('skills'),
+      body: () => `<div class="skills">${Object.entries(SKILLS).map(([k, d]) => {
+        const L = S.level(k), pr = S.progress(k);
+        return `<div class="skill"><div class="skill-top"><b>${esc(d.name)}</b><span class="lvl">${L}${L >= MAX_LEVEL ? ' (max)' : ''}</span></div>
+          <div class="progress"><i style="width:${Math.round(pr * 100)}%"></i></div>
+          <small>${esc(d.how)}${L < MAX_LEVEL ? ` · ${Math.round(pr * xpToNext(L))}/${xpToNext(L)} to level ${L + 1}` : ''}</small>
+          <small class="perk">${d.perks.map(esc).join(' · ')}</small></div>`;
+      }).join('')}</div>`,
+      actions: {},
+    });
+  }
+
+  openQuests() { this.journal.open(); }
+  openSkills() {
+    const S = this.skills;
+    this.ui.open({
+      id: 'skills', title: 'Journal', sub: 'Everything you do makes you better at it.',
+      tabs: this.journal.tabs('skills'),
       body: () => `<div class="skills">${Object.entries(SKILLS).map(([k, d]) => {
         const L = S.level(k), pr = S.progress(k);
         return `<div class="skill"><div class="skill-top"><b>${esc(d.name)}</b><span class="lvl">${L}${L >= MAX_LEVEL ? ' (max)' : ''}</span></div>

@@ -418,6 +418,10 @@ Object.assign(ITEMS, {
 });
 
 Object.assign(ITEMS, {
+  // what you wash up in, and what Maud gives you
+  rags: { name: 'Sodden rags', w: 1, value: 0, cat: 'gear', gear: { slot: 'body', armor: 0, tint: [0.62, 0.6, 0.55] }, model: (g) => { g.block(0.5, 0.04, 0.45, { color: [0.62, 0.6, 0.55], vary: 0.15 }); } },
+  traveller_clothes: { name: 'Alfred\'s old clothes', w: 1.5, value: 12, cat: 'gear', gear: { slot: 'body', armor: 1, tint: [0.42, 0.46, 0.32] }, model: (g) => { g.block(0.55, 0.06, 0.5, { color: [0.42, 0.46, 0.32] }); g.block(0.3, 0.07, 0.48, { x: 0.1, y: 0.04, color: [0.38, 0.3, 0.2] }); } },
+  worn_boots: { name: 'Worn boots', w: 1, value: 6, cat: 'gear', gear: { slot: 'feet', armor: 1 }, model: (g) => { for (const z of [-0.1, 0.1]) { g.block(0.26, 0.12, 0.11, { z, color: [0.3, 0.22, 0.15] }); g.block(0.1, 0.22, 0.11, { x: -0.08, z, color: [0.3, 0.22, 0.15] }); } } },
   // found only underground
   coffin: { name: 'Stone coffin', w: 300, value: 0, cat: 'furniture', bulky: true, container: 12, model: (g) => { g.block(2.1, 0.7, 0.85, { color: [0.48, 0.47, 0.44] }); g.block(2.2, 0.14, 0.95, { y: 0.7, color: [0.55, 0.54, 0.5] }); g.box(0.5, 0.04, 0.3, { y: 0.86, x: -0.6, color: [0.45, 0.44, 0.42] }); g.box(0.12, 0.04, 0.6, { y: 0.86, x: 0.2, color: [0.45, 0.44, 0.42] }); } },
   iron_vein: { name: 'Iron vein', w: 500, value: 0, cat: 'scenery', bulky: true, vein: 'iron_ore', model: (g) => { g.dodec(0.7, { y: 0.5, sy: 0.75, color: [0.36, 0.33, 0.3], jitter: 0.08 }); for (let i = 0; i < 6; i++) g.ico(0.09, { x: Math.cos(i * 1.1) * 0.45, y: 0.55 + (i % 2) * 0.2, z: Math.sin(i * 1.1) * 0.45, color: [0.6, 0.38, 0.28] }); } },

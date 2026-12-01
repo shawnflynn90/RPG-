@@ -45,6 +45,10 @@ export class UI {
     const focusId = document.activeElement?.id;
     $('#panel-title').textContent = typeof d.title === 'function' ? d.title() : d.title;
     $('#panel-sub').innerHTML = d.sub ? (typeof d.sub === 'function' ? d.sub() : d.sub) : '';
+    const tabs = $('#panel-tabs');
+    tabs.innerHTML = (d.tabs || []).map((t, i) => `<button class="${t.on ? 'on' : ''}" data-tab="${i}">${esc(t.label)}</button>`).join('');
+    tabs.style.display = d.tabs ? '' : 'none';
+    tabs.querySelectorAll('button').forEach((b) => { b.onclick = () => d.tabs[+b.dataset.tab].fn(); });
     body.innerHTML = d.body();
     body.scrollTop = scroll;
     if (focusId) document.getElementById(focusId)?.focus();
@@ -129,12 +133,14 @@ export class UI {
   // the quest you're following, top right
   tracker() {
     const g = this.game, Q = g.quests;
-    let q = g.tracked === 'story' ? null : Q.list.find((x) => x.id === g.tracked && x.state === 'active') || Q.active()[0];
+    // the quests you're following (up to three); if none, the story and the first active favour
+    const J = g.journal, ents = J.entries();
+    let shown = ents.filter((e) => g.trackedSet.has(e.id) && !e.done);
+    if (!shown.length) shown = ents.filter((e) => (e.story || e.group === 'Active') && !e.done).slice(0, 2);
     let html = '';
-    const S = g.story;
-    if (!q && S && S.step() >= 1 && S.ch !== 'done') { const c = S.chapter(); html = `<b>★ ${esc(c.title)}</b><div>• ${esc(c.goal)}</div>`; }
-    if (q) {
-      html = `<b>${esc(q.title)}</b>` + q.steps.map((st) => `<div class="${Q.stepDone(q, st) ? 'ok' : ''}">${Q.stepDone(q, st) ? '✓' : '•'} ${esc(Q.progressText(q, st))}</div>`).join('') + (Q.ready(q) ? `<div class="ok">Return to ${esc(q.giverName)}</div>` : '');
+    for (const e of shown.slice(0, 3)) {
+      const next = e.steps.find((s) => !s.done) || e.steps[e.steps.length - 1];
+      html += `<div class="tq"><b>${e.story ? '★ ' : ''}${esc(e.title)}</b>${e.steps.filter((s) => !s.done).slice(0, 2).map((s) => `<div>• ${esc(s.text)}</div>`).join('') || (next ? `<div class="ok">✓ ${esc(next.text)}</div>` : '')}</div>`;
     }
     const owed = Object.entries(g.law.bounty).filter(([, v]) => v > 0);
     if (owed.length) html += `<div style="color:var(--bad)">Wanted: ${owed.map(([t, v]) => `${esc(g.world.towns.find((tt) => tt.id === t)?.name)} (${v}g)`).join(', ')}</div>`;

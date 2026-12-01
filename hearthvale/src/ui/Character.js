@@ -79,7 +79,7 @@ export class Character {
     const g = this.game, L = g.look;
     const sw = (act, list, cur, label) => `<div class="field"><span style="min-width:90px">${label}</span><span class="swatches">${list.map((c, i) => `<button class="sw ${i === cur ? 'on' : ''}" style="background:${rgb(c)}" data-act="${act}" data-arg="${i}" aria-label="${label} ${i + 1}"></button>`).join('')}</span></div>`;
     g.ui.open({
-      id: 'creator', title: onDone ? 'Who are you?' : 'Appearance', sub: onDone ? 'You arrive in Hearthvale with little more than an axe and a hammer.' : 'Change how you look',
+      id: 'creator', title: onDone ? 'Who are you?' : 'Appearance', sub: onDone ? 'You remember your name, and your face. Little else.' : 'Change how you look',
       body: () => `<div class="charwrap"><div id="char-view" class="charview"></div><div class="charside">
         <div class="field"><span style="min-width:90px">Name</span><input id="char-name" type="text" maxlength="24" value="${esc(L.name)}" /></div>
         <div class="field"><span style="min-width:90px">Body</span><span class="btns"><button class="btn ${!L.female ? 'primary' : ''}" data-act="sex" data-arg="0">Masculine</button><button class="btn ${L.female ? 'primary' : ''}" data-act="sex" data-arg="1">Feminine</button></span></div>
@@ -109,7 +109,7 @@ export class Character {
   openSheet() {
     const g = this.game, S = g.skills;
     g.ui.open({
-      id: 'character', title: () => `${g.look.name}`, sub: () => `Level ${S.charLevel()} · ${g.gold} gold`,
+      id: 'character', tabs: g.journal?.tabs('character'), title: () => `${g.look.name}`, sub: () => `Level ${S.charLevel()} · ${g.gold} gold`,
       body: () => {
         const gear = g.gear || {};
         const wearable = g.inv.list().filter((id) => ITEMS[id].gear || id === 'leather_pack');

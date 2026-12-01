@@ -3,6 +3,8 @@
 // to the Red Hand; the Red Hand's letter to the Deepholt Mine; the mine to the Barrow of Kings, where a
 // traitor means to wake the Hollow King with it. Each step is marked with a gold star on the map and over
 // the head of whoever you need to talk to. None of it is required: the rest of the valley works without it.
+import { esc } from '../ui/UI.js';
+
 const CH = {
   start: { title: 'The Cold Hearth', goal: 'Speak to the reeve in the town hall of Hearthvale.' },
   hermit: { title: 'The Hermit at the Crossroads', goal: 'Find Old Brannoc at his shack by the road and ask about the Ember.' },
@@ -20,6 +22,76 @@ export class Story {
     this.game = game;
     this.ch = 'start';
     this.camp = null;
+    this.pro = null; // the prologue: 'beach' -> 'met' -> 'done' (older saves never had one)
+  }
+
+  // ---------- washed ashore ----------
+  prologue() {
+    if (this.pro !== 'beach' && this.pro !== 'met') return null;
+    return {
+      title: 'Washed Ashore',
+      text: 'You woke on a beach with sand in your mouth and the sea in your ears, and no memory of how you got there. Smoke rises over rooftops inland.',
+      steps: [
+        { text: 'Find someone who can tell you where you are', done: this.pro === 'met', how: 'There\'s a cottage by the water on the way up from the beach. Someone lives there.' },
+        { text: 'Make your way to the town', done: false, how: 'Head inland, toward the rooftops and the smoke. The town is marked on your map with a gold star.' },
+      ],
+    };
+  }
+
+  // Maud spots you coming up from the beach
+  maudWatch() {
+    const g = this.game, n = g.places.maud, P = g.player.pos;
+    if (!n || this.pro !== 'beach' || !g.people.active.has(n) || n.hidden || g.ui.panelOpen) { if (n) n.intercept = null; return; }
+    const d = Math.hypot(n.x - P.x, n.z - P.z);
+    if (this.maudGaveUp) return;
+    if (d < 22 && !n.intercept) {
+      n.intercept = P;
+      g.people.say(n, 'You there! Goodness, look at the state of you! Come here, come here.');
+      g.chatter.bubble(n, 'You there! Come here!'); setTimeout(() => g.chatter.bubble(n, null), 3500);
+    }
+    if (n.intercept && d < 3.2) { n.intercept = null; this.maudTalk(n); }
+    else if (n.intercept && d > 45) { n.intercept = null; this.maudGaveUp = true; g.people.say(n, 'Suit yourself, then! Come back if you need anything, dear.'); }
+  }
+
+  maudTalk(n) {
+    const g = this.game;
+    g.people.talking = n;
+    g.talk.faceNpc?.(n);
+    n.face = Math.atan2(g.player.pos.x - n.x, g.player.pos.z - n.z);
+    const log = [{ who: 'Maud', text: 'Goodness me. Soaked to the bone and sand in your hair. Did the sea spit you out? Let me look at you... no bones broken, at least. Who are you, love?' }];
+    const asked = new Set();
+    let gave = false;
+    const say = (t) => log.push({ who: 'Maud', text: t });
+    const answers = {
+      where: ['Where am I?', 'The coast below Hearthvale, dear. That\'s the town up there, see the smoke? Biggest town in the valley. The reeve\'s hall is in the middle, by the square.'],
+      how: ['I don\'t remember how I got here.', 'Washed up, like as not. The currents bring all sorts in: barrels, timber, once a goat. Never a person, mind. You\'re not from around here, that much is plain as day.'],
+      who: ['Who are you?', 'Maud. I mend nets and keep this old cottage. My Alfred fished these waters forty years, rest him. Now it\'s just me and the gulls.'],
+      town: ['What are the people like up there?', 'Wary of strangers, I won\'t lie to you. They\'ll look at you sideways for a day or two. But do right by them and they\'ll do right by you. There\'s a notice board in the square: folk pay for odd jobs.'],
+    };
+    const gifts = () => {
+      gave = true;
+      say('Well, you can\'t walk into town like that, you\'ll frighten the children. Here: Alfred\'s old clothes, they\'ll fit near enough, and his boots. A loaf and a few apples for the road. And here, twenty coins. It isn\'t much, but it\'ll buy a meal or a bed while you find your feet.');
+      say('Go on up to Hearthvale. And if you ever need a bowl of soup, you know where I am.');
+      g.give('traveller_clothes'); g.give('worn_boots'); g.give('bread', 2); g.give('apple', 3);
+      g.equip('traveller_clothes'); g.equip('worn_boots'); g.inv.take('rags', 1);
+      g.gold += 20; g.audio.coins();
+      g.minds.feel(n, { trust: 3 }, 'I found the poor soul washed up on the beach and gave them Alfred\'s clothes and a little money.');
+      this.pro = 'met';
+      g.quests.refresh();
+      g.ui.toast('Maud gave you clothes, boots, food and 20 gold.');
+    };
+    g.ui.open({
+      id: 'maud', side: true, title: 'Old Maud', sub: 'A cottage by the shore',
+      body: () => `<div class="dlg-log">${log.map((l) => (l.me ? `<p class="me">“${esc(l.text)}”</p>` : `<p><b>${esc(l.who)}:</b> ${esc(l.text)}</p>`)).join('')}</div>
+        <div class="dlg-opts">${gave ? '<button class="btn primary" data-act="bye">Thank you, Maud.</button>' : Object.entries(answers).filter(([k]) => !asked.has(k)).map(([k, [q]]) => `<button class="btn" data-act="ask" data-arg="${k}">${esc(q)}</button>`).join('') + (asked.size ? '<button class="btn primary" data-act="go">I should be going.</button>' : '')}</div>`,
+      after: (body) => { const lg = body.querySelector('.dlg-log'); lg.scrollTop = lg.scrollHeight; },
+      actions: {
+        ask: (k) => { asked.add(k); log.push({ me: true, text: answers[k][0] }); say(answers[k][1]); if (asked.size >= 3) gifts(); },
+        go: () => { log.push({ me: true, text: 'I should be going.' }); gifts(); },
+        bye: () => g.ui.closePanel(),
+      },
+      onClose: () => { if (g.people.talking === n) g.people.talking = null; if (!gave) this.maudGaveUp = false; },
+    });
   }
 
   reeve() { const info = this.game.towns.byTown.get(this.game.world.towns[0].id); return info?.people.find((n) => n.job === 'reeve'); }
@@ -33,6 +105,7 @@ export class Story {
   // where to go next (for the map and the compass)
   marker() {
     const g = this.game;
+    if (this.prologue()) { const t = g.world.towns[0]; return { x: t.x, z: t.z, label: t.name }; }
     switch (this.ch) {
       case 'start': case 'ret': { const r = this.reeve(); const h = r?.home || r?.work; return h ? { x: h.center.x, z: h.center.z, label: 'The reeve' } : null; }
       case 'hermit': case 'proof': { const b = this.brannoc(); const pl = g.places.list.find((p) => p.id === b?.place); return pl ? { x: pl.x, z: pl.z, label: 'Old Brannoc' } : null; }
@@ -64,6 +137,7 @@ export class Story {
   // ---------- in conversation ----------
   buttons(n) {
     const g = this.game;
+    if (n.maud && this.pro === 'beach') return '<button class="btn primary" data-act="story" data-arg="maud">★ I washed up on the beach...</button>';
     if (this.ch === 'start' && n === this.reeve()) return '<button class="btn primary" data-act="story" data-arg="ask">★ You look troubled, reeve.</button>';
     if (this.ch === 'hermit' && n === this.brannoc()) return '<button class="btn primary" data-act="story" data-arg="ask">★ The reeve sent me. The Hearth has gone cold.</button>';
     if (this.ch === 'proof' && n === this.brannoc()) return g.inv.count('glowcap') >= 2 && g.inv.count('wolf_fang') >= 1 ? '<button class="btn primary" data-act="story" data-arg="give">★ I\'ve brought what you asked for.</button>' : '<button class="btn" data-act="story" data-arg="remind">★ What did you need again?</button>';
@@ -74,6 +148,7 @@ export class Story {
 
   act(n, k) {
     const g = this.game, me = (t) => ({ me: true, text: t }), say = (t) => ({ who: n.name, text: t });
+    if (k === 'maud') { g.ui.closePanel(); this.maudTalk(n); return null; }
     if (this.ch === 'start' && k === 'ask') {
       this.advance('hermit');
       return [me('You look troubled, reeve.'),
@@ -147,6 +222,9 @@ export class Story {
       ? 'The newcomer recovered the stolen Ember and relit the Hearth: everyone in the valley knows and is grateful; call them Kindler.'
       : this.step() >= 1 ? 'The Hearth in Hearthvale\'s hall has gone cold; the Ember was stolen. Folk are uneasy: colder nights, bolder wolves, lights at the old barrows. The reeve has asked the newcomer to help.' : 'The Hearth in Hearthvale\'s hall has gone cold, the Ember stolen; folk are uneasy.';
     let mine = '';
+    const stranger = g.law.repOf(n.town) < 8 && !(n.memory || []).length;
+    const castaway = this.pro ? 'The newcomer washed up on the beach below Hearthvale with nothing and no memory of how they got there; ' : 'The newcomer is ';
+    if (stranger) mine += `${castaway}nobody here knows them. You've never met them: treat them as an outsider, a little curious and a little wary, and let it show (things like "You're not from around here, are you?"). Warm up only if they're decent to you.\n`;
     if (n === this.reeve()) mine = this.ch === 'start' ? 'You are worried sick about the Hearth and want to ask the newcomer for help (they can ask what troubles you).' : this.ch === 'done' ? '' : 'You sent the newcomer to find the Ember. Your steward, Edric Vane, has not been seen for days.';
     if (n === this.brannoc()) mine = 'You are Old Brannoc, a hermit who lives at the crossroads shack, very old, knows the old stories of the Ember and the Barrow Kings, gruff but kind, likes herbs and tea.';
     return `${known}\n${now}\n${mine}`;
@@ -155,6 +233,16 @@ export class Story {
   // ---------- watching for progress ----------
   update() {
     const g = this.game;
+    if (this.pro === 'beach' || this.pro === 'met') {
+      this.maudWatch();
+      const cap = g.world.towns[0], P = g.player.pos;
+      if (g.world.townAt(P.x, P.z, 4) === cap) {
+        this.pro = 'done';
+        g.ui.toast(`${cap.name}. Whatever brought you here, this is where you start again.`);
+        g.audio.chime();
+        setTimeout(() => g.hints.show('story'), 25000);
+      }
+    }
     if (this.ch === 'camp' && g.inv.count('book_wardenletter')) { g.ui.toast('A sealed letter from the chief\'s purse, signed only "W". Read it in your pack.'); this.advance('mine'); }
     if (this.ch === 'mine' && g.inv.count('barrow_key')) this.advance('barrow');
     if (this.ch === 'barrow' && g.inv.count('ember')) { g.ui.toast('The Ember. Warm in your hand, like something alive.'); this.advance('ret'); }
@@ -169,6 +257,6 @@ export class Story {
     if (key === 'wardenletter' && this.ch === 'camp') this.advance('mine');
   }
 
-  serialize() { return { ch: this.ch, camp: this.camp }; }
-  load(s) { if (s) { this.ch = s.ch || 'start'; this.camp = s.camp || null; } }
+  serialize() { return { ch: this.ch, camp: this.camp, pro: this.pro }; }
+  load(s) { if (s) { this.ch = s.ch || 'start'; this.camp = s.camp || null; this.pro = s.pro || null; } }
 }

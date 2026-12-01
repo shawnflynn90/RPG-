@@ -95,6 +95,19 @@ export class Player {
     this.pitch = clamp(this.pitch, -1.5, 1.5);
     const ax = input.axis();
     if (this.riding) { this.ride(dt, input, ax); return; }
+    // coming to on the sand: flat on your back, then slowly up
+    if (this.lyingT > 0) {
+      this.lyingT -= dt;
+      this.vel.set(0, 0, 0);
+      const k = Math.min(1, Math.max(0, 1 - this.lyingT / 3));
+      this.eye = 0.3 + (EYE - 0.3) * k * k;
+      this.pitch = 1.15 * (1 - k) - 0.05 * k;
+      this.applyCamera(0, false, dt, false);
+      this.vitals(dt, false);
+      this.updateViewModel(dt, 0, false);
+      this.hand.visible = false; this.shieldMesh.visible = false;
+      return;
+    }
 
     // sitting on a chair: any movement stands you up
     if (this.sitting) {

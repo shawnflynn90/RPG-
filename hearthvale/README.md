@@ -23,7 +23,7 @@ npm run build:single   # also writes dist/hearthvale.html, the whole game in one
 |---|---|
 | W A S D, Shift, Space | Move, run (a long, fast run, about 10 m/s), jump |
 | C | Sneak (press again to stand). Ctrl does nothing, so Ctrl+W can't close the game by accident |
-| Mouse | Look (click the screen to capture the mouse) |
+| Mouse | Look. Closing a menu or a conversation hands the mouse straight back, and the click that captures it never swings your tool |
 | Left click | Use your tool: chop, mine, dig, hunt, cast a line, place a building piece |
 | E | Use: open, talk, sit, sleep, pick up, put down, put into |
 | F | Grab and carry anything, even furniture and workstations |
@@ -37,7 +37,8 @@ npm run build:single   # also writes dist/hearthvale.html, the whole game in one
 | M | Map: drag, scroll or +/− to zoom, click a visited town to travel, right click to drop a pin |
 | P | Character: your look, armour and the gear you wear |
 | H | Show or hide the Ideas list |
-| J / K | Quests / Skills |
+| J | Journal: every quest with its steps and how to do them, plus Skills, Character and Books tabs. Follow up to three quests on screen at once |
+| K | Skills |
 | Right click with a sword or shield | Block; raise it just as a blow lands to **parry** |
 | Click, click, click | A three-blow combo; the third staggers |
 | Hold the mouse after a swing | Wind up a **power attack** |
@@ -49,6 +50,14 @@ npm run build:single   # also writes dist/hearthvale.html, the whole game in one
 On a phone or tablet, drag the left side of the screen to move and the right side to look, and use the on-screen buttons.
 
 ## What you can do
+
+- **Washed ashore.** A new life starts face down on a beach below Hearthvale, in rags, with no coin and no memory of
+  how you got there. Smoke rises over rooftops inland. On the way up, Old Maud in the cottage by the water will call
+  you over, ask who you are, and send you on with her late husband's clothes, boots, a little food and a few coins.
+  Nobody in the valley knows your face: expect "You're not from around here, are you?" until they get to know you.
+- **The journal (J).** Every quest you have, the story, and the jobs you've heard about, with each step spelled out and
+  how to do it: where the thing you need grows or drops, who sells it, what makes it. Have as many quests on the go as
+  you like and follow up to three on screen.
 
 - **Touch everything.** Every loose object is a real object: logs, planks, food, tools, chairs, tables, beds, barrels,
   stoves, shop counters, and the jars, books, candles and mugs on everyone's shelves. Pick it up, carry it, set it down exactly where you look, stack it, throw it, or pack it away.

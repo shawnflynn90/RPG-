@@ -52,6 +52,48 @@ export class Places {
     this.pass(more, new RNG(w.seed * 23 + 101), g.bandits.camps);
   }
 
+  // where a castaway comes ashore: the nearest beach below the capital, and Maud's cottage on the way up.
+  // Placed after everything else (and without the random stream) so nothing older moves.
+  shore() {
+    const g = this.game, w = g.world, cap = w.towns[0];
+    let best = null;
+    for (let a = 0; a < 72; a++) {
+      const ang = a / 72 * Math.PI * 2, dx = Math.cos(ang), dz = Math.sin(ang);
+      for (let r = 120; r < 1900; r += 10) {
+        const x = cap.x + dx * r, z = cap.z + dz * r;
+        if (w.height(x, z) >= 0.15) continue;
+        // the first water this way: step back up onto the sand
+        let br = r - 6;
+        while (br > 100 && w.height(cap.x + dx * br, cap.z + dz * br) < 0.5) br -= 3;
+        if (br > 260 && (!best || br < best.r)) best = { r: br, x: cap.x + dx * br, z: cap.z + dz * br, dx, dz };
+        break;
+      }
+    }
+    if (!best) best = { r: 320, x: cap.x + 320, z: cap.z, dx: 1, dz: 0 };
+    const yaw = Math.atan2(best.dx, best.dz); // facing back toward the town
+    this.beach = { x: best.x, z: best.z, yaw };
+    (w.clearings = w.clearings || []).push({ x: best.x, z: best.z, r: 10 });
+    // the cottage: a little way up from the beach, beside the way to town
+    let spot = null;
+    for (const along of [40, 50, 30, 60, 75, 90]) for (const side of [14, -14, 18, -18, 22, -22]) {
+      if (spot) break;
+      const x = best.x - best.dx * along - best.dz * side, z = best.z - best.dz * along + best.dx * side;
+      const h = w.height(x, z);
+      if (h > 1 && w.slope(x, z) < 0.25 && !this.list.some((p) => Math.hypot(p.x - x, p.z - z) < 40)) spot = { x, z, h, toRoad: [best.dz * side, -best.dx * side] };
+    }
+    if (!spot) return;
+    const T = { icon: '⌂', house: 2, job: 'netmender', clear: 13 };
+    const pl = { id: 'cottage0', type: 'cottage', k: 0, icon: '⌂', x: spot.x, z: spot.z, y: spot.h, toRoad: spot.toRoad, resident: 'Old Maud', props: [], name: 'Maud\'s Cottage' };
+    this.list.push(pl);
+    this.build(pl, T);
+    this.furnish(pl);
+    if (pl.npc) { pl.npc.female = true; pl.npc.age = 'old'; pl.npc.maud = true; pl.npc.lore = 'Maud has lived in this cottage by the shore all her life; her husband Alfred was a fisherman, gone these ten years. She is kind, chatty and fussy.'; }
+    this.maud = pl.npc;
+    (w.clearings = w.clearings || []).push({ x: pl.house.center.x, z: pl.house.center.z, r: 13 });
+    this.game.nature.chunks?.clear?.();
+    this.game.nature.dirty = true;
+  }
+
   pass(list, rng, camps) {
     const g = this.game, w = g.world;
     const roads = w.roads;

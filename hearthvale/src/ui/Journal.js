@@ -1,0 +1,146 @@
+// The journal: one menu for your quests (every step, with advice on how to do it, and which ones you're
+// following on screen), your skills, your character and the books you've read. J opens it.
+import { ITEMS, RECIPES } from '../items/Items.js';
+import { SHOP_STOCK } from '../systems/Economy.js';
+import { NATURE } from '../world/Nature.js';
+import { REAGENTS } from '../systems/Alchemy.js';
+import { SKILLS } from '../systems/Skills.js';
+import { BOOKS } from '../world/Lore.js';
+import { esc } from './UI.js';
+
+const STATION = { hand: 'by hand (Tab)', workbench: 'a workbench', anvil: 'an anvil', furnace: 'a furnace', campfire: 'a campfire', stove: 'a stove', oven: 'an oven', quern: 'a quern', tanning: 'a tanning rack', brewing: 'a brewing keg', alchemy: 'an alchemy table' };
+const SELLER = { store: 'the general store', smith: 'the smithy', baker: 'the bakery', apothecary: 'the apothecary', innkeeper: 'taverns', server: 'taverns', produce: 'market stalls', grocer: 'market stalls', fishmonger: 'the fish stall', stablemaster: 'stables', carpenter: 'the carpenter', hermit: 'Old Brannoc', hunter: 'hunters\' lodges', fisher: 'fishers\' huts', waystation: 'roadside inns', peddler: 'peddlers', farm: 'farms', brewery: 'breweries', spa: 'bathhouses', mill: 'windmills', lumber: 'lumber camps' };
+const DROPS = {
+  raw_meat: 'Hunt deer, boars or rabbits', hide: 'Hunt deer, boars or bears', wolf_pelt: 'Wolves, in the deep woods after dark', wolf_fang: 'Wolves, in the deep woods after dark',
+  bear_claw: 'Bears, deep in the forests', feather: 'Hens, in the villages and on farms', egg: 'Hens lay them about the villages and farms', raw_fish: 'Fish with a rod at any lake or the sea',
+  wheat: 'Farm it (a hoe and seeds) or buy it', carrot: 'Farm it or buy it at the market', potato: 'Farm it or buy it at the market', log: 'Fell a tree with an axe', firewood: 'Split a log with an axe',
+  stone: 'Break rocks with a pickaxe', iron_ore: 'Mine the rusty-streaked rocks in the hills', silver_ore: 'Silver veins deep in mines and caves', gem: 'Gem-studded rock deep underground',
+  bones: 'In the barrows and caves', white_pelt: 'The White Wolf, in its den', glowcap: 'The darkest woods; they glow at night',
+};
+
+export class Journal {
+  constructor(game) {
+    this.game = game;
+    this.sel = null;
+  }
+
+  tabs(cur) {
+    const g = this.game;
+    return [['quests', 'Quests', () => this.open('quests')], ['skills', 'Skills', () => g.openSkills()], ['character', 'Character', () => g.character.openSheet()], ['books', 'Books', () => this.open('books')]].map(([id, label, fn]) => ({ id, label, fn, on: id === cur }));
+  }
+
+  // ---------- how to get something ----------
+  itemHow(id) {
+    const out = [];
+    if (DROPS[id]) out.push(DROPS[id]);
+    const pick = Object.values(NATURE).find((n) => n.pick?.[0] === id);
+    if (pick && !DROPS[id]) out.push(`Pick ${pick.name.toLowerCase()}${pick.where ? `: ${pick.where.toLowerCase()}` : ' in the meadows and woods'}`);
+    else if (REAGENTS[id] && !DROPS[id]) out.push(REAGENTS[id].where);
+    const r = RECIPES.find((x) => x.out === id);
+    if (r) {
+      const at = Array.isArray(r.at) ? r.at.map((a) => STATION[a] || a).join(' or ') : STATION[r.at] || r.at;
+      out.push(`Make it at ${at} from ${Object.entries(r.in).map(([k, n]) => `${n} ${ITEMS[k].name.toLowerCase()}`).join(', ')}${r.lvl ? ` (${SKILLS[r.skill]?.name || r.skill} ${r.lvl})` : ''}`);
+    }
+    const sellers = [...new Set(Object.entries(SHOP_STOCK).filter(([, l]) => l.includes(id)).map(([k]) => SELLER[k]).filter(Boolean))];
+    if (sellers.length) out.push(`Sold at ${sellers.slice(0, 3).join(', ')}`);
+    if (id.startsWith('potion_')) out.push('Brew it at an alchemy table from two ingredients that share the right property');
+    return out.slice(0, 2).join('. ') || 'Ask around: someone in the valley will know.';
+  }
+
+  stepHow(q, s) {
+    const g = this.game;
+    const D = (id) => g.dungeons.list.find((d) => d.id === id);
+    switch (s.type) {
+      case 'deliver': return (Array.isArray(s.item) ? s.item : [s.item]).map((i) => this.itemHow(i)).join(' Or: ');
+      case 'make': return this.itemHow(s.item);
+      case 'kill': return { wolf: 'Wolves hunt in the deep forests and hills, mostly at night. Fight with your back to a tree.', boar: 'Boars root about the woods near the farms. They charge when hurt: step aside.', bear: 'Bears guard patches of deep forest.', spider: 'Giant spiders live in the caves.', skeleton: 'The restless dead lie in the barrows.' }[s.kind] || 'Look in the wilds.';
+      case 'craftAt': return 'Forge something at an anvil: the smithy in town has one, or build your own at a workbench.';
+      case 'sales': return 'Craft a shop counter at a workbench, set it down, put goods in it (E) and open it. Customers come by day.';
+      case 'find': return 'It\'s somewhere in the area marked on your map. Look carefully on the ground.';
+      case 'carry': return `Travel to ${q.toTown} and look for ${q.toName} (a ✉ over their head).`;
+      case 'home': return 'With a hammer, press B: lay foundations, raise walls, add a doorway and a roof. Or buy an empty house from a reeve.';
+      case 'clear': return 'The camp is marked on your map. Go at night and sneak in (C), or bring armour and healing draughts. The chief carries the best loot.';
+      case 'boss': { const d = D(s.dungeon); return `${d?.name || 'The place'} is marked on your map. Bring a torch, food and healing; ${d?.boss?.name || 'it'} waits in the deepest room.${d?.foes === 'undead' ? ' Silver and fire hurt the dead.' : ''}`; }
+      case 'cleared': { const d = D(s.dungeon); return `Every creature in ${d?.name || 'there'} must fall. It's marked on your map.`; }
+      case 'pray': return 'Wayside shrines stand by the roads between towns. Press E at one to pray.';
+      case 'stones': return 'The standing stones stand in rings out in the wilds, away from the roads. Lay a hand on the tall carved stone.';
+      case 'dig': return 'Buy a treasure map from a peddler or find one, read it in your pack, then dig at the X with a hoe.';
+      default: return '';
+    }
+  }
+
+  // ---------- the entries: story first, then everything else ----------
+  entries() {
+    const g = this.game, Q = g.quests, S = g.story;
+    const tname = (id) => g.world.towns.find((t) => t.id === id)?.name || g.places.list.find((p) => p.npc?.town === id)?.name || '';
+    const out = [];
+    const pro = S.prologue?.();
+    if (pro) out.push({ id: 'prologue', group: 'Story', title: pro.title, who: 'Your own story', steps: pro.steps, text: pro.text, story: true });
+    if (!pro && (S.step() >= 1 || S.ch === 'start')) {
+      const c = S.chapter();
+      out.push({ id: 'story', group: 'Story', title: `${c.title}${S.ch === 'done' ? ' (complete)' : ''}`, who: 'The Cold Hearth', text: `Chapter ${S.step() + 1} of 7.`, steps: [{ text: c.goal, done: S.ch === 'done', how: S.ch === 'done' ? '' : 'Follow the gold star on your map and compass.' }], story: true, done: S.ch === 'done' });
+    }
+    for (const q of Q.active()) {
+      out.push({ id: q.id, group: 'Active', title: q.title, ready: Q.ready(q), who: `${q.giverName}${tname(q.town) ? `, ${tname(q.town)}` : ''}`, text: q.text,
+        steps: q.steps.map((s) => ({ text: Q.progressText(q, s), done: Q.stepDone(q, s), how: Q.stepDone(q, s) ? '' : this.stepHow(q, s) })).concat(Q.ready(q) ? [{ text: `Go back to ${q.giverName} for your reward`, done: false, how: 'They\'re marked on your map.' }] : []),
+        reward: q.reward, q });
+    }
+    for (const q of Q.list.filter((x) => x.state === 'offered' && (g.visited.has(x.town) || x.giver.startsWith('wild_')))) {
+      out.push({ id: q.id, group: 'Heard about', title: q.title, who: `${q.giverName}${tname(q.town) ? `, ${tname(q.town)}` : ''}`, text: q.text, steps: [{ text: `Talk to ${q.giverName} to take it on`, done: false, how: `Look for the "!" over their head in ${tname(q.town) || 'the wilds'}.` }], reward: q.reward, q, offered: true });
+    }
+    for (const q of Q.list.filter((x) => x.state === 'done')) out.push({ id: q.id, group: 'Done', title: q.title, who: q.giverName, text: q.text, steps: [], done: true, q });
+    return out;
+  }
+
+  isTracked(id) { return this.game.trackedSet.has(id); }
+  toggleTrack(id) {
+    const T = this.game.trackedSet;
+    if (T.has(id)) T.delete(id);
+    else { T.add(id); while (T.size > 3) T.delete(T.values().next().value); }
+  }
+
+  open(tab = 'quests', sel = null) {
+    const g = this.game;
+    if (sel) this.sel = sel;
+    if (tab === 'books') return this.books();
+    g.ui.open({
+      id: 'journal', title: 'Journal', sub: 'Your quests: what to do, and how. Track up to three to see them on screen.',
+      tabs: this.tabs('quests'),
+      body: () => {
+        const list = this.entries();
+        if (!list.find((e) => e.id === this.sel)) this.sel = list.find((e) => e.group !== 'Done')?.id || list[0]?.id;
+        const cur = list.find((e) => e.id === this.sel);
+        let left = '', grp = '';
+        for (const e of list) {
+          if (e.group !== grp) { grp = e.group; left += `<h3>${esc(grp)}</h3>`; }
+          left += `<button class="jq ${e.id === this.sel ? 'on' : ''} ${e.done ? 'done' : ''}" data-act="sel" data-arg="${esc(e.id)}">${this.isTracked(e.id) ? '◆ ' : ''}${esc(e.title)}${e.ready ? ' <span class="have">✓</span>' : ''}</button>`;
+        }
+        if (!list.length) left = '<p class="note">Nothing yet. People with a "!" over their heads need a hand.</p>';
+        let right = '';
+        if (cur) {
+          right = `<h2 class="jt">${esc(cur.title)}</h2><p class="jw">${esc(cur.who || '')}</p>${cur.text ? `<p class="jtext">${esc(cur.text)}</p>` : ''}`;
+          if (cur.steps.length) right += `<h3>Steps</h3>${cur.steps.map((s) => `<div class="jstep ${s.done ? 'ok' : ''}"><b>${s.done ? '✓' : '•'} ${esc(s.text)}</b>${s.how ? `<small>${esc(s.how)}</small>` : ''}</div>`).join('')}`;
+          if (cur.reward) right += `<h3>Reward</h3><p class="jw">${cur.reward.gold || 0} gold${Object.keys(cur.reward.xp || {}).length ? ', ' + Object.entries(cur.reward.xp).map(([k, v]) => `${v} ${SKILLS[k]?.name || k}`).join(', ') : ''}${Object.keys(cur.reward.items || {}).length ? ', ' + Object.entries(cur.reward.items).map(([k, v]) => `${v > 1 ? v + ' ' : ''}${ITEMS[k]?.name || k}`).join(', ') : ''}</p>`;
+          if (!cur.done && !cur.offered) right += `<div class="dlg-opts"><button class="btn ${this.isTracked(cur.id) ? 'primary' : ''}" data-act="track" data-arg="${esc(cur.id)}">${this.isTracked(cur.id) ? '◆ Following on screen' : 'Follow on screen'}</button><button class="btn" data-act="map">Show on the map</button></div>`;
+        }
+        return `<div class="journal"><div class="jlist">${left}</div><div class="jdetail">${right}</div></div>`;
+      },
+      actions: {
+        sel: (id) => { this.sel = id; },
+        track: (id) => { this.toggleTrack(id); },
+        map: () => { g.ui.closePanel(); g.ui.openMap(); },
+      },
+    });
+  }
+
+  books() {
+    const g = this.game;
+    const have = Object.keys(BOOKS).filter((k) => g.read.has(k) || g.inv.count(`book_${k}`));
+    g.ui.open({
+      id: 'books', title: 'Journal', sub: 'Books you have read or carry. The first reading of each teaches you something.',
+      tabs: this.tabs('books'),
+      body: () => (have.length ? have.map((k) => `<div class="row"><span class="name">${esc(BOOKS[k].title)}<small>${esc(BOOKS[k].author)}${g.read.has(k) ? '' : ' · not read yet'}</small></span><span class="btns"><button class="btn" data-act="read" data-arg="${k}">Read</button></span></div>`).join('') : '<p class="note">No books yet. They turn up on shelves, in ruins and caves, and for sale.</p>') + `<p class="note">${g.read.size} of ${Object.keys(BOOKS).length} books read.</p>`,
+      actions: { read: (k) => { g.readBook(k); } },
+    });
+  }
+}
