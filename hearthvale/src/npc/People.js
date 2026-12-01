@@ -888,6 +888,7 @@ export class People {
     }
     if (d > 45 || g.dying) { n.lostT += dt; if (n.lostT > 6 || g.dying) { this.calm(n); this.say(n, pick(['And stay away!', 'Coward!', 'Hmph. Good riddance.'])); } }
     else n.lostT = 0;
+    if (n.hold) { n.pose = 'fight'; n.windup = 0; this.lookAt(n); return; }
     if (d > 1.5) { this.moveToward(n, P.pos.x, P.pos.z, n.job === 'guard' ? 5.2 : 4.4, dt); n.run = true; n.pose = 'fight'; n.windup = 0; return; }
     if (g.combat.staggered(n, dt)) { n.pose = 'fight'; return; }
     n.moving = false; n.pose = 'fight';

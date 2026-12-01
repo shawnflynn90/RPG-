@@ -121,8 +121,9 @@ export class Player {
 
     const load = g.carryLoad();
     let sprinting = (input.down('ShiftLeft') || input.down('ShiftRight') || input.down('Sprint')) && ax.y > 0.2 && !this.crouch && !this.exhausted && load < 1;
-    let speed = this.crouch ? 1.9 : 4.4;
-    if (sprinting) speed = 7.8;
+    // game pace, not real life: a brisk walk and a long, fast run
+    let speed = this.crouch ? 2.3 : 5.2;
+    if (sprinting) speed = 10.5;
     speed *= g.alchemy.speedMult() * (1 + (g.skills.level('athletics') - 1) * 0.012 + g.perk('speed'));
     if (load >= 1) speed *= 0.55; // over-burdened
     else if (g.held && g.held.def.w > 20) speed *= 0.8;
@@ -134,7 +135,7 @@ export class Player {
     if (this.swimming) speed = sprinting ? 3.6 : 2.4;
     if (depth > 0.6 && !this.swimming) speed *= 0.65;
     if (sprinting && (ax.x || ax.y)) {
-      this.stamina -= dt * (this.swimming ? 12 : 14) * Math.max(0.5, 1 - (g.skills.level('athletics') - 1) * 0.025);
+      this.stamina -= dt * (this.swimming ? 10 : 6.5) * Math.max(0.5, 1 - (g.skills.level('athletics') - 1) * 0.025);
       this.runXp = (this.runXp || 0) + dt * Math.hypot(this.vel.x, this.vel.z);
       if (this.runXp > 40) { this.runXp = 0; g.skills.add('athletics', 2); }
       if (this.stamina <= 0) { this.stamina = 0; this.exhausted = true; }
@@ -256,7 +257,7 @@ export class Player {
   ride(dt, input, ax) {
     const g = this.game, h = this.riding;
     const gallop = input.down('ShiftLeft') || input.down('ShiftRight') || input.down('Sprint');
-    const target = ax.y > 0.2 ? (gallop ? 13 * g.alchemy.speedMult() * (1 + (g.skills.level('riding') - 1) * 0.015) : 6) : ax.y < -0.2 ? -2 : 0;
+    const target = ax.y > 0.2 ? (gallop ? 19 * g.alchemy.speedMult() * (1 + (g.skills.level('riding') - 1) * 0.015) : 8) : ax.y < -0.2 ? -2 : 0;
     this.rideXp = (this.rideXp || 0) + dt * Math.abs(h.speed);
     if (this.rideXp > 60) { this.rideXp = 0; g.skills.add('riding', 2); }
     h.speed += (target - h.speed) * Math.min(1, dt * (Math.abs(target) > Math.abs(h.speed) ? 1.4 : 3));

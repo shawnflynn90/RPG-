@@ -1,13 +1,21 @@
 // The shape of the land. Everything here is a pure function of position (plus a little data computed once:
-// where the towns sit and where the roads run), so the 8 x 8 km world never has to be stored in memory.
+// where the towns sit and where the roads run), so the (up to) 8 x 8 km world never has to be stored in memory.
 import { Simplex, RNG, hash2, clamp, lerp, smoothstep, chaikin, resample } from '../core/math.js';
 
-export const WORLD = 8192;
-export const HALF = WORLD / 2;
+// The valley's size is fixed when a game is made: new games use the compact valley; older saves keep theirs.
+export let SCALE = 1;
+export let WORLD = 8192;
+export let HALF = WORLD / 2;
+export const COMPACT = 0.7;
+export function setScale(s) { SCALE = s; WORLD = Math.round(8192 * s / 64) * 64; HALF = WORLD / 2; }
 export const G = 3;          // building grid (metres)
 export const WATER = 0;      // sea and lake level
 export const DEEP = -150;    // below this you're underground: caves and crypts, no terrain, no water
 export const SEED = 4242;
+
+// The full-size valley exactly as earlier versions made it, so saves from before the compact valley load unchanged.
+// (Its town placement leaned on a shuffle the browser didn't always repeat; it's written down here instead.)
+const LEGACY_TOWNS = [["city",-2232,-2763,17.5,[0,1,2,3],17,72],["town",-1827,84,18,[0,1,2,3],12,57],["town",-1761,2484,14.5,[0,1,2,3],10,51],["village",207,-2613,16.5,[0,1,3],10,51],["village",-252,-312,30.5,[0,1,2],9,48],["village",309,2730,8.5,[0,1,2],8,45],["village",2169,-2181,12,[0,1,2],9,48],["hamlet",2100,633,12,[0,1],7,42],["hamlet",2511,2466,16,[0,1],8,45],["hamlet",1455,1326,6.5,[2,3],7,42],["town",1779,-1044,9,[0,1,2,3],10,51],["hamlet",-1314,1491,27,[1,2],7,42]];
 
 const TOWN_NAMES = ['Hearthvale', 'Millbrook', 'Ashford', 'Thornbury', 'Oakhollow', 'Riverend', 'Stonemere', 'Fernwick',
   'Highmoor', 'Saltmarsh', 'Brackenford', 'Wolfden', 'Elderglen', 'Duncombe'];
@@ -22,7 +30,8 @@ const KINDS = {
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 
 export class World {
-  constructor(seed = SEED) {
+  // layout: [kind, x, z, level, arms, L, R] per town, from a save; otherwise the towns are placed from the seed
+  constructor(seed = SEED, layout = null) {
     this.seed = seed;
     this.n1 = new Simplex(seed);
     this.n2 = new Simplex(seed + 1);
@@ -31,17 +40,19 @@ export class World {
     this.towns = [];
     this.roads = [];
     this.roadBuckets = new Map();
-    this.placeTowns();
+    const lay = layout || (SCALE === 1 ? LEGACY_TOWNS : null);
+    if (lay) this.towns = lay.map(([kind, x, z, level, arms, L, R], i) => ({ id: `t${i}`, idx: i, name: TOWN_NAMES[i % TOWN_NAMES.length], kind, label: KINDS[kind].label, x, z, level, arms: [...arms], L, R }));
+    else this.placeTowns();
     this.routeRoads();
   }
 
   // ---------------- raw terrain ----------------
   mountainMask(x, z) {
-    return smoothstep(0.08, 0.42, this.n2.fbm(x / 2900 + 11.3, z / 2900 - 4.1, 3));
+    return smoothstep(0.08, 0.42, this.n2.fbm(x / (2900 * SCALE) + 11.3, z / (2900 * SCALE) - 4.1, 3));
   }
 
   forestMask(x, z) {
-    return smoothstep(-0.05, 0.35, this.n3.fbm(x / 850, z / 850, 4));
+    return smoothstep(-0.05, 0.35, this.n3.fbm(x / (SCALE === 1 ? 850 : 850 * (0.4 + 0.6 * SCALE)), z / (SCALE === 1 ? 850 : 850 * (0.4 + 0.6 * SCALE)), 4));
   }
 
   base(x, z) {
@@ -49,13 +60,13 @@ export class World {
     // island falloff: the realm is ringed by sea
     const ex = Math.abs(x) / HALF, ez = Math.abs(z) / HALF;
     const edge = Math.pow(Math.pow(ex, 6) + Math.pow(ez, 6), 1 / 6);
-    const sea = smoothstep(0.72, 0.97, edge + n1.noise(x / 900, z / 900) * 0.05);
-    let h = 16 + 34 * n1.fbm(x / 1700, z / 1700, 4);
-    h += 9 * n1.fbm(x / 420 + 7.7, z / 420 - 3.1, 3);
+    const sea = smoothstep(0.72, 0.97, edge + n1.noise(x / (900 * SCALE), z / (900 * SCALE)) * 0.05);
+    let h = 16 + 34 * n1.fbm(x / (1700 * SCALE), z / (1700 * SCALE), 4);
+    h += 9 * n1.fbm(x / (420 * Math.max(0.75, SCALE)) + 7.7, z / (420 * Math.max(0.75, SCALE)) - 3.1, 3);
     const mm = this.mountainMask(x, z);
     if (mm > 0) {
-      const r = this.n4.ridged(x / 1150, z / 1150, 5);
-      h += mm * (40 + 300 * Math.pow(r, 1.7));
+      const r = this.n4.ridged(x / (1150 * SCALE), z / (1150 * SCALE), 5);
+      h += mm * (40 + (SCALE === 1 ? 300 : 300 * (0.55 + 0.45 * SCALE)) * Math.pow(r, 1.7));
     }
     return lerp(h, -28, sea);
   }
@@ -102,37 +113,61 @@ export class World {
     return 'grass';
   }
 
+  layout() { return this.towns.map((t) => [t.kind, t.x, t.z, t.level, t.arms, t.L, t.R]); }
+
   // ---------------- towns ----------------
   placeTowns() {
     const rng = new RNG(this.seed * 7 + 3);
     const anchors = [];
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) anchors.push([i * 2300, j * 2300]);
-    anchors.push([-1150, -1150], [1150, 1150], [1150, -1150], [-1150, 1150]);
+    const A = 2300 * SCALE, B = 1150 * SCALE;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) anchors.push([i * A, j * A]);
+    anchors.push([-B, -B], [B, B], [B, -B], [-B, B]);
     const kinds = ['city', 'town', 'town', 'village', 'village', 'village', 'village', 'hamlet', 'hamlet', 'village', 'hamlet', 'town', 'hamlet'];
     anchors.forEach(([ax, az], idx) => {
       let best = null;
-      for (let k = 0; k < 70; k++) {
-        const x = ax + rng.float(-650, 650), z = az + rng.float(-650, 650);
-        const h = this.base(x, z);
-        if (h < 5 || h > 120) continue;
-        if (this.mountainMask(x, z) > 0.35) continue;
-        let lo = Infinity, hi = -Infinity, sum = 0;
-        for (let a = 0; a < 12; a++) {
-          const ang = a / 12 * Math.PI * 2;
-          for (const rr of [30, 70]) {
-            const v = this.base(x + Math.cos(ang) * rr, z + Math.sin(ang) * rr);
-            lo = Math.min(lo, v); hi = Math.max(hi, v); sum += v;
+      if (SCALE < 1) {
+        // compact valleys are tighter: gather every decent spot near the anchor and take the best one with room
+        const cands = [];
+        for (let k = 0; k < 320; k++) {
+          const x = ax + rng.float(-950, 950) * SCALE, z = az + rng.float(-950, 950) * SCALE;
+          const h = this.base(x, z);
+          if (h < 5 || h > 135 || this.mountainMask(x, z) > 0.42) continue;
+          let lo = Infinity, hi = -Infinity, sum = 0;
+          for (let a = 0; a < 12; a++) {
+            const ang = a / 12 * Math.PI * 2;
+            for (const rr of [30, 70]) { const v = this.base(x + Math.cos(ang) * rr, z + Math.sin(ang) * rr); lo = Math.min(lo, v); hi = Math.max(hi, v); sum += v; }
           }
+          cands.push({ x, z, score: hi - lo + (lo < 3 ? 40 : 0), level: Math.max(4, sum / 24) });
         }
-        const score = hi - lo + (lo < 3 ? 40 : 0);
-        if (!best || score < best.score) best = { x, z, score, level: Math.max(4, sum / 24) };
+        cands.sort((a, b) => a.score - b.score);
+        best = cands.find((c) => !this.towns.some((t) => Math.hypot(t.x - c.x, t.z - c.z) < 600 * SCALE)) || null;
+      } else {
+        for (let k = 0; k < 70; k++) {
+          const x = ax + rng.float(-650, 650) * SCALE, z = az + rng.float(-650, 650) * SCALE;
+          const h = this.base(x, z);
+          if (h < 5 || h > 120) continue;
+          if (this.mountainMask(x, z) > 0.35) continue;
+          let lo = Infinity, hi = -Infinity, sum = 0;
+          for (let a = 0; a < 12; a++) {
+            const ang = a / 12 * Math.PI * 2;
+            for (const rr of [30, 70]) {
+              const v = this.base(x + Math.cos(ang) * rr, z + Math.sin(ang) * rr);
+              lo = Math.min(lo, v); hi = Math.max(hi, v); sum += v;
+            }
+          }
+          const score = hi - lo + (lo < 3 ? 40 : 0);
+          if (!best || score < best.score) best = { x, z, score, level: Math.max(4, sum / 24) };
+        }
       }
       if (!best) return;
       const kind = kinds[idx] || 'hamlet';
       const K = KINDS[kind];
       const cx = Math.round(best.x / G) * G, cz = Math.round(best.z / G) * G;
-      if (this.towns.some((t) => Math.hypot(t.x - cx, t.z - cz) < 900)) return;
-      const arms = [0, 1, 2, 3].sort(() => rng.next() - 0.5).slice(0, K.arms).sort();
+      if (this.towns.some((t) => Math.hypot(t.x - cx, t.z - cz) < (SCALE < 1 ? 580 : 900) * SCALE)) return;
+      // a proper shuffle: the same every time, in every browser
+      const order = [0, 1, 2, 3];
+      for (let i = 3; i > 0; i--) { const j = Math.floor(rng.next() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+      const arms = order.slice(0, K.arms).sort((a, b) => a - b);
       const L = K.L + rng.int(-1, 1);
       const R = (4 + L + 1) * G + 6;
       this.towns.push({
@@ -181,7 +216,7 @@ export class World {
     const links = [], extra = [];
     for (const e of edges) {
       const a = find(e[1]), b = find(e[2]);
-      if (a !== b) { parent[a] = b; links.push(e); } else if (extra.length < 4 && e[0] < 2900) extra.push(e);
+      if (a !== b) { parent[a] = b; links.push(e); } else if (extra.length < 4 && e[0] < 2900 * SCALE) extra.push(e);
     }
     links.push(...extra);
 

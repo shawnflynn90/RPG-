@@ -21,7 +21,7 @@ npm run build:single   # also writes dist/hearthvale.html, the whole game in one
 
 | Key | Action |
 |---|---|
-| W A S D, Shift, Space | Move, run, jump |
+| W A S D, Shift, Space | Move, run (a long, fast run, about 10 m/s), jump |
 | C | Sneak (press again to stand). Ctrl does nothing, so Ctrl+W can't close the game by accident |
 | Mouse | Look (click the screen to capture the mouse) |
 | Left click | Use your tool: chop, mine, dig, hunt, cast a line, place a building piece |
@@ -111,6 +111,9 @@ On a phone or tablet, drag the left side of the screen to move and the right sid
   finishing blow on someone lying senseless is murder, and the dead stay dead.
 - **Lore.** The valley's history is written down in nineteen books you can find, buy and read (the first read teaches
   you something). People in conversation know the old stories and what's happening now.
+- **Fighting crowds.** Enemies have bodies: they don't stand inside each other or you. A group spreads round you
+  instead of queuing, three at most close in to strike at a time, and the rest circle at a distance waiting for an
+  opening.
 - **Fighting.** Each weapon moves its own way (slashes, backhands, thrusts and overheads with a sword; chops with an
   axe; taps with a hammer; digs with a hoe). Chain three blows into a combo, wind up power attacks that smash through
   shields, parry with a well-timed block and counter while the foe reels, and dodge out of the way.
@@ -164,7 +167,7 @@ On a phone or tablet, drag the left side of the screen to move and the right sid
   be entered and everything inside can be moved (people notice if you walk off with their things). Talk to anyone: when
   the game runs as a Claude artifact, replies are written live by Claude from who they are and what they remember of you;
   elsewhere a scripted conversation answers.
-- **The world.** An 8 × 8 km valley ringed by sea, with rolling meadows, forests, mountain ranges, lakes and roads
+- **The world.** A valley ringed by sea (about 5.8 km across for new games; saves from before the compact valley keep their 8 km one, and can move their character over from the title screen), with rolling meadows, forests, mountain ranges, lakes and roads
   between the towns, a day-night cycle, and synthesised ambient sound and music.
 
 The game saves automatically to your browser's local storage, when you pause, and when you sleep.

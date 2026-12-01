@@ -3,7 +3,7 @@
 // cook, trade and run a business.
 import * as THREE from 'three';
 import { Input } from './core/Input.js';
-import { World, WATER, HALF } from './world/World.js';
+import { World, WATER, HALF, SCALE, COMPACT, setScale } from './world/World.js';
 import { Terrain } from './world/Terrain.js';
 import { Sky } from './world/Sky.js';
 import { Nature, NATURE } from './world/Nature.js';
@@ -44,6 +44,7 @@ import { Story } from './systems/Story.js';
 import { Chatter } from './npc/Chatter.js';
 import { Travellers } from './npc/Travellers.js';
 import { Crime } from './systems/Crime.js';
+import { Crowd } from './systems/Crowd.js';
 
 const SAVE_KEY = 'hearthvale-save-v1';
 const SET_KEY = 'hearthvale-settings-v1';
@@ -117,7 +118,13 @@ class Game {
   async load() {
     const step = (t) => { $('#loading').textContent = t; return new Promise((r) => setTimeout(r, 0)); };
     await step('Shaping the valley…');
-    this.world = new World();
+    // the valley's size belongs to the save: new games are compact, older saves keep the size they were made with
+    let sc = COMPACT, layout = null;
+    const raw = store.get(SAVE_KEY);
+    if (raw) { try { const sv = JSON.parse(raw); sc = sv.scale ?? 1; layout = sv.layout || null; } catch { sc = COMPACT; } }
+    setScale(sc);
+    this.scale = sc;
+    this.world = new World(undefined, layout);
     this.collision = new Collision();
     this.sky = new Sky(this.scene);
     await step('Raising hills and laying roads…');
@@ -164,6 +171,7 @@ class Game {
     this.chatter = new Chatter(this);
     this.travellers = new Travellers(this);
     this.crime = new Crime(this);
+    this.crowd = new Crowd(this);
     this.perks = {}; this.read = new Set();
     this.holdGhost = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({ color: 0x88ffaa, transparent: true, opacity: 0.35, depthWrite: false }));
     this.holdGhost.visible = false;
@@ -172,6 +180,8 @@ class Game {
     $('#loading').classList.add('hidden');
     $('#title-buttons').classList.remove('hidden');
     if (store.get(SAVE_KEY)) $('#btn-continue').classList.remove('hidden');
+    if (store.get(SAVE_KEY) && SCALE !== COMPACT) $('#btn-move').classList.remove('hidden');
+    if (store.get('hearthvale-newgame') === '1') { store.del('hearthvale-newgame'); setTimeout(() => this.start(null), 50); }
     this.last = performance.now();
     requestAnimationFrame((t) => this.loop(t));
   }
@@ -212,7 +222,18 @@ class Game {
       this.inv.add('axe'); this.inv.add('hammer'); this.inv.add('torch'); this.inv.add('bread', 2); this.inv.add('apple', 3);
       this.quests.assign();
       this.tool = 'axe';
-      setTimeout(() => this.character.openCreator(() => {
+      let carry = null; try { carry = JSON.parse(store.get('hearthvale-carry') || 'null'); } catch { carry = null; }
+      if (carry) {
+        // the same person, arriving in the new valley
+        store.del('hearthvale-carry');
+        this.look = { ...DEFAULT_LOOK, ...(carry.look || {}) };
+        this.gold = carry.gold ?? 80; this.inv.items = carry.inv || this.inv.items; this.gear = carry.gear || {};
+        this.skills.load(carry.skills); this.perks = carry.perks || {}; this.read = new Set(carry.read || []);
+        this.alchemy.load(carry.alchemy); this.stats = carry.stats || {};
+        if (carry.story) this.story.load(carry.story);
+        this.applyLook();
+        setTimeout(() => this.ui.toast(`Welcome to the valley, ${this.look.name}. Everything you carried came with you; the old valley's buildings stay behind.`), 600);
+      } else setTimeout(() => this.character.openCreator(() => {
         this.ui.toast(`Welcome to Hearthvale, ${this.look.name}. The valley is yours: do whatever you like.`);
         setTimeout(() => this.ui.toast('Your Ideas list (top left) has a few suggestions. Press H to hide it.'), 4500);
         setTimeout(() => this.hints.show('welcome'), 1500);
@@ -250,7 +271,7 @@ class Game {
     const npcs = {};
     for (const n of this.towns.people) if (n.memory.length || n.disposition || n.anger || n.fear || n.dead) npcs[n.id] = [n.memory, n.disposition, +(n.anger || 0).toFixed(2), +(n.fear || 0).toFixed(2), n.heard || [], n.lastMet, n.dead ? 1 : 0];
     const data = {
-      v: 1, player: { ...(this.dungeons.current ? this.dungeons.returnPos() : { x: p.pos.x, y: p.pos.y, z: p.pos.z }), yaw: p.yaw, health: p.health, hunger: p.hunger, home: this.home || null },
+      v: 1, scale: SCALE, layout: this.world.layout(), player: { ...(this.dungeons.current ? this.dungeons.returnPos() : { x: p.pos.x, y: p.pos.y, z: p.pos.z }), yaw: p.yaw, health: p.health, hunger: p.hunger, home: this.home || null },
       gold: this.gold, inv: this.inv.items, tool: this.tool, time: { day: this.sky.day, hour: this.sky.hour },
       props: this.props.serialize(), nature: this.nature.serialize(), farming: this.farming.serialize(), building: this.building.serialize(),
       economy: this.economy.serialize(), npcs, stats: this.stats, goals: [...this.goals], visited: [...this.visited],
@@ -303,7 +324,21 @@ class Game {
   bindUI() {
     $('#btn-new').onclick = () => {
       if (store.get(SAVE_KEY) && !this.confirmNew) { this.confirmNew = true; $('#btn-new').textContent = 'Start over? Click again'; return; }
-      store.del(SAVE_KEY); this.start(null);
+      store.del(SAVE_KEY);
+      // a world made at another size has to be rebuilt first
+      if (SCALE !== COMPACT) { store.set('hearthvale-newgame', '1'); location.reload(); return; }
+      this.start(null);
+    };
+    // a life from the old, larger valley, carried over to a new compact one
+    $('#btn-move').onclick = () => {
+      let sv = null; try { sv = JSON.parse(store.get(SAVE_KEY)); } catch { sv = null; }
+      if (!sv) return;
+      const ex = sv.explore || {};
+      const carry = { look: sv.look, gold: sv.gold, inv: sv.inv, gear: sv.gear, skills: sv.skills, perks: ex.perks, read: ex.read, alchemy: sv.alchemy, story: ex.story || null, stats: sv.stats };
+      store.set('hearthvale-carry', JSON.stringify(carry));
+      store.set('hearthvale-oldsave', store.get(SAVE_KEY));
+      store.del(SAVE_KEY); store.set('hearthvale-newgame', '1');
+      location.reload();
     };
     $('#btn-continue').onclick = () => { let s = null; try { s = JSON.parse(store.get(SAVE_KEY)); } catch { s = null; } this.start(s); };
     $('#btn-howto').onclick = () => this.howTo();
@@ -441,7 +476,7 @@ class Game {
         <div class="row"><span class="name">Mouse / touch sensitivity<small>${s.sens.toFixed(1)}×</small></span><span class="btns"><button class="btn" data-act="sens" data-arg="-0.1">−</button><button class="btn" data-act="sens" data-arg="0.1">+</button></span></div>
         <div class="row"><span class="name">Volume<small>${Math.round(s.volume * 100)}%</small></span><span class="btns"><button class="btn" data-act="vol" data-arg="-0.1">−</button><button class="btn" data-act="vol" data-arg="0.1">+</button></span></div>
         <div class="row"><span class="name">Music<small>${Math.round(s.music * 100)}%</small></span><span class="btns"><button class="btn" data-act="mus" data-arg="-0.1">−</button><button class="btn" data-act="mus" data-arg="0.1">+</button></span></div>
-        <div class="row"><span class="name">Length of a day<small>${s.day} real minutes</small></span><span class="btns">${[12, 24, 48].map((d) => `<button class="btn ${s.day === d ? 'primary' : ''}" data-act="day" data-arg="${d}">${d} min</button>`).join('')}</span></div>
+        <div class="row"><span class="name">Length of a day<small>${s.day} real minutes</small></span><span class="btns">${[12, 24, 48, 96].map((d) => `<button class="btn ${s.day === d ? 'primary' : ''}" data-act="day" data-arg="${d}">${d} min</button>`).join('')}</span></div>
         <div class="row"><span class="name">Show ideas list</span><span class="btns"><button class="btn ${s.goals ? 'primary' : ''}" data-act="goals">${s.goals ? 'On' : 'Off'}</button></span></div>
         <div class="row"><span class="name">Tutorial tips<small>Little cards that explain things the first time they come up</small></span><span class="btns"><button class="btn ${s.tips !== false ? 'primary' : ''}" data-act="tips">${s.tips !== false ? 'On' : 'Off'}</button><button class="btn" data-act="tipsReset">Show again</button></span></div>
         <div class="row"><span class="name">Full screen<small>Also stops browser shortcuts (like Ctrl+W) closing the game</small></span><span class="btns"><button class="btn" data-act="fs">${document.fullscreenElement ? 'Exit' : 'Enter'}</button></span></div>`,
@@ -1720,6 +1755,7 @@ class Game {
       this.storyT = (this.storyT || 0) - dt;
       if (this.storyT <= 0) { this.storyT = 1; this.story.update(); }
       this.foes.update(dt);
+      this.crowd.update(dt);
       this.stealth.update(dt);
       this.hints.update(dt);
       if (this.inv.count('coin_pouch')) { const n = this.inv.count('coin_pouch'); this.inv.take('coin_pouch', n); let gold = 0; for (let k = 0; k < n; k++) gold += 6 + Math.floor(Math.random() * 20); this.gold += gold; this.audio.coins(); this.ui.toast(`The pouch${n > 1 ? 'es hold' : ' holds'} ${gold} gold.`); }

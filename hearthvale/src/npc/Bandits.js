@@ -2,7 +2,7 @@
 // cutthroats with a chief. They lounge about until they notice you, then the whole camp comes at you.
 // Sneak in, strike from the shadows, or fight it out. Cleared camps are taken over by a new band after a week.
 import { RNG } from '../core/math.js';
-import { G } from '../world/World.js';
+import { G, HALF, SCALE } from '../world/World.js';
 
 const NAMES = ['Grim', 'Scab', 'Rook', 'Mags', 'Crow', 'Tamsin', 'Vex', 'Hobb', 'Nettle', 'Grub', 'Ash', 'Slate', 'Moll', 'Gutter'];
 const CHIEFS = ['Black Ned', 'Red Moll', 'Ulf the Grey', 'One-Eyed Jory', 'Mad Gilda', 'Hask the Knife', 'Old Wolf Bram', 'Sly Winnifred'];
@@ -22,13 +22,13 @@ export class Bandits {
   placeCamps() {
     const w = this.game.world, rng = new RNG(w.seed * 13 + 5);
     for (let k = 0; k < 400 && this.camps.length < 14; k++) {
-      const x = rng.float(-3600, 3600), z = rng.float(-3600, 3600);
+      const x = rng.float(-(SCALE === 1 ? 3600 : HALF * 0.88), (SCALE === 1 ? 3600 : HALF * 0.88)), z = rng.float(-(SCALE === 1 ? 3600 : HALF * 0.88), (SCALE === 1 ? 3600 : HALF * 0.88));
       const h = w.height(x, z);
       if (h < 6 || h > 160 || w.slope(x, z) > 0.3) continue;
-      if (w.nearestTown(x, z).d < 650) continue;
+      if (w.nearestTown(x, z).d < 650 * SCALE) continue;
       const rd = w.roadInfo(x, z);
       if (rd && rd.d < 90) continue;
-      if (this.camps.some((c) => Math.hypot(c.x - x, c.z - z) < 900)) continue;
+      if (this.camps.some((c) => Math.hypot(c.x - x, c.z - z) < 900 * SCALE)) continue;
       const id = `camp${this.camps.length}`;
       const c = { id, x: Math.round(x / G) * G, z: Math.round(z / G) * G, y: h, name: `${CHIEFS[this.camps.length % CHIEFS.length]}'s camp`, chief: CHIEFS[this.camps.length % CHIEFS.length], size: 4 + Math.floor(rng.float(0, 4)) };
       this.camps.push(c);
@@ -53,14 +53,14 @@ export class Bandits {
     const CH2 = ['Gutter Sal', 'Crookback Alf', 'Widow Thorn', 'Big Edda', 'Fingers Mallory', 'Ratcatcher Will', 'Scarred Hanne', 'The Twins', 'Long Peg', 'Blackwater Joss', 'Mother Crow', 'Iron Tam'];
     const start = this.camps.length;
     for (let k = 0; k < 1500 && this.camps.length < start + n; k++) {
-      const x = rng.float(-3600, 3600), z = rng.float(-3600, 3600);
+      const x = rng.float(-(SCALE === 1 ? 3600 : HALF * 0.88), (SCALE === 1 ? 3600 : HALF * 0.88)), z = rng.float(-(SCALE === 1 ? 3600 : HALF * 0.88), (SCALE === 1 ? 3600 : HALF * 0.88));
       const h = w.height(x, z);
       if (h < 6 || h > 170 || w.slope(x, z) > 0.32) continue;
-      if (w.nearestTown(x, z).d < 550) continue;
+      if (w.nearestTown(x, z).d < 550 * SCALE) continue;
       const rd = w.roadInfo(x, z);
       if (rd && (rd.d < 70 || rd.d > 600)) continue;
-      if (this.camps.some((c) => Math.hypot(c.x - x, c.z - z) < 600)) continue;
-      if (g.dungeons.list.some((d) => Math.hypot(d.x - x, d.z - z) < 250) || g.places.list.some((p) => Math.hypot(p.x - x, p.z - z) < 300)) continue;
+      if (this.camps.some((c) => Math.hypot(c.x - x, c.z - z) < 600 * SCALE)) continue;
+      if (g.dungeons.list.some((d) => Math.hypot(d.x - x, d.z - z) < 250) || g.places.list.some((p) => Math.hypot(p.x - x, p.z - z) < 300 * SCALE)) continue;
       const i = this.camps.length - start, chief = CH2[i % CH2.length];
       const c = { id: `camp${this.camps.length}`, x: Math.round(x / G) * G, z: Math.round(z / G) * G, y: h, name: `${chief}'s camp`, chief, size: 3 + Math.floor(rng.float(0, 4)) };
       this.camps.push(c);
@@ -154,6 +154,7 @@ export class Bandits {
       const fromCamp = Math.hypot(b.x - c.x, b.z - c.z);
       if (fromCamp > 75 || g.dying || d > 60) { b.state = 'return'; b.aware = 0; b.hurt = false; }
       else if (g.combat.staggered(b, dt)) b.pose = 'fight';
+      else if (b.hold) { b.pose = 'fight'; b.windup = 0; }
       else if (d > 1.6) { g.people.moveToward(b, P.pos.x, P.pos.z, 4.8, dt); b.run = true; b.pose = 'fight'; b.windup = 0; }
       else {
         b.moving = false; b.pose = 'fight';

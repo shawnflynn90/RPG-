@@ -144,6 +144,7 @@ export class Foes {
       if (f.state === 'attack') {
         if (g.dying) { f.state = 'idle'; f.aware = 0; }
         else if (g.combat.staggered(f, dt)) { /* reeling */ }
+        else if (f.hold) { f.windup = 0; f.face = Math.atan2(dx, dz); }
         else {
           const reach = f.job === 'troll' ? 2.6 : f.boss && f.bodyKind === 'spider' ? 2.4 : f.bodyKind === 'human' ? 1.7 : 1.6;
           if (d > reach - 0.1 && f.windup <= 0) this.chase(f, dt, D);

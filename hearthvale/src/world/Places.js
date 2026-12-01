@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { Geo } from '../core/Geo.js';
 import { RNG } from '../core/math.js';
-import { G } from './World.js';
+import { G, HALF, SCALE } from './World.js';
 import { FIRST, LAST } from '../build/Towns.js';
 import { SHRINES, STONES, PLACES_LORE } from './Lore.js';
 
@@ -57,14 +57,14 @@ export class Places {
     const roads = w.roads;
     const avoid = (x, z, r) => this.list.some((p) => Math.hypot(p.x - x, p.z - z) < r)
       || g.dungeons.list.some((d) => Math.hypot(d.x - x, d.z - z) < 150)
-      || camps.some((c) => Math.hypot(c.x - x, c.z - z) < 300);
+      || camps.some((c) => Math.hypot(c.x - x, c.z - z) < 300 * SCALE);
     for (const [type, T, k0, n] of list) {
       for (let k = k0; k < k0 + n; k++) {
         let spot = null;
         for (let tries = 0; tries < 1500 && !spot; tries++) {
           let x, z, toRoad = null;
           if (T.wild) {
-            x = rng.float(-3500, 3500); z = rng.float(-3500, 3500);
+            x = rng.float(-(SCALE === 1 ? 3500 : HALF * 0.85), SCALE === 1 ? 3500 : HALF * 0.85); z = rng.float(-(SCALE === 1 ? 3500 : HALF * 0.85), SCALE === 1 ? 3500 : HALF * 0.85);
             const rd = w.roadInfo(x, z);
             if (rd && rd.d < 80) continue;
           } else {
@@ -80,10 +80,10 @@ export class Places {
           }
           const h = w.height(x, z);
           if (h < 3 || w.slope(x, z) > (T.house || type === 'farm' ? 0.22 : 0.4)) continue;
-          if (w.nearestTown(x, z).d < (T.wild ? 450 : type === 'farm' ? 220 : 320)) continue;
+          if (w.nearestTown(x, z).d < (T.wild ? 450 : type === 'farm' ? 220 : 320) * SCALE) continue;
           if (T.forest && w.forestMask(x, z) < 0.3) continue;
           if (T.water && !this.nearWater(x, z)) continue;
-          if (avoid(x, z, T.wild ? 600 : type === 'farm' ? 160 : 220)) continue;
+          if (avoid(x, z, (T.wild ? 600 : type === 'farm' ? 160 : 220) * SCALE)) continue;
           spot = { x, z, h, toRoad };
         }
         if (!spot) continue;
@@ -476,8 +476,8 @@ export class Places {
       const rng = new RNG(g.sky.day * 31 + (g.stats.maps || 0) * 7 + 1);
       const w = g.world;
       for (let k = 0; k < 500; k++) {
-        const x = rng.float(-3400, 3400), z = rng.float(-3400, 3400), h = w.height(x, z);
-        if (h < 4 || h > 180 || w.slope(x, z) > 0.4 || w.nearestTown(x, z).d < 300) continue;
+        const x = rng.float(-(SCALE === 1 ? 3400 : HALF * 0.83), SCALE === 1 ? 3400 : HALF * 0.83), z = rng.float(-(SCALE === 1 ? 3400 : HALF * 0.83), SCALE === 1 ? 3400 : HALF * 0.83), h = w.height(x, z);
+        if (h < 4 || h > 180 || w.slope(x, z) > 0.4 || w.nearestTown(x, z).d < 300 * SCALE) continue;
         this.treasure = { x, z };
         break;
       }

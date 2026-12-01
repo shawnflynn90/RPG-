@@ -226,6 +226,7 @@ export class Animals {
         a.heading = Math.atan2(-dx, -dz);
         a.speed = d > 1.7 ? D.speed : 0;
         if (g.combat.staggered(a, dt)) { a.speed = 0; }
+        else if (a.hold) { a.speed = 0; a.windup = 0; }
         else {
         a.atkT -= dt;
         if (a.windup > 0) {

@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { Geo } from '../core/Geo.js';
 import { RNG } from '../core/math.js';
 import { DUNGEONS } from './Lore.js';
+import { HALF, SCALE } from './World.js';
 import { FOE_SETS } from '../npc/Foes.js';
 
 const S = 20;          // distance between room centres
@@ -47,7 +48,7 @@ export class Dungeons {
       const kind = WHERE[def.id] || 'hills';
       let best = null;
       for (let k = 0; k < 2500 && !best; k++) {
-        const x = rng.float(-3600, 3600), z = rng.float(-3600, 3600);
+        const x = rng.float(-(SCALE === 1 ? 3600 : HALF * 0.88), (SCALE === 1 ? 3600 : HALF * 0.88)), z = rng.float(-(SCALE === 1 ? 3600 : HALF * 0.88), (SCALE === 1 ? 3600 : HALF * 0.88));
         const h = w.height(x, z), sl = w.slope(x, z);
         const ok = {
           mountain: h > 85 && h < 200 && sl > 0.3 && sl < 1.2,
@@ -59,19 +60,19 @@ export class Dungeons {
         }[kind];
         if (!ok) continue;
         const near = w.nearestTown(x, z).d;
-        if (near < 480) continue;
-        if (def.id === 'deepholt' && (Math.hypot(x - cap.x, z - cap.z) < 800 || Math.hypot(x - cap.x, z - cap.z) > 2200)) continue;
-        if (def.id === 'barrow' && Math.hypot(x - cap.x, z - cap.z) < 1800) continue;
+        if (near < 480 * SCALE) continue;
+        if (def.id === 'deepholt' && (Math.hypot(x - cap.x, z - cap.z) < 800 * SCALE || Math.hypot(x - cap.x, z - cap.z) > 2200 * SCALE)) continue;
+        if (def.id === 'barrow' && Math.hypot(x - cap.x, z - cap.z) < 1800 * SCALE) continue;
         const rd = w.roadInfo(x, z);
         if (rd && rd.d < 60) continue;
-        if (camps.some((c) => Math.hypot(c.x - x, c.z - z) < 300)) continue;
-        if (this.list.some((d) => Math.hypot(d.x - x, d.z - z) < 520)) continue;
+        if (camps.some((c) => Math.hypot(c.x - x, c.z - z) < 300 * SCALE)) continue;
+        if (this.list.some((d) => Math.hypot(d.x - x, d.z - z) < 520 * SCALE)) continue;
         best = { x, z, h };
       }
       if (!best) { // nowhere perfect: anywhere open will do
         for (let k = 0; k < 2000 && !best; k++) {
-          const x = rng.float(-3400, 3400), z = rng.float(-3400, 3400), h = w.height(x, z);
-          if (h > 10 && w.nearestTown(x, z).d > 450 && !this.list.some((d) => Math.hypot(d.x - x, d.z - z) < 400)) best = { x, z, h };
+          const x = rng.float(-(SCALE === 1 ? 3400 : HALF * 0.83), SCALE === 1 ? 3400 : HALF * 0.83), z = rng.float(-(SCALE === 1 ? 3400 : HALF * 0.83), SCALE === 1 ? 3400 : HALF * 0.83), h = w.height(x, z);
+          if (h > 10 && w.nearestTown(x, z).d > 450 * SCALE && !this.list.some((d) => Math.hypot(d.x - x, d.z - z) < 400 * SCALE)) best = { x, z, h };
         }
       }
       if (!best) return;
