@@ -2,7 +2,7 @@
 // and the hands you see (holding a tool, or nothing).
 import * as THREE from 'three';
 import { clamp, lerp } from '../core/math.js';
-import { HALF, WATER } from '../world/World.js';
+import { HALF, WATER, DEEP } from '../world/World.js';
 import { Geo, C } from '../core/Geo.js';
 import { ITEMS } from '../items/Items.js';
 
@@ -49,7 +49,7 @@ export class Player {
 
   groundAt(x, z, feetY) {
     const g = this.game;
-    const t = g.world.height(x, z);
+    const t = feetY < DEEP ? -Infinity : g.world.height(x, z);
     const s = g.collision.groundAt(x, z, RADIUS, feetY + STEP);
     const n = g.nature.standTop(x, z, feetY + STEP);
     const m = Math.max(s, n);
@@ -79,21 +79,24 @@ export class Player {
       }
     }
 
-    const wantCrouch = input.down('KeyC') || input.down('ControlLeft') || input.down('Crouch');
-    if (!wantCrouch && this.crouch) {
+    // C (or the touch button) toggles sneaking; Ctrl is left alone, since Ctrl+W closes the browser tab
+    if (input.hit('KeyC') || input.hit('Crouch')) this.wantCrouch = !this.wantCrouch;
+    if (input.hit('ControlLeft') || input.hit('ControlRight')) g.hints?.show('ctrl');
+    if (input.hit('Space') && this.wantCrouch && this.onGround) this.wantCrouch = false;
+    if (!this.wantCrouch && this.crouch) {
       const ceil = g.collision.ceilingAt(this.pos.x, this.pos.z, RADIUS, this.pos.y);
       if (ceil - this.pos.y > EYE + 0.2) this.crouch = false;
-    } else if (wantCrouch) this.crouch = true;
+    } else if (this.wantCrouch) this.crouch = true;
 
     const load = g.carryLoad();
     let sprinting = (input.down('ShiftLeft') || input.down('ShiftRight') || input.down('Sprint')) && ax.y > 0.2 && !this.crouch && !this.exhausted && load < 1;
     let speed = this.crouch ? 1.9 : 4.4;
     if (sprinting) speed = 7.8;
-    speed *= g.alchemy.speedMult() * (1 + (g.skills.level('athletics') - 1) * 0.012);
+    speed *= g.alchemy.speedMult() * (1 + (g.skills.level('athletics') - 1) * 0.012 + g.perk('speed'));
     if (load >= 1) speed *= 0.55; // over-burdened
     else if (g.held && g.held.def.w > 20) speed *= 0.8;
 
-    const depth = WATER - this.pos.y;
+    const depth = this.pos.y < DEEP ? -1 : WATER - this.pos.y;
     const wasSwimming = this.swimming;
     this.swimming = depth > 1.25;
     if (this.swimming && !wasSwimming && this.vel.y < -3) g.audio.splash();
@@ -116,6 +119,12 @@ export class Player {
     const k = 1 - Math.exp(-accel * dt);
     this.vel.x = lerp(this.vel.x, wx * speed, k);
     this.vel.z = lerp(this.vel.z, wz * speed, k);
+    // a dodge: a quick hop sideways or back
+    const C = g.combat;
+    if (C && C.dodgeT > 0 && C.dodgeDir) {
+      const [ddx, ddy] = C.dodgeDir;
+      this.vel.x = (fx * ddy + rx * ddx) * 9; this.vel.z = (fz * ddy + rz * ddx) * 9;
+    }
 
     // steep mountainsides make you slide
     let steep = false;
@@ -180,7 +189,7 @@ export class Player {
     if (moving || this.swimming) this.bobPhase += dt * (sprinting ? 2.6 : this.crouch ? 1.2 : 1.85) * Math.PI;
     const stepPhase = Math.floor(this.bobPhase / Math.PI);
     if (moving && stepPhase !== this.lastStepPhase) {
-      this.surface = depth > 0.05 ? 'water' : gr.structure ? 'wood' : ({ road: 'dirt', street: 'stone', plaza: 'stone', sand: 'sand', snow: 'snow', rock: 'stone' }[g.world.groundAt(this.pos.x, this.pos.z)] || 'grass');
+      this.surface = this.pos.y < DEEP ? 'stone' : depth > 0.05 ? 'water' : gr.structure ? 'wood' : ({ road: 'dirt', street: 'stone', plaza: 'stone', sand: 'sand', snow: 'snow', rock: 'stone' }[g.world.groundAt(this.pos.x, this.pos.z)] || 'grass');
       g.audio.footstep(this.surface, this.crouch ? 0.5 : sprinting ? 1.3 : 1);
     }
     this.lastStepPhase = stepPhase;
@@ -192,7 +201,7 @@ export class Player {
   // ---------- on horseback ----------
   mount(h) {
     this.riding = h;
-    this.crouch = false;
+    this.crouch = false; this.wantCrouch = false;
     this.sitting = null;
     h.state = 'idle'; h.speed = 0;
     this.yaw = h.heading + Math.PI;
@@ -250,7 +259,7 @@ export class Player {
     const gameHours = dt * 24 / (g.sky.minutesPerDay * 60);
     this.hunger = Math.max(0, this.hunger - gameHours * (100 / 22) * (sprinting ? 1.6 : 1));
     if (!sprinting) {
-      const regen = (this.hunger > 0 ? 12 : 4) * (g.alchemy.on('stamina') ? 2.5 : 1);
+      const regen = (this.hunger > 0 ? 12 : 4) * (g.alchemy.on('stamina') ? 2.5 : 1) * (1 + g.perk('stamina'));
       this.stamina = Math.min(100, this.stamina + dt * (this.onGround || this.sitting ? regen : regen / 2));
       if (this.stamina > 30) this.exhausted = false;
     }
@@ -265,6 +274,8 @@ export class Player {
     const cam = this.camera;
     cam.position.set(this.pos.x + rx * bobX, this.pos.y + this.eye + bobY, this.pos.z + rz * bobX);
     cam.rotation.order = 'YXZ';
+    // a jolt when a heavy blow lands
+    if (this.kick > 0) { this.kick = Math.max(0, this.kick - dt); cam.position.y += (Math.random() - 0.5) * this.kick * 1.2; }
     cam.rotation.set(this.pitch, this.yaw, 0);
     const fov = this.baseFov + (sprinting && hs > 6 ? 6 : 0);
     if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = lerp(cam.fov, fov, 1 - Math.exp(-6 * dt)); cam.updateProjectionMatrix(); }
@@ -274,15 +285,11 @@ export class Player {
   hurt(n, cause, from) {
     if (this.game.dying) return;
     const g = this.game;
-    if (this.blocking && from) {
-      const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
-      const dx = from.x - this.pos.x, dz = from.z - this.pos.z, d = Math.hypot(dx, dz) || 1;
-      const block = g.gear?.shield ? ITEMS[g.gear.shield].gear.block : 0.75;
-      if ((dx * fx + dz * fz) / d > 0.3) { n *= 1 - block; this.stamina = Math.max(0, this.stamina - 10); g.audio.clang(); g.skills.add('combat', 1); }
-    }
+    if (g.combat) { n = g.combat.incoming(n, from); if (n <= 0) return; }
     // armour soaks part of every blow
-    const armor = g.gearStat ? g.gearStat('armor') : 0;
+    const armor = (g.gearStat ? g.gearStat('armor') : 0) + g.alchemy.armorBonus();
     n *= 40 / (40 + armor);
+    if (from?.undead) n *= 1 - Math.min(0.5, g.gearStat('ward'));
     this.health -= n;
     this.lastHurt = this.game.time;
     this.game.audio.hit();
@@ -303,12 +310,19 @@ export class Player {
   }
 
   // ---------- swinging the tool in hand ----------
-  startSwing() {
+  // power: a charged, heavy blow. Otherwise swings that follow quickly on each other chain into a combo.
+  startSwing(power = false) {
     if (this.swing > 0) return false;
+    const g = this.game;
+    const chained = g.time - (this.lastSwingEnd ?? -9) < 0.55;
+    const combo = power ? 0 : chained ? (this.attack?.combo || 1) % 3 + 1 : 1;
+    this.attack = { power, combo };
     this.swing = 1;
+    this.swingRate = power ? 2.1 : combo === 3 ? 2.5 : combo === 2 ? 3.4 : 2.8;
     this.hitDone = false;
-    this.game.audio.swoosh();
-    this.stamina = Math.max(0, this.stamina - 3);
+    g.audio.swoosh();
+    this.stamina = Math.max(0, this.stamina - (power ? 14 : combo === 3 ? 6 : 3));
+    if (combo >= 2) g.hints?.show('combo');
     return true;
   }
 
@@ -377,9 +391,11 @@ export class Player {
     const vc = this.viewCam;
     vc.aspect = this.camera.aspect; vc.updateProjectionMatrix();
     const prev = this.swing;
-    this.swing = Math.max(0, this.swing - dt * 2.8);
+    this.swing = Math.max(0, this.swing - dt * (this.swingRate || 2.8));
     if (prev > 0.45 && this.swing <= 0.45 && !this.hitDone) { this.hitDone = true; this.game.onSwingHit(); }
+    if (prev > 0 && this.swing === 0) this.lastSwingEnd = this.game.time;
     const s = this.swing;
+    const at = this.attack || {};
     // wind up then chop down
     const wind = s > 0.6 ? (1 - s) / 0.4 : s / 0.6;
     const bob = Math.sin(this.bobPhase * 2) * 0.012 * this.bobAmt;
@@ -389,6 +405,23 @@ export class Player {
     this.hand.position.set(0.34 + sway, -0.36 + bob - (sprinting ? 0.03 : 0), -0.55);
     const chop = s > 0.6 ? -wind * 0.9 : wind * 1.3 - 0.0;
     this.hand.rotation.set(-0.15 + (s > 0 ? (s > 0.6 ? -wind * 0.7 : wind * 1.25 - 0.2) : 0), 0.1, s > 0 ? chop * 0.15 : 0);
+    if (s > 0 && at.combo === 2) {
+      // a sideways slash
+      const sw = s > 0.6 ? (1 - s) / 0.4 : s / 0.6;
+      this.hand.rotation.set(-0.3, 0.1 + (s > 0.6 ? sw * 0.8 : sw * 0.8 - 1.4 * (1 - sw)), 1.1);
+      this.hand.position.x += s > 0.6 ? sw * 0.12 : -0.15 * (1 - sw);
+    } else if (s > 0 && (at.combo === 3 || at.power)) {
+      // overhead and down hard
+      this.hand.position.y += s > 0.6 ? wind * 0.12 : 0;
+      this.hand.rotation.x *= 1.35;
+    }
+    // winding up a power attack: drawn back, trembling a little
+    const ch = this.game.combat?.charge || 0;
+    if (s === 0 && ch > 0.12) {
+      const c = Math.min(1, ch / 0.45);
+      this.hand.rotation.set(-0.15 - c * 0.9 + Math.sin(this.game.time * 40) * 0.02 * c, 0.1, -c * 0.2);
+      this.hand.position.y += c * 0.08;
+    }
     // a lit torch
     const torch = this.toolId === 'torch' && this.hand.visible;
     this.flame.visible = torch;

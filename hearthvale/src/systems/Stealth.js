@@ -24,6 +24,8 @@ export class Stealth {
     if (g.tool === 'torch' && !g.held) v *= 1.5;
     v *= 1 + g.gearStat('noise') - g.gearStat('stealth');
     v *= Math.max(0.4, 1 - (g.skills.level('stealth') - 1) * 0.035);
+    v *= g.alchemy.stealthMult() * (1 - g.perk('stealth'));
+    if (g.underground && !(g.tool === 'torch' && !g.held)) v *= 0.75; // the dark down there
     return Math.max(0.08, v);
   }
 

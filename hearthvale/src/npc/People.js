@@ -5,7 +5,7 @@
 // Also: customers who visit your shop.
 import * as THREE from 'three';
 import { Geo, C } from '../core/Geo.js';
-import { G } from '../world/World.js';
+import { G, DEEP } from '../world/World.js';
 
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 export const SKIN = [[0.96, 0.8, 0.66], [0.9, 0.7, 0.55], [0.78, 0.58, 0.42], [0.58, 0.4, 0.28], [0.42, 0.29, 0.2]];
@@ -15,7 +15,20 @@ const APRON = { smith: [0.3, 0.22, 0.15], baker: [0.95, 0.94, 0.9], innkeeper: [
 export const TOWN_COLORS = [[0.6, 0.15, 0.15], [0.15, 0.3, 0.6], [0.2, 0.45, 0.25], [0.55, 0.45, 0.1], [0.4, 0.2, 0.5], [0.15, 0.45, 0.5], [0.5, 0.3, 0.15]];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
+// the restless dead and other things from below, built on the same body as everyone else
+const BONE = [0.86, 0.84, 0.74];
+const MONSTER = {
+  skeleton: { skin: BONE, shirt: BONE, pants: BONE, ribs: true, eyes: [0.05, 0.05, 0.05], weapon: 'rusty' },
+  wight: { skin: [0.62, 0.66, 0.62], shirt: [0.24, 0.26, 0.3], pants: [0.2, 0.2, 0.22], helm: [0.42, 0.36, 0.3], eyes: [0.45, 0.85, 1.0], weapon: 'rusty' },
+  wight_lord: { skin: [0.6, 0.64, 0.6], shirt: [0.3, 0.24, 0.32], pants: [0.2, 0.2, 0.22], helm: [0.55, 0.5, 0.42], crown: [0.6, 0.55, 0.4], eyes: [0.45, 0.85, 1.0], weapon: 'sword' },
+  barrow_king: { skin: BONE, shirt: [0.28, 0.16, 0.36], pants: [0.2, 0.12, 0.26], ribs: true, crown: [0.85, 0.68, 0.25], eyes: [0.4, 0.8, 1.0], weapon: 'sword' },
+  warden: { skin: [0.82, 0.68, 0.58], shirt: [0.18, 0.18, 0.22], pants: [0.15, 0.15, 0.18], hood: [0.15, 0.15, 0.18], eyes: null, weapon: 'sword' },
+  troll: { skin: [0.42, 0.5, 0.38], shirt: [0.42, 0.5, 0.38], pants: [0.35, 0.28, 0.2], tusks: true, eyes: [0.9, 0.7, 0.2], weapon: 'club' },
+};
+
 export function bodyParts(n, townIdx) {
+  const M = MONSTER[n.job];
+  if (M) return monsterParts(n, M);
   const skin = SKIN[n.skin % 5], hair = n.age === 'old' ? [0.78, 0.78, 0.76] : HAIR[n.hair % 6];
   const pants = n.look?.pants;
   const guard = n.job === 'guard';
@@ -76,6 +89,42 @@ export function bodyParts(n, townIdx) {
   // a hoe for the people who work the fields, in their hands only while they're at it
   const hoe = n.job === 'farmer' || n.job === 'labourer' ? mk(6, (g) => { g.cyl(0.018, 0.018, 1.3, 6, { y: -0.4, color: C.wood }); g.box(0.17, 0.15, 0.025, { y: -1.07, z: -0.02, color: [0.5, 0.5, 0.53] }); }) : null;
   return { torso, leg, armL, armR, spear, hoe };
+}
+
+
+function monsterParts(n, M) {
+  const mk = (seed, f) => { const g = new Geo(seed); f(g); return g.build(); };
+  const torso = mk(11, (g) => {
+    if (M.ribs) {
+      g.box(0.1, 0.55, 0.1, { y: 0.275, color: M.skin }); // spine
+      for (let k = 0; k < 5; k++) g.box(0.38 - k * 0.03, 0.04, 0.22, { y: 0.48 - k * 0.08, color: M.skin });
+      g.box(0.3, 0.1, 0.18, { y: 0.03, color: M.skin }); // pelvis
+      if (M.shirt !== M.skin) { g.box(0.44, 0.5, 0.05, { y: 0.27, z: 0.12, color: M.shirt }); g.box(0.46, 0.08, 0.26, { y: 0.52, color: M.shirt }); } // a rotten robe
+    } else {
+      g.box(0.42, 0.55, 0.24, { y: 0.275, color: M.shirt });
+      g.box(0.44, 0.07, 0.26, { y: 0.03, color: [0.25, 0.18, 0.1] });
+    }
+    // skull or head
+    g.box(0.24, 0.27, 0.24, { y: 0.72, color: M.skin });
+    if (M.eyes) for (const s of [-1, 1]) g.box(0.05, 0.045, 0.01, { x: s * 0.06, y: 0.76, z: -0.122, color: M.eyes });
+    if (M.ribs) { g.box(0.12, 0.03, 0.01, { y: 0.64, z: -0.122, color: [0.2, 0.18, 0.15] }); g.box(0.03, 0.04, 0.01, { y: 0.7, z: -0.123, color: [0.15, 0.13, 0.12] }); }
+    if (M.helm) { g.sphere(0.15, { y: 0.84, sy: 0.75, color: M.helm }); g.box(0.29, 0.03, 0.29, { y: 0.8, color: M.helm.map((c) => c * 0.8) }); }
+    if (M.crown) for (let k = 0; k < 6; k++) g.cone(0.03, 0.12, 4, { x: Math.cos(k * 1.05) * 0.12, y: 0.92 + (M.helm ? 0.04 : 0), z: Math.sin(k * 1.05) * 0.12, color: M.crown });
+    if (M.crown && !M.helm) g.cyl(0.14, 0.14, 0.04, 10, { y: 0.88, color: M.crown });
+    if (M.hood) { g.box(0.28, 0.3, 0.28, { y: 0.76, z: 0.02, color: M.hood }); g.box(0.2, 0.2, 0.02, { y: 0.71, z: -0.125, color: [0.05, 0.05, 0.06] }); for (const s of [-1, 1]) g.box(0.035, 0.02, 0.01, { x: s * 0.05, y: 0.74, z: -0.135, color: [0.85, 0.85, 0.8] }); }
+    if (M.tusks) for (const s of [-1, 1]) g.cone(0.02, 0.09, 4, { x: s * 0.06, y: 0.68, z: -0.13, color: [0.92, 0.9, 0.8] });
+    g.box(0.07, 0.08, 0.1, { y: 0.56, color: M.skin });
+  });
+  const limb = (col, w = 0.12) => (g) => { g.box(M.ribs ? 0.06 : w, 0.5, M.ribs ? 0.06 : 0.13, { y: -0.25, color: col }); g.box(M.ribs ? 0.08 : 0.1, 0.12, M.ribs ? 0.08 : 0.1, { y: -0.56, color: M.skin }); };
+  const leg = mk(12, (g) => { g.box(M.ribs ? 0.07 : 0.15, 0.72, M.ribs ? 0.07 : 0.16, { y: -0.36, color: M.pants }); g.box(0.14, 0.1, 0.22, { y: -0.75, z: -0.03, color: M.ribs ? M.skin : [0.22, 0.15, 0.1] }); });
+  const armL = mk(13, limb(M.shirt));
+  const armR = mk(14, (g) => {
+    limb(M.shirt)(g);
+    if (M.weapon === 'rusty') { g.cyl(0.018, 0.018, 0.14, 6, { y: -0.6, z: -0.08, rx: 1.5, color: [0.3, 0.2, 0.12] }); g.box(0.02, 0.06, 0.62, { y: -0.6, z: -0.46, color: [0.5, 0.36, 0.25] }); }
+    if (M.weapon === 'sword') { g.cyl(0.018, 0.018, 0.16, 6, { y: -0.6, z: -0.08, rx: 1.5, color: [0.2, 0.15, 0.1] }); g.box(0.02, 0.07, 0.8, { y: -0.6, z: -0.56, color: [0.75, 0.78, 0.82] }); g.box(0.03, 0.03, 0.2, { y: -0.6, z: -0.15, ry: 1.57, color: [0.7, 0.55, 0.25] }); }
+    if (M.weapon === 'club') { g.cyl(0.04, 0.09, 0.9, 7, { y: -0.6, z: -0.45, rx: 1.5, color: [0.4, 0.3, 0.18] }); }
+  });
+  return { torso, leg, armL, armR, spear: null, hoe: null };
 }
 
 export class People {
@@ -200,6 +249,12 @@ export class People {
     } else if (n.pose === 'cower') {
       b.arms[0].rotation.set(2.4, 0, 0.6); b.arms[1].rotation.set(2.4, 0, -0.6);
       b.hips.position.y = 0.6; b.legs[0].rotation.x = b.legs[1].rotation.x = 0.9;
+    }
+    if (n.staggerT > 0 && !n.down) {
+      // knocked off balance: rocked back, arms flung out
+      b.hips.rotation.x = 0.25; b.hips.position.y = 0.82;
+      b.arms[0].rotation.set(0.6, 0, 0.9); b.arms[1].rotation.set(0.6, 0, -0.9);
+      b.legs[0].rotation.x = -0.25; b.legs[1].rotation.x = 0.3;
     }
     if (b.hoe) b.hoe.visible = n.pose === 'work' && act === 'hoe' && !n.moving && !n.down;
     if (b.spear) {
@@ -799,6 +854,7 @@ export class People {
     if (d > 45 || g.dying) { n.lostT += dt; if (n.lostT > 6 || g.dying) { this.calm(n); this.say(n, pick(['And stay away!', 'Coward!', 'Hmph. Good riddance.'])); } }
     else n.lostT = 0;
     if (d > 1.5) { this.moveToward(n, P.pos.x, P.pos.z, n.job === 'guard' ? 5.2 : 4.4, dt); n.run = true; n.pose = 'fight'; n.windup = 0; return; }
+    if (g.combat.staggered(n, dt)) { n.pose = 'fight'; return; }
     n.moving = false; n.pose = 'fight';
     this.lookAt(n);
     n.atkT -= dt;
@@ -854,7 +910,7 @@ export class People {
   }
 
   groundY(x, z, y) {
-    const t = this.game.world.height(x, z);
+    const t = y < DEEP ? -Infinity : this.game.world.height(x, z);
     const s = this.game.collision.groundAt(x, z, 0.2, y + 0.5);
     return Math.max(t, s);
   }

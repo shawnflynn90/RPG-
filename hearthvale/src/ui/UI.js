@@ -319,6 +319,24 @@ export class UI {
       ctx.beginPath(); ctx.moveTo(a - 6 * dpr, b - 6 * dpr); ctx.lineTo(a + 6 * dpr, b + 6 * dpr); ctx.moveTo(a + 6 * dpr, b - 6 * dpr); ctx.lineTo(a - 6 * dpr, b + 6 * dpr); ctx.stroke();
       if (V.zoom >= 2) label(c.name + (cleared ? ' (cleared)' : ''), a, b - 10 * dpr, 11, cleared ? '#555' : '#7a1e14');
     }
+    // caves, mines and barrows you've found
+    for (const d of g.dungeons.list) {
+      const st = g.dungeons.state[d.id];
+      if (!st?.seen && !st?.found && !g.places?.marked?.(d.id)) continue;
+      const [a, b] = P(d.x, d.z);
+      label(d.kind === 'crypt' ? '⛫' : d.kind === 'mine' ? '⚒' : '◓', a, b + 5 * dpr, 16, st?.cleared !== undefined ? '#666' : '#3a2a4a');
+      if (V.zoom >= 1.5) label(d.name, a, b - 10 * dpr, 11, '#3a2a4a');
+    }
+    // roadside places, shrines and standing stones you've seen
+    for (const pl of g.places?.list || []) {
+      if (!g.places.state[pl.id]?.seen) continue;
+      const [a, b] = P(pl.x, pl.z);
+      label(pl.icon, a, b + 5 * dpr, 14, '#4a3520');
+      if (V.zoom >= 2.5) label(pl.name, a, b - 9 * dpr, 10, '#4a3520');
+    }
+    // the story
+    const sm = g.story?.marker?.();
+    if (sm) { const [a, b] = P(sm.x, sm.z); label('★', a, b + 6 * dpr, 22, '#d4a017'); if (V.zoom >= 1.2) label(sm.label, a, b - 12 * dpr, 12, '#8a6508'); }
     // your things
     ctx.fillStyle = '#e8b65a';
     for (const p of g.building.pieces.values()) if (!p.town && p.type === 'foundation') { const [a, b] = P((p.i + 0.5) * 3, (p.j + 0.5) * 3); ctx.fillRect(a - 2 * dpr, b - 2 * dpr, 4 * dpr, 4 * dpr); }
@@ -350,7 +368,7 @@ export class UI {
     ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(14 * dpr, H - 30 * dpr, km * ppm + 12 * dpr, 20 * dpr);
     ctx.fillStyle = '#f3ead8'; ctx.fillRect(20 * dpr, H - 16 * dpr, km * ppm, 3 * dpr);
     ctx.font = `${11 * dpr}px system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.fillText(km >= 1000 ? '1 km' : `${km} m`, 20 * dpr, H - 20 * dpr);
-    $('#map-info').textContent = 'Drag to move, scroll or +/− to zoom. Click a town you have visited to travel. Right click drops a pin. ⌂ home · ♞ your horses · ✕ bandit camps · gold dots your shops · ! quests';
+    $('#map-info').textContent = 'Drag to move, scroll or +/− to zoom. Click a town you have visited to travel. Right click drops a pin. ⌂ home · ♞ your horses · ✕ bandit camps · ◓ ⚒ ⛫ caves, mines and barrows · ★ the story · gold dots your shops · ! quests';
   }
 
   closeMap() {

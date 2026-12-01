@@ -13,6 +13,11 @@ export const EFFECTS = {
   fortune: { name: 'Fortune', potion: 'potion_fortune', secs: 240 },
   burden: { name: 'Packmule', potion: 'potion_burden', secs: 300 },
   growth: { name: 'Growth', potion: 'potion_growth', secs: 0 },
+  regen: { name: 'Mending', potion: 'potion_regen', secs: 120 },
+  ironskin: { name: 'Ironskin', potion: 'potion_ironskin', secs: 150 },
+  shadow: { name: 'Shadowed', potion: 'potion_shadow', secs: 120 },
+  calm: { name: 'Calm', potion: 'potion_calm', secs: 240 },
+  bane: { name: 'Bane-oiled blade', potion: 'potion_bane', secs: 150 },
 };
 
 export const REAGENTS = {
@@ -29,6 +34,16 @@ export const REAGENTS = {
   feather: { props: ['burden', 'fortune'], where: 'Village hens' },
   mushroom: { props: ['growth', 'burden'], where: 'Woods' },
   bear_claw: { props: ['strength', 'heal'], where: 'Bears, deep in the forests and hills' },
+  nightshade: { props: ['shadow', 'bane'], where: 'The darkest, oldest woods' },
+  sunpetal: { props: ['regen', 'fortune'], where: 'High sunny meadows above the farms' },
+  lavender: { props: ['calm', 'stamina'], where: 'Meadows near the towns' },
+  frost_lichen: { props: ['ironskin', 'nightsight'], where: 'Rocks at the snow line' },
+  cave_pearl: { props: ['ironskin', 'fortune'], where: 'Deep in caves' },
+  spider_silk: { props: ['shadow', 'burden'], where: 'Giant spiders in the caves' },
+  bone_dust: { props: ['bane', 'ironskin'], where: 'Old bones from the crypts, ground in a quern' },
+  honeycomb: { props: ['regen', 'stamina'], where: 'Wild hives in old trees at the forest edge' },
+  salt: { props: ['calm', 'burden'], where: 'The salt pans by the sea; Saltmarsh traders' },
+  troll_tusk: { props: ['strength', 'regen'], where: 'Trolls' },
 };
 
 export class Alchemy {
@@ -104,8 +119,15 @@ export class Alchemy {
   priceBuy() { return this.on('fortune') ? 0.85 : 1; }
   priceSell() { return this.on('fortune') ? 1.15 : 1; }
   carryBonus() { return this.on('burden') ? 30 : 0; }
+  armorBonus() { return this.on('ironskin') ? 30 * (this.active.ironskin.power || 1) : 0; }
+  stealthMult() { return this.on('shadow') ? 0.5 : 1; }
+  baneMult(undead) { return this.on('bane') ? (undead ? 1.8 : 1.35) : 1; }
+  // a blessing from a wayside shrine: a long, gentle version of a potion
+  bless(k, secs) { this.active[k] = { t: secs, power: 0.7, blessing: true }; }
 
   update(dt) {
+    const P = this.game.player;
+    if (this.on('regen')) P.health = Math.min(P.maxHealth, P.health + dt * 1.5 * (this.active.regen.power || 1));
     for (const k in this.active) {
       const a = this.active[k];
       a.t -= dt;

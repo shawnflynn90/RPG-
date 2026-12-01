@@ -92,6 +92,7 @@ export class Horses {
         const st = info.stables;
         if (!st) continue;
         const d = Math.hypot(st.center.x - pp.x, st.center.z - pp.z);
+        if (d < 14) g.hints?.show('horse');
         if (d < 260 && !st.horses) {
           st.horses = [];
           const n = 2 + (info.town.idx % 2);

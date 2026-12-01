@@ -34,13 +34,20 @@ import { Talk } from './npc/Talk.js';
 import { Player } from './player/Player.js';
 import { Audio } from './audio/Audio.js';
 import { UI, esc } from './ui/UI.js';
+import { Hints } from './ui/Hints.js';
+import { Combat, WEAPONS } from './systems/Combat.js';
+import { Dungeons } from './world/Dungeons.js';
+import { Foes } from './npc/Foes.js';
+import { BOOKS, STONES } from './world/Lore.js';
 
 const SAVE_KEY = 'hearthvale-save-v1';
 const SET_KEY = 'hearthvale-settings-v1';
 const $ = (s) => document.querySelector(s);
-const TOOLS = ['axe', 'pickaxe', 'hammer', 'hoe', 'fishing_rod', 'sword', 'knife', 'torch'];
+const TOOLS = ['axe', 'pickaxe', 'hammer', 'hoe', 'fishing_rod', 'sword', 'silver_sword', 'mace', 'emberblade', 'knife', 'torch'];
 // how hard each tool hits a person or an animal
-const DAMAGE = { sword: 18, axe: 12, pickaxe: 11, knife: 10, hammer: 8, hoe: 7, fishing_rod: 3, torch: 6 };
+const DAMAGE = { sword: 18, silver_sword: 20, mace: 17, emberblade: 27, axe: 12, pickaxe: 11, knife: 10, hammer: 8, hoe: 7, fishing_rod: 3, torch: 6 };
+// some blades bite the restless dead
+const VS_UNDEAD = { silver_sword: 2, emberblade: 1.8, mace: 1.3, torch: 1.5 };
 const GOALS = [
   ['fell', 'Fell a tree with your axe (left click)'],
   ['quest', 'Help someone with a "!" over their head (talk to them)'],
@@ -73,6 +80,8 @@ class Game {
     this.input = new Input(this.canvas);
     this.audio = new Audio();
     this.ui = new UI(this);
+    this.hints = new Hints(this);
+    this.combat = new Combat(this);
     this.time = 0;
     this.gold = 0;
     this.held = null;
@@ -142,6 +151,9 @@ class Game {
     await step('Building the towns…');
     this.towns.build();
     this.bandits = new Bandits(this);
+    this.foes = new Foes(this);
+    this.dungeons = new Dungeons(this);
+    this.perks = {}; this.read = new Set();
     this.holdGhost = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({ color: 0x88ffaa, transparent: true, opacity: 0.35, depthWrite: false }));
     this.holdGhost.visible = false;
     this.scene.add(this.holdGhost);
@@ -191,6 +203,8 @@ class Game {
       setTimeout(() => this.character.openCreator(() => {
         this.ui.toast(`Welcome to Hearthvale, ${this.look.name}. The valley is yours: do whatever you like.`);
         setTimeout(() => this.ui.toast('Your Ideas list (top left) has a few suggestions. Press H to hide it.'), 4500);
+        setTimeout(() => this.hints.show('welcome'), 1500);
+        setTimeout(() => this.hints.show('story'), 40000);
       }), 300);
     } else this.applySave(save);
     if (!this.quests.list.length) this.quests.assign();
@@ -223,13 +237,14 @@ class Game {
     const npcs = {};
     for (const n of this.towns.people) if (n.memory.length || n.disposition || n.anger || n.fear) npcs[n.id] = [n.memory, n.disposition, +(n.anger || 0).toFixed(2), +(n.fear || 0).toFixed(2), n.heard || [], n.lastMet];
     const data = {
-      v: 1, player: { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, health: p.health, hunger: p.hunger, home: this.home || null },
+      v: 1, player: { ...(this.dungeons.current ? this.dungeons.returnPos() : { x: p.pos.x, y: p.pos.y, z: p.pos.z }), yaw: p.yaw, health: p.health, hunger: p.hunger, home: this.home || null },
       gold: this.gold, inv: this.inv.items, tool: this.tool, time: { day: this.sky.day, hour: this.sky.hour },
       props: this.props.serialize(), nature: this.nature.serialize(), farming: this.farming.serialize(), building: this.building.serialize(),
       economy: this.economy.serialize(), npcs, stats: this.stats, goals: [...this.goals], visited: [...this.visited],
       skills: this.skills.serialize(), law: this.law.serialize(), quests: this.quests.serialize(), gear: this.gear || {},
       alchemy: this.alchemy.serialize(), rumors: this.minds.rumors, horses: this.horses.serialize(),
       look: this.look, bandits: this.bandits.serialize(),
+      explore: { dungeons: this.dungeons.serialize(), perks: this.perks, read: [...this.read], places: this.places?.serialize(), story: this.story?.serialize() },
     };
     const ok = store.set(SAVE_KEY, JSON.stringify(data));
     if (!ok) this.ui.toast('Could not save (browser storage is unavailable or full).');
@@ -250,6 +265,9 @@ class Game {
     this.horses.load(s.horses);
     this.look = { ...DEFAULT_LOOK, ...(s.look || {}) };
     this.bandits.load(s.bandits);
+    const ex = s.explore || {};
+    this.dungeons.load(ex.dungeons); this.perks = ex.perks || {}; this.read = new Set(ex.read || []);
+    this.places?.load(ex.places); this.story?.load(ex.story);
     this.towns.furnishMissing();
     this.minds.rumors = s.rumors || {};
     this.gold = s.gold; this.inv.items = s.inv || {}; this.tool = s.tool || null;
@@ -260,6 +278,7 @@ class Game {
     this.quests.load(s.quests);
     this.gear = s.gear || {};
     if (this.gear.pack) this.inv.capacity = 80;
+    this.recalcHealth();
     const p = this.player;
     p.place(s.player.x, s.player.z, s.player.yaw, s.player.y + 0.05);
     p.health = s.player.health; p.hunger = s.player.hunger;
@@ -329,7 +348,10 @@ class Game {
       stick.style.left = `${x - 55}px`; stick.style.top = `${y - 55}px`;
       stick.firstElementChild.style.transform = `translate(${dx}px, ${dy}px)`;
     };
-    addEventListener('beforeunload', () => this.save());
+    // closing the tab by accident (Ctrl+W, a stray click) asks first
+    addEventListener('beforeunload', (e) => { this.save(); if (this.playing) { e.preventDefault(); e.returnValue = ''; } });
+    // full screen: grab the keyboard too, so browser shortcuts can't fire mid-game
+    document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) navigator.keyboard?.lock?.().catch(() => {}); else navigator.keyboard?.unlock?.(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.save(); });
   }
 
@@ -405,7 +427,9 @@ class Game {
         <div class="row"><span class="name">Volume<small>${Math.round(s.volume * 100)}%</small></span><span class="btns"><button class="btn" data-act="vol" data-arg="-0.1">−</button><button class="btn" data-act="vol" data-arg="0.1">+</button></span></div>
         <div class="row"><span class="name">Music<small>${Math.round(s.music * 100)}%</small></span><span class="btns"><button class="btn" data-act="mus" data-arg="-0.1">−</button><button class="btn" data-act="mus" data-arg="0.1">+</button></span></div>
         <div class="row"><span class="name">Length of a day<small>${s.day} real minutes</small></span><span class="btns">${[12, 24, 48].map((d) => `<button class="btn ${s.day === d ? 'primary' : ''}" data-act="day" data-arg="${d}">${d} min</button>`).join('')}</span></div>
-        <div class="row"><span class="name">Show ideas list</span><span class="btns"><button class="btn ${s.goals ? 'primary' : ''}" data-act="goals">${s.goals ? 'On' : 'Off'}</button></span></div>`,
+        <div class="row"><span class="name">Show ideas list</span><span class="btns"><button class="btn ${s.goals ? 'primary' : ''}" data-act="goals">${s.goals ? 'On' : 'Off'}</button></span></div>
+        <div class="row"><span class="name">Tutorial tips<small>Little cards that explain things the first time they come up</small></span><span class="btns"><button class="btn ${s.tips !== false ? 'primary' : ''}" data-act="tips">${s.tips !== false ? 'On' : 'Off'}</button><button class="btn" data-act="tipsReset">Show again</button></span></div>
+        <div class="row"><span class="name">Full screen<small>Also stops browser shortcuts (like Ctrl+W) closing the game</small></span><span class="btns"><button class="btn" data-act="fs">${document.fullscreenElement ? 'Exit' : 'Enter'}</button></span></div>`,
       actions: {
         q: (v) => { s.quality = +v; this.applySettings(); },
         sens: (v) => { s.sens = Math.max(0.2, Math.min(3, s.sens + +v)); this.applySettings(); },
@@ -413,6 +437,9 @@ class Game {
         mus: (v) => { s.music = Math.max(0, Math.min(1, s.music + +v)); this.applySettings(); },
         day: (v) => { s.day = +v; this.applySettings(); },
         goals: () => { s.goals = !s.goals; this.applySettings(); },
+        tips: () => { s.tips = s.tips === false; this.applySettings(); },
+        tipsReset: () => { this.hints.reset(); this.ui.toast('Tips will show again.'); },
+        fs: () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); },
       },
       onClose: () => { if (this.paused) $('#pause').classList.remove('hidden'); },
     });
@@ -437,7 +464,7 @@ class Game {
   // ---------- what you wear ----------
   gearStat(k) {
     let t = 0;
-    for (const slot of ['head', 'body', 'feet', 'back', 'shield']) { const id = this.gear?.[slot]; if (id) t += ITEMS[id].gear[k] || 0; }
+    for (const slot of ['head', 'body', 'feet', 'back', 'shield', 'neck']) { const id = this.gear?.[slot]; if (id) t += ITEMS[id].gear[k] || 0; }
     return t;
   }
 
@@ -461,7 +488,38 @@ class Game {
     this.applyLook();
   }
 
+  // a book from the pack: the text, and the first time, something learned
+  readBook(key) {
+    const b = BOOKS[key];
+    if (!b) return;
+    const first = !this.read.has(key);
+    this.read.add(key);
+    let note = '';
+    if (first && b.skill) { this.skills.add(b.skill, b.xp); note = `You learn something: +${b.xp} ${b.skill}.`; }
+    if (first && b.reveal) for (const [it, prop] of b.reveal) this.alchemy.learn(it, prop);
+    if (b.reveal && first) note += ' Your notes on ingredients fill in.';
+    this.story?.onRead(key);
+    this.ui.open({
+      id: 'book', title: b.title,
+      body: () => `<div class="book"><p class="by">${esc(b.author)}</p>${b.text.map((t) => `<p>${esc(t)}</p>`).join('')}${note ? `<p class="note">${esc(note)}</p>` : ''}</div>`,
+      actions: {},
+    });
+  }
+
+  // permanent gifts from the Old Stones
+  perk(k) {
+    const n = this.perks?.[k] || 0;
+    return { health: 10, speed: 0.04, carry: 10, stealth: 0.08, damage: 0.05, stamina: 0.3, xp: 0.05 }[k] * n || 0;
+  }
+
+  recalcHealth() {
+    const P = this.player;
+    P.maxHealth = 100 + (this.skills.level('combat') - 1) * 5 + this.gearStat('health') + this.perk('health');
+    P.health = Math.min(P.health, P.maxHealth);
+  }
+
   applyLook() {
+    this.recalcHealth?.();
     const body = this.gear?.body ? ITEMS[this.gear.body].gear.tint : null;
     this.player.setLook(SKIN[this.look.skin % 5], body || SHIRT[this.look.shirt % 8]);
   }
@@ -660,12 +718,14 @@ class Game {
     if (ar) hits.push({ kind: 'animal', t: ar.t, animal: ar.animal });
     const bd = this.bandits.raycast(o, dir, reach + 0.4);
     if (bd) hits.push({ kind: 'bandit', t: bd.t, bandit: bd.bandit });
+    const fo = this.foes.raycast(o, dir, reach + 0.8);
+    if (fo) hits.push({ kind: 'foe', t: fo.t, foe: fo.foe });
     const hr = this.horses.raycast(o, dir, reach + 0.6);
     if (hr) hits.push({ kind: 'horse', t: hr.t, horse: hr.horse });
     const npc = this.people.raycast(o, dir, reach);
     if (npc) hits.push({ kind: 'npc', t: npc.t, npc: npc.npc });
-    const tr = this.terrain.raycast(o, dir, Math.max(reach + 4, 7.5));
-    let wt = dir.y < -0.01 ? (WATER - o.y) / dir.y : Infinity;
+    const tr = this.underground ? null : this.terrain.raycast(o, dir, Math.max(reach + 4, 7.5));
+    let wt = dir.y < -0.01 && !this.underground ? (WATER - o.y) / dir.y : Infinity;
     if (tr !== null && (wt > tr || wt < 0)) {
       const pt = o.clone().addScaledVector(dir, tr);
       hits.push({ kind: 'ground', t: tr, point: pt, normal: new THREE.Vector3(0, 1, 0) });
@@ -690,7 +750,7 @@ class Game {
       else if (this.held) this.ui.toast('Put down what you are carrying first.');
       else { this.tool = 'hammer'; P.setTool('hammer'); this.openBuildMenu(); return; }
     }
-    for (let i = 0; i < 7; i++) if (inp.hit(`Digit${i + 1}`)) this.selectSlot(i);
+    for (let i = 0; i < 9; i++) if (inp.hit(`Digit${i + 1}`)) this.selectSlot(i);
     if (inp.wheel && !this.held) {
       const slots = this.hotbar();
       if (this.tool === 'hammer' && inp.down('ShiftLeft')) {
@@ -808,6 +868,9 @@ class Game {
 
     // ----- hands or a tool -----
     const actions = this.describe(a);
+    const dg = this.dungeons.near(P.pos);
+    if (dg) actions.unshift({ key: 'E', label: `Enter ${esc(dg.name)}`, fn: () => this.dungeons.enter(dg) });
+    if (this.dungeons.atExit(P.pos)) actions.unshift({ key: 'E', label: 'Climb back out', fn: () => this.dungeons.exit() });
     if (actions.length) prompt = actions.map((x) => K(x.key === 'E' ? use : x.key === 'F' ? grab : x.key === 'Click' ? swing : x.key, x.label)).join(' · ');
     if (a && a.kind === 'prop' && a.prop.def.station && !a.prop.def.container && !['counter', 'sign'].includes(a.prop.def.station)) {
       const d = a.prop.data;
@@ -819,10 +882,20 @@ class Game {
     for (const x of actions) {
       if ((x.key === 'E' && hit('KeyE', 'Use')) || (x.key === 'F' && hit('KeyF', 'Grab')) || (x.key === 'Right click' && right)) { x.fn(); break; }
     }
-    // tool swing
-    if ((inp.clicked || (inp.mouseDown && P.swing === 0 && this.tool && this.tool !== 'fishing_rod')) && !this.ui.panelOpen) {
+    // tool swing. With a weapon, keeping the button held after a swing winds up a power attack;
+    // with a tool on a tree or a rock, holding just keeps on chopping.
+    const C = this.combat;
+    const fighting = WEAPONS[this.tool] && (!a || ['npc', 'bandit', 'animal', 'foe'].includes(a.kind) || this.tool === 'sword' || this.tool === 'knife');
+    if (inp.clicked && !this.ui.panelOpen) {
       if (this.tool === 'fishing_rod') this.fish(a);
       else if (P.stamina > 2) P.startSwing();
+    } else if (inp.mouseDown && P.swing === 0 && this.tool && this.tool !== 'fishing_rod' && !this.ui.panelOpen) {
+      if (fighting) { C.charge += dt; if (C.charge > 0.2) this.hints.show('power'); }
+      else if (P.stamina > 2) P.startSwing();
+    }
+    if (!inp.mouseDown && C.charge > 0) {
+      if (C.charge >= 0.45 && P.stamina > 14 && P.swing === 0) P.startSwing(true);
+      C.charge = 0;
     }
   }
 
@@ -841,6 +914,12 @@ class Game {
         add('F', `Carry ${d.name.toLowerCase()}`, () => this.pickUp(p));
         if (p.type === 'log' && tool === 'axe') add('Click', 'Split into firewood', () => {});
         if (d.food && !use) add('Right click', 'Eat', () => { this.noteTaking(p); this.props.remove(p); this.eatEffects(d); });
+        break;
+      }
+      case 'foe': {
+        const f = a.foe;
+        const sneak = this.stealth.sneakMult(f) > 1;
+        add('Click', `${sneak ? '<b>Sneak attack</b> ' : 'Attack '}${esc(f.name)}`, () => {});
         break;
       }
       case 'bandit': {
@@ -1025,14 +1104,31 @@ class Game {
       }
       return;
     }
-    const dmg = (DAMAGE[tool] || 4) * (1 + (S.level('combat') - 1) * 0.08) * this.alchemy.strengthMult();
+    const dmg = (DAMAGE[tool] || 4) * (1 + (S.level('combat') - 1) * 0.08) * this.alchemy.strengthMult() * (1 + this.perk('damage')) * (a.kind === 'foe' ? 1 : this.alchemy.baneMult(false));
     if (a.kind === 'animal') {
-      if (this.animals.hit(a.animal, dmg)) this.stats.hunted = (this.stats.hunted || 0) + 1;
+      if (this.animals.hit(a.animal, this.combat.onHit(a.animal, dmg))) this.stats.hunted = (this.stats.hunted || 0) + 1;
       else S.add('combat', 1);
       return;
     }
-    if (a.kind === 'npc') { const m = this.stealth.sneakMult(a.npc); if (m > 1) { this.ui.toast(`Sneak attack! ×${m.toFixed(1)}`); this.skills.add('stealth', 4); } this.people.strike(a.npc, dmg * m); return; }
-    if (a.kind === 'bandit') { this.bandits.hit(a.bandit, dmg); return; }
+    if (a.kind === 'npc') { const m = this.stealth.sneakMult(a.npc); if (m > 1) { this.ui.toast(`Sneak attack! ×${m.toFixed(1)}`); this.skills.add('stealth', 4); } this.people.strike(a.npc, this.combat.onHit(a.npc, dmg) * m); return; }
+    if (a.kind === 'bandit') { if (this.combat.guarded(a.bandit)) return; this.bandits.hit(a.bandit, this.combat.onHit(a.bandit, dmg)); return; }
+    if (a.kind === 'foe') {
+      if (this.combat.guarded(a.foe)) return;
+      const und = a.foe.undead;
+      this.foes.hit(a.foe, this.combat.onHit(a.foe, dmg * (und ? VS_UNDEAD[tool] || 1 : 1) * this.alchemy.baneMult(und)));
+      return;
+    }
+    // ore veins underground: chip away with a pickaxe
+    if (a.kind === 'prop' && a.prop.def.vein) {
+      const p = a.prop;
+      if (tool !== 'pickaxe') { this.ui.toast('You need a pickaxe to break that.'); return; }
+      this.audio.mine(); this.chips(a.point, [0.6, 0.6, 0.6]);
+      p.hits = (p.hits || 0) + S.power('mining');
+      S.add('mining', 3);
+      if (Math.random() < 0.45) this.props.pop(p.def.vein === 'gem' ? (Math.random() < 0.5 ? 'gem' : 'amethyst') : p.def.vein, a.point.x, a.point.y, a.point.z, 1.4);
+      if (p.hits >= 5) { this.audio.crash(); this.props.remove(p); this.props.pop(p.def.vein === 'gem' ? 'gem' : p.def.vein, p.x, p.y + 0.6, p.z, 1.4); S.add('mining', 12); }
+      return;
+    }
     if (a.kind === 'prop' && tool && tool !== 'hoe') {
       // knock it about
       const p = a.prop;
@@ -1175,7 +1271,7 @@ class Game {
         const list = this.inv.list();
         return `<div class="cols"><div><h3>Carrying</h3>${list.length ? list.map((id) => {
           const d = ITEMS[id];
-          return `<div class="row"><span class="name">${esc(d.name)} ×${this.inv.count(id)}<small>${d.w} kg each · worth ${d.value}g${d.food ? ` · food +${d.food}` : ''}</small></span><span class="btns">${d.gear ? `<button class="btn primary" data-act="wearg" data-arg="${id}">Wear</button>` : ''}${d.cat === 'potion' ? `<button class="btn primary" data-act="drink" data-arg="${id}">Drink</button>` : ''}${REAGENTS[id] && !d.food ? `<button class="btn" data-act="taste" data-arg="${id}">Taste</button>` : ''}${id === 'leather_pack' ? `<button class="btn primary" data-act="wear" data-arg="${id}">Wear</button>` : ''}${d.food ? `<button class="btn" data-act="eat" data-arg="${id}">${d.drink ? 'Drink' : 'Eat'}</button>` : ''}${d.tool ? `<button class="btn" data-act="equip" data-arg="${id}">Equip</button>` : ''}<button class="btn" data-act="hold" data-arg="${id}" ${this.held ? 'disabled' : ''}>Hold</button><button class="btn" data-act="drop" data-arg="${id}">Drop</button></span></div>`;
+          return `<div class="row"><span class="name">${esc(d.name)} ×${this.inv.count(id)}<small>${d.w} kg each · worth ${d.value}g${d.food ? ` · food +${d.food}` : ''}</small></span><span class="btns">${d.gear ? `<button class="btn primary" data-act="wearg" data-arg="${id}">Wear</button>` : ''}${d.cat === 'potion' ? `<button class="btn primary" data-act="drink" data-arg="${id}">Drink</button>` : ''}${d.book ? `<button class="btn primary" data-act="read" data-arg="${id}">Read</button>` : ''}${d.map ? `<button class="btn primary" data-act="readmap" data-arg="${id}">Read</button>` : ''}${REAGENTS[id] && !d.food ? `<button class="btn" data-act="taste" data-arg="${id}">Taste</button>` : ''}${id === 'leather_pack' ? `<button class="btn primary" data-act="wear" data-arg="${id}">Wear</button>` : ''}${d.food ? `<button class="btn" data-act="eat" data-arg="${id}">${d.drink ? 'Drink' : 'Eat'}</button>` : ''}${d.tool ? `<button class="btn" data-act="equip" data-arg="${id}">Equip</button>` : ''}<button class="btn" data-act="hold" data-arg="${id}" ${this.held ? 'disabled' : ''}>Hold</button><button class="btn" data-act="drop" data-arg="${id}">Drop</button></span></div>`;
         }).join('') : '<p class="note">Empty.</p>'}</div>
         <div><h3>Make by hand</h3>${hand.map((r, i) => this.recipeRow(r, i, 'craft', 'Make')).join('')}
         <p class="note">A workbench makes planks, furniture and workstations; an anvil forges tools; a furnace smelts ore. Skills (K) unlock more as they grow.</p>
@@ -1188,6 +1284,8 @@ class Game {
         drop: (id) => { if (!this.inv.take(id)) return null; const p = this.player.pos; this.props.pop(id, p.x - Math.sin(this.player.yaw), p.y + 1, p.z - Math.cos(this.player.yaw), 0.5); if (TOOLS.includes(id) && this.tool === id && !this.inv.count(id)) { this.tool = null; this.player.setTool(null); } return null; },
         craft: (i) => { const r = hand[+i]; return this.stations.craft(r, null); },
         wearg: (id) => this.equip(id),
+        read: (id) => { this.readBook(ITEMS[id].book); return null; },
+        readmap: () => { this.places?.readMap(); return null; },
         drink: (id) => { if (!this.inv.take(id)) return null; this.audio.splash(); return this.alchemy.drink(id); },
         taste: (id) => { if (!this.inv.take(id)) return null; this.audio.eat(); return this.alchemy.taste(id); },
         wear: () => { this.inv.take('leather_pack'); this.gear = { ...(this.gear || {}), pack: true }; this.inv.capacity = 80; this.ui.toast('You can carry much more now.'); return null; },
@@ -1561,6 +1659,7 @@ class Game {
       const active = !this.ui.panelOpen && !this.ui.mapOpen;
       if (this.sky.tick(dt)) this.newDay();
       if (active && this.input.enabled) {
+        this.combat.update(dt, this.input);
         P.update(dt, this.input);
         this.interact(dt);
       } else P.applyCamera(0, false, dt, false);
@@ -1571,14 +1670,17 @@ class Game {
       this.animals.update(dt, P.pos);
       this.horses.update(dt, P.pos);
       this.bandits.update(dt);
+      this.dungeons.update(dt);
+      this.foes.update(dt);
       this.stealth.update(dt);
+      this.hints.update(dt);
       if (this.inv.count('coin_pouch')) { const n = this.inv.count('coin_pouch'); this.inv.take('coin_pouch', n); let gold = 0; for (let k = 0; k < n; k++) gold += 6 + Math.floor(Math.random() * 20); this.gold += gold; this.audio.coins(); this.ui.toast(`The pouch${n > 1 ? 'es hold' : ' holds'} ${gold} gold.`); }
       this.stations.update(dt);
       this.business.update(dt, hour);
       this.law.update(dt);
       this.minds.update(dt);
       this.alchemy.update(dt);
-      this.inv.capacity = (this.gear?.pack ? 80 : 50) + this.alchemy.carryBonus();
+      this.inv.capacity = (this.gear?.pack ? 80 : 50) + this.alchemy.carryBonus() + this.perk('carry');
       this.quests.update();
       this.skills.update(dt);
       this.ui.tracker();
@@ -1586,13 +1688,13 @@ class Game {
       this.updateChips(dt);
       // visiting towns
       const tw = this.world.townAt(P.pos.x, P.pos.z, 0);
-      if (tw && !this.visited.has(tw.id)) { this.visited.add(tw.id); this.ui.toast(`${tw.name}, a ${tw.label.toLowerCase()}.`); }
+      if (tw && !this.visited.has(tw.id)) { this.visited.add(tw.id); this.ui.toast(`${tw.name}, a ${tw.label.toLowerCase()}.`); if (this.visited.size > 1) this.hints.show('town'); }
       // indoors: dim the sky light
       const roof = this.collision.ceilingAt(P.pos.x, P.pos.z, 0.2, P.pos.y) < P.pos.y + 6 || this.building.byKey.size && this.underRoof(P.pos);
       this.sky.inside += ((roof ? 1 : 0) - this.sky.inside) * Math.min(1, dt * 3);
-      this.audio.env.forest = this.world.forestMask(P.pos.x, P.pos.z);
+      this.audio.env.forest = this.underground ? 0 : this.world.forestMask(P.pos.x, P.pos.z);
       this.audio.env.day = 1 - this.sky.night;
-      this.audio.env.water = Math.max(0, 1 - Math.max(0, this.world.height(P.pos.x, P.pos.z) - WATER) / 6);
+      this.audio.env.water = this.underground ? 0 : Math.max(0, 1 - Math.max(0, this.world.height(P.pos.x, P.pos.z) - WATER) / 6);
       this.audio.update(dt);
       this.autosaveT = (this.autosaveT || 0) + dt;
       if (this.autosaveT > 45) { this.autosaveT = 0; this.save(); }
@@ -1611,6 +1713,7 @@ class Game {
     this.building.update(dt, cam);
     if (this.playing) this.detail.update(cam);
     this.water.position.set(Math.round(cam.x / 50) * 50, WATER, Math.round(cam.z / 50) * 50);
+    this.sky.under = !!this.underground;
     this.sky.update(cam, this.fogFar);
     // nightsight: the dark lifts
     if (this.playing && this.alchemy.on('nightsight')) { const nt = this.sky.night; this.sky.fill.color.setRGB(0.75, 0.85, 1); this.sky.fill.intensity += 1.4 * nt; this.sky.hemi.intensity += 0.6 * nt; this.scene.fog.far = Math.max(this.scene.fog.far, 600); }

@@ -6,6 +6,7 @@ export const WORLD = 8192;
 export const HALF = WORLD / 2;
 export const G = 3;          // building grid (metres)
 export const WATER = 0;      // sea and lake level
+export const DEEP = -150;    // below this you're underground: caves and crypts, no terrain, no water
 export const SEED = 4242;
 
 const TOWN_NAMES = ['Hearthvale', 'Millbrook', 'Ashford', 'Thornbury', 'Oakhollow', 'Riverend', 'Stonemere', 'Fernwick',

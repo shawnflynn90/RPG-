@@ -65,7 +65,7 @@ export class Bandits {
         id: `${c.id}b${k}`, bandit: true, camp: c.id, name: chief ? c.chief : `${pick(NAMES)} the bandit`, job: chief ? 'chief' : 'bandit',
         female: Math.random() < 0.3, skin: k % 5, shirt: 6, hair: k % 6, age: 'adult', traits: ['gruff'], memory: [],
         x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r, face: a + Math.PI, hp: chief ? 140 : 55, maxHp: chief ? 140 : 55,
-        dmg: chief ? 15 : 9, state: 'idle', pose: k % 3 ? 'sitGround' : 'stand', t: Math.random() * 5, home: { x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r }, atkT: 0, windup: 0, aware: 0,
+        dmg: chief ? 15 : 9, guard: chief ? 0.4 : 0.12, state: 'idle', pose: k % 3 ? 'sitGround' : 'stand', t: Math.random() * 5, home: { x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r }, atkT: 0, windup: 0, aware: 0,
       };
       b.y = g.world.height(b.x, b.z);
       g.people.makeBody(b);
@@ -103,7 +103,7 @@ export class Bandits {
       const d = Math.hypot(c.x - pp.x, c.z - pp.z);
       if (d < 260 && !c.live && !this.cleared(c)) { this.spawn(c); }
       if (d > 360 && c.live) this.despawn(c);
-      if (d < 90 && !c.found) { c.found = true; this.state[c.id] = this.state[c.id] || {}; this.state[c.id].found = true; g.ui.toast(`You've stumbled on ${c.name}. Bandits!`); }
+      if (d < 90 && !c.found) { c.found = true; this.state[c.id] = this.state[c.id] || {}; this.state[c.id].found = true; g.ui.toast(`You've stumbled on ${c.name}. Bandits!`); g.hints?.show('bandits'); }
     }
     for (const b of this.list) this.think(b, dt);
   }
@@ -112,12 +112,13 @@ export class Bandits {
     const g = this.game, P = g.player;
     if (b.dead) { b.down = 999; g.people.pose(b, dt); return; }
     const c = this.campOf(b);
-    const dx = P.pos.x - b.x, dz = P.pos.z - b.z, d = Math.hypot(dx, dz);
+    const dx = P.pos.x - b.x, dz = P.pos.z - b.z, d = Math.abs(P.pos.y - b.y) > 8 ? 999 : Math.hypot(dx, dz);
     // spotting the player alerts the whole camp
     if (b.state !== 'attack' && (b.aware >= 1 || b.hurt) && !g.dying) this.alarm(c);
     if (b.state === 'attack') {
       const fromCamp = Math.hypot(b.x - c.x, b.z - c.z);
       if (fromCamp > 75 || g.dying || d > 60) { b.state = 'return'; b.aware = 0; b.hurt = false; }
+      else if (g.combat.staggered(b, dt)) b.pose = 'fight';
       else if (d > 1.6) { g.people.moveToward(b, P.pos.x, P.pos.z, 4.8, dt); b.run = true; b.pose = 'fight'; b.windup = 0; }
       else {
         b.moving = false; b.pose = 'fight';

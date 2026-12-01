@@ -112,5 +112,14 @@ export class Sky {
     this.scene.fog.color.copy(p.hor).lerp(new THREE.Color(0x101418), this.inside * 0.7);
     this.scene.fog.far = fogFar;
     this.scene.fog.near = fogFar * 0.18;
+    if (this.under) {
+      // underground: no sun, no sky, dark air; the light comes from torches
+      this.hemi.color.setRGB(0.55, 0.5, 0.45); this.hemi.groundColor.setRGB(0.12, 0.1, 0.08);
+      this.hemi.intensity = 0.32;
+      this.sun.intensity = 0; this.fill.intensity = 0.05;
+      this.scene.fog.color.setRGB(0.02, 0.02, 0.025);
+      this.scene.fog.near = 6; this.scene.fog.far = 46;
+      this.dome.visible = false;
+    } else this.dome.visible = true;
   }
 }

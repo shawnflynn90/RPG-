@@ -176,7 +176,7 @@ export class Animals {
     }
     const playerInTown = w.townAt(pp.x, pp.z, 25);
     for (const a of this.list) {
-      const dx = a.x - pp.x, dz = a.z - pp.z, d = Math.hypot(dx, dz);
+      const dx = a.x - pp.x, dz = a.z - pp.z, d = Math.abs(a.y - pp.y) > 10 ? 999 : Math.hypot(dx, dz);
       a.t -= dt;
       const D = a.def;
       // ----- predators and angry boars -----
@@ -190,11 +190,14 @@ export class Animals {
       if (a.state === 'attack') {
         a.heading = Math.atan2(-dx, -dz);
         a.speed = d > 1.7 ? D.speed : 0;
+        if (g.combat.staggered(a, dt)) { a.speed = 0; }
+        else {
         a.atkT -= dt;
         if (a.windup > 0) {
           a.windup -= dt;
           if (a.windup <= 0) { if (d < 2.1) g.player.hurt(D.dmg, `a ${D.name}`, a); a.atkT = 0.9 + Math.random() * 0.6; }
         } else if (d < 1.9 && a.atkT <= 0) a.windup = 0.35;
+        }
       } else {
         const scared = (D.flee && d < D.flee * Math.min(1.3, vis + 0.15)) || (a.hurt && d < 60);
         if (scared && a.state !== 'flee') { a.state = 'flee'; a.t = 4 + Math.random() * 2; }

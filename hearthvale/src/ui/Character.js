@@ -5,7 +5,7 @@ import { bodyParts, SKIN, SHIRT, HAIR } from '../npc/People.js';
 import { ITEMS } from '../items/Items.js';
 import { esc } from './UI.js';
 
-export const SLOTS = [['head', 'Head'], ['body', 'Body'], ['feet', 'Feet'], ['back', 'Cloak'], ['shield', 'Shield'], ['pack', 'Pack']];
+export const SLOTS = [['head', 'Head'], ['body', 'Body'], ['feet', 'Feet'], ['back', 'Cloak'], ['shield', 'Shield'], ['neck', 'Amulet'], ['pack', 'Pack']];
 const PANTS = [[0.3, 0.27, 0.24], [0.22, 0.25, 0.35], [0.4, 0.32, 0.2], [0.25, 0.3, 0.22], [0.5, 0.45, 0.38]];
 const STYLES = ['Short', 'Long', 'Shaved', 'Tied back'];
 const rgb = (c) => `rgb(${c.map((v) => Math.round(v * 255)).join(',')})`;

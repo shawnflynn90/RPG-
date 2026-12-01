@@ -348,7 +348,7 @@ export class Nature {
     this.near(pos.x, pos.z, 3, (o) => {
       const rr = NATURE[o.type].r * o.s;
       if (!rr) return;
-      if (feet > o.y + (o.type === 'rock' ? 0.9 : o.type === 'stump' ? 0.5 : 20) * o.s) return;
+      if (feet > o.y + (o.type === 'rock' ? 0.9 : o.type === 'stump' ? 0.5 : 20) * o.s || feet < o.y - 6) return;
       const dx = pos.x - o.x, dz = pos.z - o.z, d = Math.hypot(dx, dz), m = rr + r;
       if (d < m && d > 1e-5) { pos.x = o.x + dx / d * m; pos.z = o.z + dz / d * m; }
     });

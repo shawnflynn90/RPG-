@@ -47,6 +47,7 @@ export class Skills {
 
   add(k, amount) {
     if (!SKILLS[k] || amount <= 0) return;
+    amount *= 1 + (this.game.perk?.('xp') || 0) + (this.game.gearStat?.('xp') || 0);
     const before = this.level(k);
     this.xp[k] += amount;
     this.pending[k] = (this.pending[k] || 0) + amount;
@@ -54,8 +55,12 @@ export class Skills {
     if (after > before) {
       this.game.audio.chime();
       this.game.ui.levelUp(SKILLS[k].name, after);
-      if (k === 'combat') this.game.player.maxHealth = 100 + (after - 1) * 5;
+      if (k === 'combat') this.game.recalcHealth();
       this.game.quests?.event('level', { skill: k, level: after });
+      this.game.hints?.show('skills');
+      const cl = this.charLevel();
+      if (cl > (this.lastChar || 1)) { if (this.lastChar) { this.game.ui.toast(`Character level ${cl}!`); this.game.hints?.show('charlevel'); } }
+      this.lastChar = cl;
     }
   }
 
@@ -82,5 +87,5 @@ export class Skills {
   charLevel() { let t = 0; for (const k in SKILLS) t += this.level(k) - 1; return 1 + Math.floor(t / 3); }
 
   serialize() { return { ...this.xp }; }
-  load(s) { if (s) for (const k in SKILLS) this.xp[k] = s[k] || 0; this.game.player.maxHealth = 100 + (this.level('combat') - 1) * 5; }
+  load(s) { if (s) for (const k in SKILLS) this.xp[k] = s[k] || 0; }
 }

@@ -2,6 +2,7 @@
 // what it is worth, what it does, and what it looks like. Models are built lying down at the origin (long
 // things along +x, tools with the handle at -x and the working end at +x), then centred with the base at y=0.
 import { Geo, C } from '../core/Geo.js';
+import { BOOKS } from '../world/Lore.js';
 
 const H = Math.PI / 2;
 const BRASS = [0.78, 0.6, 0.28], LEATHER = [0.36, 0.22, 0.13], ASH = [0.62, 0.47, 0.3], STEEL = [0.78, 0.8, 0.84], DARKSTEEL = [0.5, 0.52, 0.56];
@@ -335,6 +336,95 @@ ITEMS.rope.model = (g) => {
   g.cyl(0.015, 0.015, 0.12, 5, { x: 0.14, y: 0.02, z: 0.04, rz: H, ry: 0.5, color: [0.75, 0.62, 0.38] });
 };
 
+
+// ---------- the wider world: lore books, story things, dungeon finds, new herbs, potions, weapons ----------
+function bookModel(col) {
+  return (g) => { g.block(0.24, 0.05, 0.17, { color: col }); g.block(0.225, 0.04, 0.16, { y: 0.005, x: 0.008, color: [0.93, 0.9, 0.8] }); g.box(0.012, 0.055, 0.17, { x: -0.115, y: 0.0275, color: col.map((c) => c * 0.8) }); g.box(0.06, 0.002, 0.06, { y: 0.051, color: [0.85, 0.7, 0.3] }); };
+}
+for (const [k, b] of Object.entries(BOOKS)) {
+  ITEMS[`book_${k}`] = { name: b.title, w: 0.6, value: b.quest ? 0 : 25, cat: b.quest ? 'quest' : 'book', book: k, model: bookModel(b.color) };
+}
+function silverBlade(g, len, col, glow) {
+  flat(g, [0.0, -0.025, len - 0.08, -0.02, len, 0.0, len - 0.08, 0.02, 0.0, 0.025], 0.012, 0.02, col, 0.02);
+  g.box(len * 0.7, 0.016, 0.01, { x: len * 0.4, y: 0.026, color: glow || col.map((c) => c * 0.85), vary: 0 });
+}
+function amulet(name, gem, value, gear) {
+  return { name, w: 0.1, value, cat: 'gear', gear: { slot: 'neck', armor: 0, ...gear }, model: (g) => { g.torus(0.06, 0.005, { y: 0.005, rx: H, color: [0.82, 0.84, 0.88] }); g.ico(0.022, { z: 0.065, y: 0.015, color: gem }); g.cyl(0.03, 0.03, 0.008, 8, { z: 0.065, y: 0.006, color: [0.82, 0.84, 0.88] }); } };
+}
+function reagentHerb(name, value, stem, bloom) {
+  return { name, w: 0.1, value, cat: 'reagent', model: (g) => { for (let i = 0; i < 4; i++) g.cyl(0.005, 0.007, 0.16, 4, { x: -0.04 + i * 0.02, y: 0.008, rz: H + (i - 1.5) * 0.15, color: stem }); for (let i = 0; i < 5; i++) g.ico(0.024, { x: 0.08 + (i % 2) * 0.025, y: 0.02, z: (i - 2) * 0.02, color: bloom }); } };
+}
+Object.assign(ITEMS, {
+  // story
+  ember: { name: 'The Ember', w: 0.5, value: 0, cat: 'quest', model: (g) => { g.dodec(0.07, { y: 0.06, color: [1.0, 0.35, 0.08], vary: 0.15 }); g.dodec(0.045, { y: 0.075, x: 0.02, color: [1.0, 0.75, 0.3] }); } },
+  barrow_key: { name: 'Barrow key', w: 0.2, value: 0, cat: 'quest', model: (g) => { g.torus(0.035, 0.008, { y: 0.008, rx: H, x: -0.08, color: [0.35, 0.33, 0.3] }); g.box(0.16, 0.014, 0.014, { x: 0.02, y: 0.008, color: [0.35, 0.33, 0.3] }); g.box(0.02, 0.014, 0.05, { x: 0.09, y: 0.008, z: 0.02, color: [0.35, 0.33, 0.3] }); } },
+  warden_letter: { name: 'Sealed letter', w: 0.05, value: 0, cat: 'quest', model: (g) => { g.block(0.18, 0.006, 0.12, { color: [0.88, 0.84, 0.72] }); g.cyl(0.02, 0.02, 0.008, 10, { y: 0.008, color: [0.2, 0.2, 0.22] }); } },
+  treasure_map: { name: 'Treasure map', w: 0.05, value: 30, cat: 'goods', map: true, model: (g) => { g.block(0.24, 0.006, 0.18, { color: [0.85, 0.75, 0.5] }); g.box(0.04, 0.002, 0.008, { y: 0.007, ry: 0.78, color: [0.7, 0.1, 0.1] }); g.box(0.04, 0.002, 0.008, { y: 0.007, ry: -0.78, color: [0.7, 0.1, 0.1] }); } },
+  // dungeon finds
+  silver_ore: { name: 'Silver ore', w: 3, value: 14, cat: 'material', model: (g) => { g.dodec(0.12, { y: 0.1, color: [0.55, 0.55, 0.58], jitter: 0.02 }); for (let i = 0; i < 4; i++) g.ico(0.03, { x: Math.cos(i * 1.7) * 0.08, y: 0.14, z: Math.sin(i * 1.7) * 0.08, color: [0.88, 0.9, 0.95] }); } },
+  silver_ingot: { name: 'Silver bar', w: 2, value: 40, cat: 'material', model: (g) => g.prism([-0.15, 0, 0.15, 0, 0.12, 0.07, -0.12, 0.07], 0.12, { color: [0.85, 0.87, 0.9], vary: 0.02 }) },
+  gem: { name: 'Garnet', w: 0.05, value: 55, cat: 'material', model: (g) => g.ico(0.035, { y: 0.035, color: [0.7, 0.08, 0.15] }) },
+  amethyst: { name: 'Amethyst', w: 0.05, value: 65, cat: 'material', model: (g) => g.ico(0.035, { y: 0.035, color: [0.55, 0.25, 0.8] }) },
+  old_coins: { name: 'Barrow-crowns', w: 0.2, value: 25, cat: 'goods', model: (g) => { for (let i = 0; i < 5; i++) g.cyl(0.025, 0.025, 0.006, 8, { x: (i % 3) * 0.03, z: Math.floor(i / 3) * 0.03, y: 0.003 + (i % 2) * 0.006, color: [0.75, 0.6, 0.25] }); } },
+  bones: { name: 'Old bones', w: 0.6, value: 1, cat: 'material', model: (g) => { for (let i = 0; i < 3; i++) { g.cyl(0.012, 0.012, 0.22, 5, { y: 0.015 + i * 0.02, rz: H, ry: i * 0.9, color: [0.88, 0.86, 0.78] }); } } },
+  white_pelt: { name: 'White wolf pelt', w: 2, value: 120, cat: 'material', model: (g) => flat(g, [-0.45, -0.2, -0.1, -0.32, 0.25, -0.25, 0.5, -0.1, 0.45, 0.2, 0.1, 0.32, -0.25, 0.27, -0.5, 0.05], 0.035, 0, [0.94, 0.94, 0.92], 0.05) },
+  wolf_pelt: { name: 'Wolf pelt', w: 2, value: 20, cat: 'material', model: (g) => flat(g, [-0.4, -0.2, -0.1, -0.3, 0.2, -0.25, 0.45, -0.1, 0.4, 0.2, 0.1, 0.3, -0.25, 0.25, -0.45, 0.05], 0.03, 0, [0.45, 0.43, 0.4], 0.1) },
+  // new reagents
+  nightshade: reagentHerb('Nightshade', 10, [0.2, 0.3, 0.18], [0.3, 0.15, 0.45]),
+  sunpetal: reagentHerb('Sunpetal', 8, [0.35, 0.55, 0.2], [1.0, 0.8, 0.2]),
+  lavender: reagentHerb('Lavender', 6, [0.4, 0.5, 0.3], [0.6, 0.5, 0.85]),
+  frost_lichen: { name: 'Frost lichen', w: 0.1, value: 11, cat: 'reagent', model: (g) => { for (let i = 0; i < 7; i++) g.ico(0.03, { x: Math.cos(i) * 0.05, y: 0.012, z: Math.sin(i * 1.3) * 0.05, sy: 0.4, color: [0.75, 0.88, 0.85] }); } },
+  cave_pearl: { name: 'Cave pearl', w: 0.05, value: 30, cat: 'reagent', model: (g) => g.sphere(0.03, { y: 0.03, color: [0.92, 0.9, 0.95] }) },
+  spider_silk: { name: 'Spider silk', w: 0.1, value: 12, cat: 'reagent', model: (g) => { g.sphere(0.05, { y: 0.04, sx: 1.3, color: [0.92, 0.92, 0.9] }); g.torus(0.04, 0.008, { y: 0.04, color: [0.85, 0.85, 0.82] }); } },
+  bone_dust: { name: 'Bone dust', w: 0.1, value: 9, cat: 'reagent', model: (g) => { g.cyl(0.05, 0.06, 0.05, 8, { y: 0.025, color: [0.6, 0.5, 0.4] }); g.sphere(0.045, { y: 0.05, sy: 0.4, color: [0.92, 0.9, 0.84] }); } },
+  honeycomb: { name: 'Honeycomb', w: 0.2, value: 9, cat: 'reagent', food: 6, model: (g) => { for (let i = 0; i < 6; i++) g.cyl(0.025, 0.025, 0.04, 6, { x: (i % 3) * 0.044 + (Math.floor(i / 3) % 2) * 0.022, z: Math.floor(i / 3) * 0.038, y: 0.02, color: [0.95, 0.7, 0.2] }); } },
+  salt: { name: 'Salt', w: 0.3, value: 4, cat: 'reagent', model: (g) => { g.cyl(0.06, 0.07, 0.07, 8, { y: 0.035, color: [0.7, 0.6, 0.45] }); g.sphere(0.055, { y: 0.07, sy: 0.4, color: [0.97, 0.97, 0.97] }); } },
+  troll_tusk: { name: 'Troll tusk', w: 0.8, value: 60, cat: 'reagent', model: (g) => g.cone(0.04, 0.3, 6, { y: 0.04, rz: -H, color: [0.88, 0.84, 0.7] }) },
+  // new potions
+  potion_regen: potion('Mending draught', [0.95, 0.45, 0.55], 38),
+  potion_ironskin: potion('Ironskin tonic', [0.55, 0.55, 0.6], 45),
+  potion_shadow: potion('Shadowmilk', [0.2, 0.2, 0.3], 48),
+  potion_calm: potion('Calming draught', [0.65, 0.75, 0.95], 30),
+  potion_bane: potion('Bane oil', [0.95, 0.4, 0.1], 50),
+  // weapons
+  silver_sword: { name: 'Silver sword', w: 2.4, value: 160, cat: 'tool', tool: 'silver_sword', model: (g) => {
+    silverBlade(g, 0.78, [0.9, 0.92, 0.96]);
+    g.box(0.035, 0.03, 0.22, { x: -0.015, y: 0.026, color: [0.75, 0.77, 0.8] });
+    g.cyl(0.017, 0.017, 0.15, 8, { x: -0.11, y: 0.026, rz: H, color: [0.2, 0.25, 0.4] });
+    g.sphere(0.028, { x: -0.205, y: 0.026, color: [0.55, 0.25, 0.8] });
+  }, view: { ry: 0.9 } },
+  mace: { name: 'Mace', w: 3.5, value: 80, cat: 'tool', tool: 'mace', model: (g) => {
+    handle(g, -0.3, 0.3, 0.02, [0.35, 0.25, 0.15]);
+    g.cyl(0.06, 0.06, 0.14, 8, { x: 0.36, y: 0.06, rz: H, color: DARKSTEEL });
+    for (let i = 0; i < 6; i++) g.box(0.12, 0.03, 0.03, { x: 0.36, y: 0.06 + Math.cos(i) * 0.06, z: Math.sin(i) * 0.06, rx: i, color: DARKSTEEL });
+  }, view: { ry: 0.9 } },
+  emberblade: { name: 'Emberblade', w: 2.5, value: 600, cat: 'tool', tool: 'emberblade', model: (g) => {
+    silverBlade(g, 0.82, [0.45, 0.42, 0.42], [1.0, 0.45, 0.1]);
+    g.box(0.04, 0.035, 0.24, { x: -0.015, y: 0.026, color: [0.85, 0.6, 0.2] });
+    g.cyl(0.018, 0.018, 0.16, 8, { x: -0.11, y: 0.026, rz: H, color: [0.5, 0.12, 0.08] });
+    g.dodec(0.032, { x: -0.21, y: 0.026, color: [1.0, 0.4, 0.1] });
+  }, view: { ry: 0.9 } },
+  // gear
+  white_cloak: { name: 'White wolf cloak', w: 3, value: 220, cat: 'gear', gear: { slot: 'back', armor: 5, stealth: 0.2 }, model: (g) => { g.block(0.7, 0.05, 0.9, { color: [0.93, 0.93, 0.9], vary: 0.05 }); g.block(0.72, 0.08, 0.15, { z: -0.4, y: 0.02, color: [0.85, 0.85, 0.82] }); } },
+  silver_amulet: amulet('Silver amulet', [0.85, 0.87, 0.9], 90, { armor: 2, ward: 0.25 }),
+  garnet_amulet: amulet('Garnet amulet', [0.7, 0.08, 0.15], 140, { health: 20 }),
+  amethyst_amulet: amulet('Amethyst amulet', [0.55, 0.25, 0.8], 160, { stealth: 0.15, xp: 0.05 }),
+  aldra_amulet: amulet('Amulet of the Kindler', [1.0, 0.45, 0.1], 0, { health: 25, armor: 4, ward: 0.3 }),
+  // food
+  honey_cake: { name: 'Honey cake', w: 0.3, value: 16, cat: 'dish', food: 30, model: (g) => { g.cyl(0.1, 0.11, 0.06, 10, { y: 0.03, color: [0.85, 0.6, 0.3] }); g.cyl(0.09, 0.09, 0.01, 10, { y: 0.064, color: [0.95, 0.72, 0.2] }); } },
+  hunters_stew: { name: 'Hunter\'s stew', w: 0.6, value: 22, cat: 'dish', food: 50, model: (g) => bowl(g, [0.45, 0.28, 0.15], [[0.55, 0.3, 0.2], [0.7, 0.6, 0.45], [0.85, 0.5, 0.2]]) },
+  smoked_fish: { name: 'Smoked fish', w: 0.4, value: 12, cat: 'dish', food: 26, model: (g) => fishBody(g, [0.6, 0.42, 0.25], [0.45, 0.3, 0.18]) },
+  mead: { name: 'Mead', w: 0.5, value: 18, cat: 'dish', food: 8, model: (g) => { g.cyl(0.05, 0.045, 0.13, 10, { y: 0.065, color: [0.55, 0.38, 0.2] }); g.cyl(0.042, 0.042, 0.005, 10, { y: 0.128, color: [0.95, 0.75, 0.3] }); } },
+});
+
+Object.assign(ITEMS, {
+  // found only underground
+  coffin: { name: 'Stone coffin', w: 300, value: 0, cat: 'furniture', bulky: true, container: 12, model: (g) => { g.block(2.1, 0.7, 0.85, { color: [0.48, 0.47, 0.44] }); g.block(2.2, 0.14, 0.95, { y: 0.7, color: [0.55, 0.54, 0.5] }); g.box(0.5, 0.04, 0.3, { y: 0.86, x: -0.6, color: [0.45, 0.44, 0.42] }); g.box(0.12, 0.04, 0.6, { y: 0.86, x: 0.2, color: [0.45, 0.44, 0.42] }); } },
+  iron_vein: { name: 'Iron vein', w: 500, value: 0, cat: 'scenery', bulky: true, vein: 'iron_ore', model: (g) => { g.dodec(0.7, { y: 0.5, sy: 0.75, color: [0.36, 0.33, 0.3], jitter: 0.08 }); for (let i = 0; i < 6; i++) g.ico(0.09, { x: Math.cos(i * 1.1) * 0.45, y: 0.55 + (i % 2) * 0.2, z: Math.sin(i * 1.1) * 0.45, color: [0.6, 0.38, 0.28] }); } },
+  silver_vein: { name: 'Silver vein', w: 500, value: 0, cat: 'scenery', bulky: true, vein: 'silver_ore', model: (g) => { g.dodec(0.7, { y: 0.5, sy: 0.75, color: [0.36, 0.35, 0.36], jitter: 0.08 }); for (let i = 0; i < 6; i++) g.ico(0.09, { x: Math.cos(i * 1.1) * 0.45, y: 0.55 + (i % 2) * 0.2, z: Math.sin(i * 1.1) * 0.45, color: [0.9, 0.92, 0.96] }); } },
+  gem_vein: { name: 'Gem-studded rock', w: 500, value: 0, cat: 'scenery', bulky: true, vein: 'gem', model: (g) => { g.dodec(0.65, { y: 0.45, sy: 0.75, color: [0.34, 0.32, 0.33], jitter: 0.08 }); for (let i = 0; i < 5; i++) g.ico(0.08, { x: Math.cos(i * 1.3) * 0.42, y: 0.5 + (i % 2) * 0.2, z: Math.sin(i * 1.3) * 0.42, color: i % 2 ? [0.7, 0.08, 0.15] : [0.55, 0.25, 0.8] }); } },
+});
+
 for (const [id, d] of Object.entries(ITEMS)) d.id = id;
 
 // what you can make, where, and the skill level it takes
@@ -414,6 +504,21 @@ export const RECIPES = [
   { out: 'apple_pie', n: 1, at: 'oven', in: { flour: 1, apple: 2 }, time: 12, skill: 'cooking', lvl: 4 },
   { out: 'fish_pie', n: 1, at: 'oven', in: { flour: 1, raw_fish: 1, potato: 1 }, time: 14, skill: 'cooking', lvl: 5 },
   { out: 'iron_ingot', n: 1, at: 'furnace', in: { iron_ore: 2 }, time: 10, skill: 'smithing' },
+  // ----- the wider world -----
+  { out: 'silver_ingot', n: 1, at: 'furnace', in: { silver_ore: 2 }, time: 14, skill: 'smithing', lvl: 3 },
+  { out: 'silver_sword', n: 1, at: 'anvil', in: { silver_ingot: 3, iron_ingot: 1, leather: 1 }, skill: 'smithing', lvl: 7 },
+  { out: 'mace', n: 1, at: 'anvil', in: { iron_ingot: 4, stick: 1 }, skill: 'smithing', lvl: 4 },
+  { out: 'silver_amulet', n: 1, at: 'anvil', in: { silver_ingot: 1 }, skill: 'smithing', lvl: 4 },
+  { out: 'garnet_amulet', n: 1, at: 'anvil', in: { silver_ingot: 1, gem: 1 }, skill: 'smithing', lvl: 6 },
+  { out: 'amethyst_amulet', n: 1, at: 'anvil', in: { silver_ingot: 1, amethyst: 1 }, skill: 'smithing', lvl: 6 },
+  { out: 'white_cloak', n: 1, at: 'workbench', in: { white_pelt: 1, leather: 1, rope: 1 }, skill: 'crafting', lvl: 5 },
+  { out: 'fur_cloak', n: 1, at: 'workbench', in: { wolf_pelt: 2, rope: 1 }, skill: 'crafting', lvl: 3 },
+  { out: 'leather', n: 1, at: 'tanning', in: { wolf_pelt: 1 }, time: 20, skill: 'hunting' },
+  { out: 'bone_dust', n: 2, at: 'quern', in: { bones: 1 }, time: 6, skill: 'alchemy' },
+  { out: 'honey_cake', n: 2, at: 'oven', in: { flour: 1, egg: 1, honeycomb: 1 }, time: 10, skill: 'cooking', lvl: 3 },
+  { out: 'hunters_stew', n: 1, at: 'stove', in: { raw_meat: 1, mushroom: 1, potato: 1 }, time: 10, skill: 'cooking', lvl: 3 },
+  { out: 'smoked_fish', n: 2, at: 'campfire', in: { raw_fish: 2, salt: 1 }, time: 10, skill: 'cooking', lvl: 2 },
+  { out: 'mead', n: 3, at: 'brewing', in: { honeycomb: 3 }, time: 60, skill: 'cooking', lvl: 4 },
 ];
 
 export const FIRE_STATIONS = new Set(['campfire', 'stove', 'oven', 'furnace']);

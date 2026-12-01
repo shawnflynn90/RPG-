@@ -147,6 +147,7 @@ export class Law {
       if (type === 'theft') { g.skills.add('stealth', 6 + Math.min(20, (ctx.value || 2) / 3)); if (!this.unseenT || g.time - this.unseenT > 20) { g.ui.toast('Nobody saw that.'); this.unseenT = g.time; } }
       return false;
     }
+    g.hints?.show('crime');
     const fine = { theft: Math.ceil((ctx.value || 2) * 2 + 5), assault: 25, knockout: 60, vandalism: 15, trespass: 10, killing: 40 }[type] || 10;
     this.bounty[t.id] = (this.bounty[t.id] || 0) + fine;
     this.addRep(t.id, -Math.ceil(fine / 6));

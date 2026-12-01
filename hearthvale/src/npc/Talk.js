@@ -66,6 +66,7 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
   questLine(n) {
     const g = this.game;
     const qs = g.quests.forNpc(n);
+    if (qs.length) g.hints?.show('quests');
     const out = [];
     for (const q of qs) {
       if (q.state === 'offered') out.push(`You have a favour to ask (mention it if they ask about work or help): "${q.text}"`);

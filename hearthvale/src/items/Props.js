@@ -3,7 +3,7 @@
 // stand on the big ones.
 import * as THREE from 'three';
 import { ITEMS } from './Items.js';
-import { WATER } from '../world/World.js';
+import { WATER, DEEP } from '../world/World.js';
 
 const FLOATS = new Set(['log', 'plank', 'stick', 'firewood', 'crate', 'barrel', 'apple', 'chair', 'stool', 'bench', 'table']);
 let NEXT = 1;
@@ -111,7 +111,7 @@ export class Props {
   // highest surface below a point that something can rest on
   surfaceAt(x, z, r, maxY) {
     const g = this.game;
-    let h = g.world.height(x, z);
+    let h = maxY < DEEP ? -Infinity : g.world.height(x, z);
     const s = g.collision.groundAt(x, z, r, maxY);
     if (s > h) h = s;
     const n = g.nature.standTop(x, z, maxY);
