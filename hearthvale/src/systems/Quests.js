@@ -51,6 +51,58 @@ const T = {
   bandits: { title: 'Bandits on the Roads', jobs: ['guard'],
     text: (n, q) => `There's a bandit camp ${q.where}, ${q.campName}. They've been robbing travellers. Clear it out and the town will pay you well. Mind yourself: there are a fair few of them, and their chief is a brute.`,
     steps: [{ type: 'clear' }], reward: { gold: 160, xp: { combat: 90, stealth: 30 }, rep: 8 } },
+  // ----- out on the roads and down in the dark -----
+  pelts: { title: 'Pelts for the Winter', jobs: ['hunter'], wild: true,
+    text: () => 'Winter\'s coming and I\'ve orders for cloaks I can\'t fill. Bring me three wolf pelts. Wolves hunt the deep woods after dark; mind they don\'t hunt you.',
+    steps: [{ type: 'deliver', item: 'wolf_pelt', n: 3 }], reward: { gold: 90, xp: { hunting: 70, combat: 30 }, items: { leather_boots: 1 }, rep: 3 } },
+  whitewolf: { title: 'The White Wolf', jobs: ['hunter'], wild: true, dungeon: 'wolfcave',
+    text: (n, q) => `There\'s a white wolf in the high woods, bigger than any I\'ve seen. It\'s taken sheep from three villages and a boy from Wolfden last spring. Its den is ${q.where}. Bring me its pelt and I\'ll make you a cloak fit for a king.`,
+    steps: [{ type: 'boss', dungeon: 'wolfcave' }, { type: 'deliver', item: 'white_pelt', n: 1 }], reward: { gold: 220, xp: { hunting: 150, combat: 120 }, items: { white_cloak: 1 }, rep: 8 } },
+  smoked: { title: 'Smoke and Salt', jobs: ['fisher'], wild: true,
+    text: () => 'The peddlers pay well for smoked fish but my old back won\'t take the smoking. Bring me four. Two fish and a pinch of salt over a campfire makes two.',
+    steps: [{ type: 'deliver', item: 'smoked_fish', n: 4 }], reward: { gold: 60, xp: { cooking: 50, fishing: 30 }, items: { fishing_rod: 1 }, rep: 3 } },
+  mending: { title: 'The Hermit\'s Remedy', jobs: ['hermit'], wild: true,
+    text: () => 'My joints ache in the cold and I\'ve no hands for the brewing any more. Two mending draughts: honeycomb and sunpetal both have the mending in them. Brew them at my table if you like.',
+    steps: [{ type: 'deliver', item: 'potion_regen', n: 2 }], reward: { gold: 80, xp: { alchemy: 90 }, items: { book_almanac: 1 }, rep: 4 } },
+  webs: { title: 'The Hollow of Webs', jobs: ['innkeeper'], wild: true, dungeon: 'webs',
+    text: (n, q) => `Travellers have gone missing on the hill road. The goatherds say something lives in the Hollow of Webs, ${q.where}. Something big, with too many legs. Will you look?`,
+    steps: [{ type: 'boss', dungeon: 'webs' }], reward: { gold: 180, xp: { combat: 120 }, items: { potion_heal: 2 }, rep: 6 } },
+  silver: { title: 'Silver for the Peddler', jobs: ['peddler'], wild: true,
+    text: () => 'Silver fetches a fine price in the south. There\'s still silver in the old Silverdeep, they say, deep down. Bring me three silver bars: two ore to a bar in a furnace.',
+    steps: [{ type: 'deliver', item: 'silver_ingot', n: 3 }], reward: { gold: 200, xp: { mining: 80, smithing: 60 }, items: { treasure_map: 1 }, rep: 3 } },
+  treasure: { title: 'X Marks the Spot', jobs: ['peddler'], wild: true,
+    text: () => 'I sell maps, but between you and me, I\'ve never dug one up. Buy one, read it, find the X and dig. Come back and tell me it\'s true.',
+    steps: [{ type: 'dig', n: 1 }], reward: { gold: 60, xp: { stealth: 40 }, items: { treasure_map: 1 }, rep: 3 } },
+  silverblade: { title: 'A Blade for the Dead', jobs: ['smith'],
+    text: () => 'Folk say the dead are stirring in the barrows, and iron barely scratches them. Silver bites. Forge a silver sword: three silver bars, an iron bar and leather, at an anvil. You\'ll need a steady hand.',
+    steps: [{ type: 'make', item: 'silver_sword', n: 1 }], reward: { gold: 150, xp: { smithing: 150 }, rep: 5 } },
+  greyfell: { title: 'The Restless Dead of Greyfell', jobs: ['guard'], dungeon: 'greyfell',
+    text: (n, q) => `Shepherds swear they\'ve seen lights at Greyfell Cairn, ${q.where}, and something walking that should be lying down. Go and put it back in the ground. Take silver if you have it.`,
+    steps: [{ type: 'boss', dungeon: 'greyfell' }], reward: { gold: 200, xp: { combat: 140 }, items: { silver_amulet: 1 }, rep: 8 } },
+  grumm: { title: 'Old Grumm', jobs: ['farmer', 'reeve'], dungeon: 'trollden',
+    text: (n, q) => `Something\'s been taking sheep, and once a whole cart, horse and all. The shepherds call it Old Grumm. It lives in a hole ${q.where}. A troll, if you believe them. Heavy hitter, slow on its feet. Wait for it to swing, then get out of the way.`,
+    steps: [{ type: 'boss', dungeon: 'trollden' }], reward: { gold: 260, xp: { combat: 180 }, items: { mace: 1 }, rep: 10 } },
+  smugglers: { title: 'The Smugglers\' Grotto', jobs: ['vendor', 'fisher', 'shopkeeper'], dungeon: 'smugglers',
+    text: (n, q) => `Someone\'s been stealing salt and selling it back to us. The old smugglers\' grotto by the sea, ${q.where}, is lit again at night. Salty Wenna, they say. Put a stop to it.`,
+    steps: [{ type: 'boss', dungeon: 'smugglers' }], reward: { gold: 170, xp: { combat: 100, stealth: 40 }, rep: 7 } },
+  abbot: { title: 'The Monks\' Library', jobs: ['herbalist', 'reeve'], dungeon: 'monkscrypt',
+    text: (n, q) => `The monks of the old chapel, ${q.where}, were buried with their books, and the best herbal ever written among them. But the Abbot doesn\'t rest easy. Lay him to rest and bring me what you find.`,
+    steps: [{ type: 'boss', dungeon: 'monkscrypt' }], reward: { gold: 160, xp: { alchemy: 80, combat: 80 }, items: { potion_bane: 2 }, rep: 6 } },
+  echoes: { title: 'The Cave of Echoes', jobs: ['townsfolk', 'labourer'], dungeon: 'echoes',
+    text: (n, q) => `My brother went into the Cave of Echoes, ${q.where}, on a dare, and came out white as milk and won\'t say why. Spiders, I reckon. Clear them out so the children stop daring each other?`,
+    steps: [{ type: 'cleared', dungeon: 'echoes' }], reward: { gold: 120, xp: { combat: 90 }, rep: 5 } },
+  silverdeep: { title: 'Silverdeep', jobs: ['smith', 'labourer'], dungeon: 'silverdeep',
+    text: (n, q) => `The old silver mine at Silverdeep, ${q.where}, still has silver in it, but nobody who goes down comes back up talking sense. Clear it out and the miners will go back.`,
+    steps: [{ type: 'cleared', dungeon: 'silverdeep' }], reward: { gold: 160, xp: { combat: 90, mining: 60 }, items: { silver_ore: 4 }, rep: 6 } },
+  pilgrim: { title: 'The Pilgrim\'s Way', jobs: ['townsfolk', 'carpenter', 'baker'], old: true,
+    text: () => 'When I was young we walked the shrines every spring. My legs won\'t do it now. Would you pray at three of the wayside shrines for me? They\'re along the roads between the towns.',
+    steps: [{ type: 'pray', n: 3 }], reward: { gold: 70, xp: { speech: 50, athletics: 40 }, items: { honey_cake: 2 }, rep: 5 } },
+  stones: { title: 'The Old Stones', jobs: ['herbalist', 'townsfolk', 'reeve'],
+    text: () => 'There are seven standing stones in the valley, older than anything. A scholar came through asking after them once. Find three, lay a hand on each, and tell me what they did to you.',
+    steps: [{ type: 'stones', n: 3 }], reward: { gold: 90, xp: { athletics: 60 }, items: { book_stones: 1 }, rep: 4 } },
+  honey: { title: 'Honey for the Cakes', jobs: ['baker', 'innkeeper'],
+    text: () => 'Festival\'s coming and there\'s no honey to be had. Wild hives grow on the old stumps at the forest edge. Bring me five honeycombs. Take a lit torch, the bees hate smoke.',
+    steps: [{ type: 'deliver', item: 'honeycomb', n: 5 }], reward: { gold: 70, xp: { farming: 30, cooking: 30 }, items: { honey_cake: 3, mead: 1 }, rep: 4 } },
   letter: { title: 'A Letter to Deliver', jobs: ['reeve', 'townsfolk', 'shopkeeper', 'farmer'], courier: true,
     text: (n, q) => `Would you carry this letter to ${q.toName} in ${q.toTown}? It's important, and the roads are long. They'll pay you on delivery.`,
     steps: [{ type: 'carry' }], reward: { gold: 30, xp: { trading: 25 }, rep: 3 } },
@@ -69,7 +121,7 @@ export class Quests {
     const g = this.game;
     g.world.towns.forEach((t, ti) => {
       const info = g.towns.byTown.get(t.id);
-      const keys = ti === 0 ? ['firewood', 'home', 'apprentice', 'flour', 'business', 'locket', 'wolves', 'feast', 'glowcaps', 'bandits', 'letter'] : Object.keys(T).filter((k, i) => (i + ti * 3) % 4 === 0 || k === 'letter');
+      const keys = ti === 0 ? ['firewood', 'home', 'apprentice', 'flour', 'business', 'locket', 'wolves', 'feast', 'glowcaps', 'bandits', 'letter'] : Object.keys(T).filter((k, i) => !T[k].wild && !T[k].dungeon && ((i + ti * 3) % 4 === 0 || k === 'letter'));
       for (const k of keys) this.offer(k, info);
     });
   }
@@ -102,6 +154,14 @@ export class Quests {
       q.where = `${(Math.hypot(c.x - t.x, c.z - t.z) / 1000).toFixed(1)} km to the ${DIRN[Math.round(((Math.atan2(c.z - t.z, c.x - t.x) + 6.283) % 6.283) / 0.785) % 8]}`;
       q.steps[0].camp = c.id;
     }
+    if (def.dungeon) {
+      const d = g.dungeons.list.find((x) => x.id === def.dungeon);
+      if (!d) return null;
+      const t = info.town;
+      const DIRN = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'];
+      q.spot = { x: d.x, z: d.z }; q.dungeon = d.id;
+      q.where = `${(Math.hypot(d.x - t.x, d.z - t.z) / 1000).toFixed(1)} km to the ${DIRN[Math.round(((Math.atan2(d.z - t.z, d.x - t.x) + 6.283) % 6.283) / 0.785) % 8]}`;
+    }
     if (key === 'letter') {
       const others = g.towns.people.filter((p) => p.town !== info.town.id && p.job !== 'guard' && !p.visitor);
       const to = others[(info.town.idx * 13 + 5) % others.length];
@@ -122,6 +182,13 @@ export class Quests {
     const g = this.game;
     q.state = 'active';
     if (q.key === 'sales' || q.steps.some((s) => s.type === 'sales')) q.steps.forEach((s) => { if (s.type === 'sales') s.start = g.stats.sales || 0; });
+    q.steps.forEach((s) => { if (s.type === 'pray') s.start = this.countPlaces('shrine', 'prayed'); if (s.type === 'dig') s.start = g.stats.maps || 0; });
+    if (q.dungeon) {
+      const st = g.dungeons.state[q.dungeon] || (g.dungeons.state[q.dungeon] = {});
+      st.seen = true;
+      // already done the deed before anyone asked
+      if ((st.dead || []).some((id) => id.endsWith('B'))) q.steps.forEach((s) => { if (s.type === 'boss') s.have = 1; });
+    }
     if (q.key === 'letter') g.inv.add('letter');
     if (q.key === 'locket' && !g.props.list.some((p) => p.type === 'locket')) {
       const y = g.world.height(q.spot.x, q.spot.z);
@@ -140,6 +207,7 @@ export class Quests {
         if (type === 'make' && s.type === 'make' && s.item === data.item) s.have = Math.min(s.n, s.have + (data.n || 1));
         if (type === 'craft' && s.type === 'craftAt' && s.station === data.station) s.have = Math.min(s.n, s.have + 1);
         if (type === 'clear' && s.type === 'clear' && s.camp === data.camp) s.have = 1;
+        if (type === 'boss' && s.type === 'boss' && s.dungeon === data.dungeon) s.have = 1;
       }
     }
     this.refresh();
@@ -150,7 +218,11 @@ export class Quests {
     switch (s.type) {
       case 'deliver': return this.count(s.item) >= s.n;
       case 'kill': case 'make': case 'craftAt': return s.have >= s.n;
-      case 'clear': return s.have >= 1;
+      case 'clear': case 'boss': return s.have >= 1;
+      case 'cleared': return g.dungeons.state[s.dungeon]?.cleared !== undefined;
+      case 'pray': return this.countPlaces('shrine', 'prayed') - (s.start || 0) >= s.n;
+      case 'stones': return this.countPlaces('stone', 'touched') >= s.n;
+      case 'dig': return (g.stats.maps || 0) - (s.start || 0) >= s.n;
       case 'sales': return (g.stats.sales || 0) - (s.start || 0) >= s.n;
       case 'find': return g.inv.count(s.item) > 0;
       case 'carry': return false;
@@ -172,6 +244,32 @@ export class Quests {
     return door && roof >= 2 && wall >= 3;
   }
 
+  countPlaces(type, flag) { const P = this.game.places; return P.list.filter((p) => p.type === type && P.state[p.id]?.[flag] !== undefined).length; }
+
+  // the folk who live out along the roads have favours too; and older saves get the new ones
+  assignWild() {
+    const g = this.game;
+    const have = new Set(this.list.map((q) => q.key + ':' + q.giver));
+    for (const n of g.places.residents) {
+      const t = g.world.towns.find((tt) => tt.id === n.town) || g.world.towns[0];
+      for (const [k, def] of Object.entries(T)) {
+        if (!def.wild || !def.jobs.includes(n.job) || have.has(k + ':' + n.id)) continue;
+        if (this.list.some((q) => q.key === k && (q.giver === n.id || def.dungeon))) continue;
+        this.offer(k, { people: [n], town: t });
+      }
+    }
+    // town favours that came with the wider world: one of each somewhere, if not already about
+    const fresh = ['silverblade', 'greyfell', 'grumm', 'smugglers', 'abbot', 'echoes', 'silverdeep', 'pilgrim', 'stones', 'honey'];
+    g.world.towns.forEach((t, ti) => {
+      const info = g.towns.byTown.get(t.id);
+      for (const k of fresh) {
+        if (this.list.some((q) => q.key === k && (q.state !== 'done' || q.town === t.id || T[k].dungeon))) continue;
+        if ((ti + k.length) % 3 !== 0 && ti !== 0) continue;
+        this.offer(k, info);
+      }
+    });
+  }
+
   ready(q) { return q.state === 'active' && q.steps.every((s) => this.stepDone(q, s)); }
 
   progressText(q, s) {
@@ -187,6 +285,11 @@ export class Quests {
       case 'carry': return `Take the letter to ${q.toName} in ${q.toTown}`;
       case 'home': return 'Build a house with walls, a door and a roof, or buy one';
       case 'clear': return s.have ? `Return to ${q.giverName}` : `Clear out ${q.campName} (marked on your map)`;
+      case 'boss': { const d = g.dungeons.list.find((x) => x.id === s.dungeon); return s.have ? `Return to ${q.giverName}` : `Defeat ${d?.boss?.name || 'what lives'} in ${d?.name} (marked on your map)`; }
+      case 'cleared': { const d = g.dungeons.list.find((x) => x.id === s.dungeon); return this.stepDone(q, s) ? `Return to ${q.giverName}` : `Clear out ${d?.name} (marked on your map)`; }
+      case 'pray': return `Pray at ${s.n} wayside shrines (${Math.min(s.n, this.countPlaces('shrine', 'prayed') - (s.start || 0))}/${s.n})`;
+      case 'stones': return `Touch ${s.n} of the standing stones (${Math.min(s.n, this.countPlaces('stone', 'touched'))}/${s.n})`;
+      case 'dig': return `Dig up treasure from a map (${Math.min(s.n, (g.stats.maps || 0) - (s.start || 0))}/${s.n})`;
       default: return '';
     }
   }
@@ -217,8 +320,9 @@ export class Quests {
     g.goal('quest');
     // somebody else in town will have something new
     const info = g.towns.byTown.get(q.town);
-    const next = Object.keys(T).filter((k) => !this.list.some((x) => x.key === k && x.town === q.town && x.state !== 'done'));
-    if (next.length) this.offer(next[(g.sky.day + this.list.length) % next.length], info);
+    const next = Object.keys(T).filter((k) => !T[k].wild && !this.list.some((x) => x.key === k && x.town === q.town && x.state !== 'done') && !(T[k].dungeon && this.list.some((x) => x.key === k)));
+    if (q.giver.startsWith('wild_')) this.assignWild();
+    else if (next.length) this.offer(next[(g.sky.day + this.list.length) % next.length], info);
     this.refresh();
   }
 

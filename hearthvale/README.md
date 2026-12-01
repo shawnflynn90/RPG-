@@ -21,7 +21,8 @@ npm run build:single   # also writes dist/hearthvale.html, the whole game in one
 
 | Key | Action |
 |---|---|
-| W A S D, Shift, Space, C | Move, run, jump, crouch (crouching is sneaking) |
+| W A S D, Shift, Space | Move, run, jump |
+| C | Sneak (press again to stand). Ctrl does nothing, so Ctrl+W can't close the game by accident |
 | Mouse | Look (click the screen to capture the mouse) |
 | Left click | Use your tool: chop, mine, dig, hunt, cast a line, place a building piece |
 | E | Use: open, talk, sit, sleep, pick up, put down, put into |
@@ -37,9 +38,13 @@ npm run build:single   # also writes dist/hearthvale.html, the whole game in one
 | P | Character: your look, armour and the gear you wear |
 | H | Show or hide the Ideas list |
 | J / K | Quests / Skills |
-| Right click with a sword or shield | Block |
+| Right click with a sword or shield | Block; raise it just as a blow lands to **parry** |
+| Click, click, click | A three-blow combo; the third staggers |
+| Hold the mouse after a swing | Wind up a **power attack** |
+| Double-tap A, D or S | Dodge |
 | F while sneaking behind someone | Pickpocket |
-| Esc | Pause, settings, save |
+| E at a cave mouth, shrine or standing stone | Go in, pray, touch |
+| Esc | Pause, settings (tutorial tips, full screen), save |
 
 On a phone or tablet, drag the left side of the screen to move and the right side to look, and use the on-screen buttons.
 
@@ -80,6 +85,30 @@ On a phone or tablet, drag the left side of the screen to move and the right sid
   properties. Taste one to learn the first; brew two or three at an alchemy table and whatever they share becomes a
   potion (healing, stamina, swiftness, strength, nightsight, fortune, packmule, growth tonic for crops). Your notebook
   fills in as you learn. Towns have an apothecary who buys, sells and has errands for you.
+- **The Cold Hearth (the story).** The Hearth in Hearthvale's hall has gone cold: the Ember that Aldra the Kindler lit it
+  with three hundred years ago has been stolen. The reeve sends you to Old Brannoc the hermit, Brannoc to the Red Hand,
+  their chief's letter to the Deepholt Mine, and the mine to the Barrow of Kings, where a traitor means to wake Morvane
+  the Hollow King. Seven chapters, each marked with a gold star on the map, the compass and over the head of whoever you
+  need. Entirely optional.
+- **Caves, mines and barrows.** Ten of them in the hills, each with a name and a legend: Red Hand bandits in the old
+  mines, the restless dead in the barrows, giant spiders in the caves, a wolf den, a troll. Torch-lit rooms and passages
+  with ore veins (iron, silver, gems), chests, stone coffins, rare herbs, lore books and a boss at the bottom. Silver
+  and fire hurt the dead.
+- **Along the roads.** A hermit's shack, hunters' lodges, fishers' huts, two waystations and two peddlers' wagons, all
+  lived in, all trading and with favours to ask; ruined watchtowers and an abandoned farm with things left behind; five
+  wayside shrines whose prayers bless you for a day; and seven ancient standing stones that each give you something for
+  good (and more for all seven). Treasure maps lead to buried chests: dig at the X with a hoe.
+- **Lore.** The valley's history is written down in nineteen books you can find, buy and read (the first read teaches
+  you something). People in conversation know the old stories and what's happening now.
+- **Fighting.** Each weapon moves its own way (slashes, backhands, thrusts and overheads with a sword; chops with an
+  axe; taps with a hammer; digs with a hoe). Chain three blows into a combo, wind up power attacks that smash through
+  shields, parry with a well-timed block and counter while the foe reels, and dodge out of the way.
+- **Townsfolk talk to each other** about the weather, their work, the neighbours, the Red Hand, the caves, the Hearth
+  and you, in speech bubbles over their heads. Conversations with you open in a small panel at the side.
+- **More to brew and make.** Nightshade, sunpetal, lavender, frost lichen, honeycomb (mind the bees), salt, cave pearls,
+  spider silk, bone dust and troll tusk; Mending, Ironskin, Shadowmilk, Calming and Bane potions; silver bars, a silver
+  sword, a mace, amulets, a white wolf cloak; honey cakes, hunter's stew, smoked fish and mead. Tutorial tips pop up
+  the first time things come up.
 - **Townsfolk with feelings.** Everyone carries anger, fear and trust that rise with what you do or what they see, and
   fade with time. Their mood shapes how they greet you (no more cheerful hellos from someone you just punched), what
   they mutter as you pass, whether they'll trade, and whether they keep their distance or come at you later. News
@@ -148,6 +177,9 @@ hearthvale/
       Nature.js            Trees, bushes, rocks, ore, mushrooms: scattered per chunk, felled/mined/picked state saved
       Sky.js, Collision.js Day-night sky and lights; collision boxes you can also stand on
       Detail.js            Grass tufts and wildflowers near you
+      Lore.js              The valley's history, its books, shrines, standing stones and dungeons
+      Dungeons.js          Cave mouths in the hills and the rooms below, built when you go in
+      Places.js            Shacks, lodges, waystations, ruins, shrines, standing stones, treasure
     items/
       Items.js             Every item: name, weight, value, food, tool, model; all recipes
       Props.js             Loose objects in the world and their simple physics
@@ -164,10 +196,14 @@ hearthvale/
       Quests.js            Favours from townsfolk
       Alchemy.js           Ingredient properties, brewing and potion effects
       Stealth.js           Who can see or hear you, sneaking, pickpocketing, sneak attacks
+      Combat.js            Combos, power attacks, parries, dodges, staggering
+      Story.js             The Cold Hearth, the main story
     npc/
       People.js            Townsfolk routines, walking routes, customers
       Animals.js           Deer, rabbits, foxes, goats, hens, boars, wolves and bears
       Bandits.js           Bandit camps, their crews and loot
+      Foes.js              What lives in the caves and barrows, and their bosses
+      Chatter.js           Townsfolk talking amongst themselves
       Horses.js            Horses: buying, taming, riding, calling
       Minds.js             Moods, greetings, gossip, gifts and confrontations
       Talk.js              Conversations (Claude or scripted)
@@ -176,4 +212,5 @@ hearthvale/
   tools/sheet.html         Developer page that renders every item model (npm run dev, open /tools/sheet.html)
     ui/UI.js               HUD, compass, panels and the map
     ui/Character.js        Character creator and the gear screen
+    ui/Hints.js            Tutorial tips the first time something comes up
 ```

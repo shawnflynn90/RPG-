@@ -9,6 +9,37 @@ import { ITEMS } from '../items/Items.js';
 const ITEM_VIEW = {};
 for (const [k, d] of Object.entries(ITEMS)) if (d.view) ITEM_VIEW[k] = d.view.ry || 0;
 
+// First-person motions, as offsets from the resting pose of the hand at moments through the swing (0..1).
+// The blow lands at 0.55. Each tool moves its own way; swords vary from swing to swing.
+const Z = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 };
+const MOTIONS = {
+  slashRL: [[0, Z], [0.35, { x: 0.1, y: 0.1, z: 0.02, rx: 0.2, ry: -0.3, rz: -0.6 }], [0.55, { x: -0.22, y: -0.04, z: -0.08, rx: -0.7, ry: 0.5, rz: 1.0 }], [0.75, { x: -0.26, y: -0.08, z: -0.04, rx: -0.6, ry: 0.55, rz: 1.05 }], [1, Z]],
+  slashLR: [[0, Z], [0.35, { x: -0.2, y: 0.08, z: 0.02, rx: 0.1, ry: 0.3, rz: 0.8 }], [0.55, { x: 0.1, y: -0.04, z: -0.08, rx: -0.6, ry: -0.4, rz: -1.0 }], [0.75, { x: 0.12, y: -0.08, z: -0.04, rx: -0.5, ry: -0.45, rz: -1.05 }], [1, Z]],
+  overhead: [[0, Z], [0.4, { y: 0.14, rx: 0.55, rz: -0.15 }], [0.55, { y: -0.1, z: -0.14, rx: -1.2 }], [0.7, { y: -0.13, z: -0.1, rx: -1.25 }], [1, Z]],
+  power: [[0, Z], [0.4, { x: 0.04, y: 0.18, z: 0.04, rx: 0.8, rz: -0.3 }], [0.55, { x: -0.04, y: -0.14, z: -0.24, rx: -1.4, rz: 0.15 }], [0.72, { x: -0.05, y: -0.16, z: -0.2, rx: -1.4, rz: 0.15 }], [1, Z]],
+  thrust: [[0, Z], [0.35, { y: -0.04, z: 0.12, rx: -1.3 }], [0.55, { y: -0.02, z: -0.3, rx: -1.5 }], [0.7, { z: -0.28, rx: -1.45 }], [1, Z]],
+  chop: [[0, Z], [0.4, { x: 0.06, y: 0.12, rx: 0.45, rz: -0.3 }], [0.55, { x: -0.08, y: -0.1, z: -0.12, rx: -1.1, rz: 0.25 }], [0.72, { x: -0.1, y: -0.12, z: -0.08, rx: -1.15, rz: 0.3 }], [1, Z]],
+  tap: [[0, Z], [0.3, { y: 0.08, z: 0.02, rx: 0.6 }], [0.55, { y: -0.06, z: -0.06, rx: -0.8 }], [0.7, { y: -0.05, z: -0.04, rx: -0.7 }], [1, Z]],
+  dig: [[0, Z], [0.35, { y: 0.15, z: 0.05, rx: 0.6 }], [0.55, { y: -0.2, z: -0.2, rx: -1.5 }], [0.78, { y: -0.12, z: -0.02, rx: -1.1 }], [1, Z]],
+  jab: [[0, Z], [0.3, { z: 0.08, rx: 0.3 }], [0.55, { z: -0.22, rx: -0.9, rz: 0.3 }], [1, Z]],
+  punch: [[0, Z], [0.3, { z: 0.1, y: -0.02 }], [0.55, { x: -0.12, y: 0.05, z: -0.32, rx: -0.2 }], [0.7, { x: -0.1, y: 0.04, z: -0.28 }], [1, Z]],
+  cast: [[0, Z], [0.4, { y: 0.1, z: 0.05, rx: 1.1 }], [0.6, { z: -0.12, rx: -0.9 }], [1, Z]],
+};
+function sampleMotion(m, p) {
+  let i = 0;
+  while (i < m.length - 2 && p > m[i + 1][0]) i++;
+  const [p0, a] = m[i], [p1, b] = m[i + 1];
+  let t = Math.min(1, Math.max(0, (p - p0) / (p1 - p0)));
+  t = t * t * (3 - 2 * t);
+  const o = {};
+  for (const k of ['x', 'y', 'z', 'rx', 'ry', 'rz']) o[k] = (a[k] || 0) + ((b[k] || 0) - (a[k] || 0)) * t;
+  return o;
+}
+// where along each tool the right fist holds it (0 = handle end, 1 = working end), and a second hand if any
+const GRIP = { sword: 0.13, silver_sword: 0.13, emberblade: 0.13, knife: 0.25, axe: 0.3, mace: 0.2, pickaxe: 0.28, hammer: 0.22, hoe: 0.42, fishing_rod: 0.12, torch: 0.3 };
+const TWO_HANDS = { axe: 0.08, pickaxe: 0.08, hoe: 0.15 };
+const RATE = { sword: 2.9, silver_sword: 2.9, emberblade: 2.8, knife: 3.6, axe: 2.4, mace: 2.3, pickaxe: 2.3, hammer: 3.6, hoe: 2.4, torch: 3.2 };
+
 const RADIUS = 0.32;
 const EYE = 1.65, EYE_CROUCH = 1.05;
 const GRAVITY = 21;
@@ -316,9 +347,21 @@ export class Player {
     const g = this.game;
     const chained = g.time - (this.lastSwingEnd ?? -9) < 0.55;
     const combo = power ? 0 : chained ? (this.attack?.combo || 1) % 3 + 1 : 1;
-    this.attack = { power, combo };
+    const t = g.tool;
+    const blade = t === 'sword' || t === 'silver_sword' || t === 'emberblade';
+    const fighting = this.game.combat?.fighting;
+    let motion = 'punch';
+    if (blade) motion = power ? 'power' : combo === 3 ? 'overhead' : combo === 2 ? 'slashLR' : Math.random() < 0.65 ? 'slashRL' : 'thrust';
+    else if (t === 'knife') motion = power ? 'power' : combo === 2 ? 'slashLR' : combo === 3 ? 'slashRL' : 'thrust';
+    else if (t === 'axe' || t === 'mace') motion = power ? 'power' : fighting && combo === 1 ? 'slashRL' : fighting && combo === 2 ? 'slashLR' : 'chop';
+    else if (t === 'pickaxe') motion = power ? 'power' : 'overhead';
+    else if (t === 'hammer') motion = 'tap';
+    else if (t === 'hoe') motion = 'dig';
+    else if (t === 'torch') motion = 'jab';
+    else if (t === 'fishing_rod') motion = 'cast';
+    this.attack = { power, combo, motion };
     this.swing = 1;
-    this.swingRate = power ? 2.1 : combo === 3 ? 2.5 : combo === 2 ? 3.4 : 2.8;
+    this.swingRate = (RATE[t] || 3) * (power ? 0.75 : combo === 3 ? 0.88 : combo === 2 ? 1.12 : 1);
     this.hitDone = false;
     g.audio.swoosh();
     this.stamina = Math.max(0, this.stamina - (power ? 14 : combo === 3 ? 6 : 3));
@@ -339,6 +382,7 @@ export class Player {
     this.hand = new THREE.Group();
     this.viewScene.add(this.hand);
     this.arm = new THREE.Mesh(this.armGeo([0.86, 0.66, 0.52], [0.42, 0.33, 0.24]), this.game.mat);
+    this.arm.scale.setScalar(0.85);
     this.hand.add(this.arm);
     this.torchLight = new THREE.PointLight(0xffa860, 0, 16, 1.4);
     this.game.scene.add(this.torchLight);
@@ -354,15 +398,62 @@ export class Player {
     this.toolMesh = new THREE.Mesh(undefined, this.game.mat);
     this.toolMesh.visible = false;
     this.hand.add(this.toolMesh);
+    this.left = new THREE.Mesh(this.leftGeo([0.86, 0.66, 0.52], [0.42, 0.33, 0.24]), this.game.mat);
+    this.left.visible = false;
+    this.left.scale.setScalar(0.85);
+    this.hand.add(this.left);
+    this.foreR = new THREE.Mesh(this.foreGeo([0.42, 0.33, 0.24]), this.game.mat);
+    this.foreL = new THREE.Mesh(this.foreGeo([0.42, 0.33, 0.24]), this.game.mat);
+    this.foreL.visible = false;
+    this.viewScene.add(this.foreR, this.foreL);
     this.toolId = null;
+  }
+
+  placeArms() {
+    const V = THREE.Vector3;
+    this.hand.updateMatrixWorld(true);
+    this.foreR.visible = this.hand.visible;
+    // the wrist is just behind the fist
+    this.reach(this.foreR, this._sR || (this._sR = new V(0.4, -0.78, 0.15)), this.hand.localToWorld((this._w || (this._w = new V())).set(0.005, -0.015, 0.08)));
+    this.foreL.visible = this.hand.visible && this.left.visible;
+    if (this.foreL.visible) this.reach(this.foreL, this._sL || (this._sL = new V(-0.3, -0.8, 0.15)), this.left.localToWorld(this._w.set(-0.01, -0.015, 0.08)));
+  }
+
+  // stretch a forearm from a shoulder (off the bottom of the screen) to a wrist
+  reach(fore, shoulder, wrist) {
+    fore.position.copy(shoulder);
+    fore.lookAt(wrist);
+    fore.scale.set(1, 1, shoulder.distanceTo(wrist));
   }
 
   armGeo(skin, sleeve) {
     const g = new Geo(500);
-    g.box(0.11, 0.11, 0.42, { z: 0.22, color: sleeve }); // sleeve
-    g.box(0.115, 0.05, 0.05, { z: 0.02, color: sleeve.map((c) => c * 0.8) }); // cuff
-    g.box(0.09, 0.08, 0.1, { z: -0.02, color: skin }); // hand
-    g.box(0.025, 0.06, 0.09, { x: 0.055, y: 0.01, z: -0.04, color: skin }); // thumb
+    g.box(0.1, 0.09, 0.05, { y: -0.015, z: 0.06, color: sleeve.map((c) => c * 0.8) }); // cuff
+    g.box(0.085, 0.1, 0.07, { x: 0.012, y: -0.01, z: 0.005, color: skin }); // back of the hand and palm
+    // four curled fingers wrapped round the front of the handle
+    for (let k = 0; k < 4; k++) {
+      const y = 0.035 - k * 0.024, c = skin.map((v) => v * (k % 2 ? 0.94 : 1));
+      g.box(0.07, 0.021, 0.026, { x: -0.006, y, z: -0.075, color: c });
+      g.box(0.024, 0.021, 0.05, { x: -0.045, y, z: -0.05, color: c });
+    }
+    g.box(0.026, 0.024, 0.07, { x: 0.035, y: 0.045, z: -0.045, ry: -0.5, color: skin }); // thumb over the top
+    return g.build();
+  }
+
+  // the other hand, for tools you swing with both
+  leftGeo(skin, sleeve) {
+    const g = new Geo(501);
+    for (let k = 0; k < 4; k++) g.box(0.07, 0.021, 0.026, { x: 0.006, y: 0.035 - k * 0.024, z: -0.075, color: skin });
+    g.box(0.085, 0.1, 0.07, { x: -0.012, y: -0.01, z: 0.005, color: skin });
+    g.box(0.1, 0.09, 0.05, { x: -0.01, y: -0.015, z: 0.06, color: sleeve.map((c) => c * 0.8) });
+    return g.build();
+  }
+
+  // a forearm: a sleeve one unit long along +z, stretched from the shoulder to the wrist each frame
+  foreGeo(sleeve) {
+    const g = new Geo(502);
+    g.box(0.1, 0.1, 1, { z: 0.5, color: sleeve });
+    g.box(0.11, 0.11, 0.05, { z: 0.97, color: sleeve.map((c) => c * 0.85) });
     return g.build();
   }
 
@@ -370,21 +461,32 @@ export class Player {
   setLook(skin, sleeve) {
     this.arm.geometry.dispose();
     this.arm.geometry = this.armGeo(skin, sleeve);
+    this.left.geometry.dispose();
+    this.left.geometry = this.leftGeo(skin, sleeve);
+    for (const f of [this.foreR, this.foreL]) { f.geometry.dispose(); f.geometry = this.foreGeo(sleeve); }
   }
 
   setTool(id) {
     if (id === this.toolId) return;
     this.toolId = id;
-    if (!id) { this.toolMesh.visible = false; return; }
+    if (!id) { this.toolMesh.visible = false; this.left.visible = false; return; }
     this.toolMesh.geometry = this.game.itemModels[id];
     this.toolMesh.visible = true;
-    // item models lie along +x with the handle at -x: stand the tool up in the fist
-    // handle runs up through the fist, the head sits above and points forward
+    // item models lie along +x with the handle at -x: stand the tool up so the handle runs through the fist,
+    // with the head above it pointing forward
+    const sc = 0.72;
     this.toolMesh.rotation.set(0, Math.PI + (ITEM_VIEW[id] || 0), Math.PI / 2);
-    this.toolMesh.scale.setScalar(0.72);
+    this.toolMesh.scale.setScalar(sc);
     const bb = this.toolMesh.geometry.boundingBox;
     const len = bb.max.x - bb.min.x;
-    this.toolMesh.position.set(0, len * 0.25, 0);
+    const gx = bb.min.x + len * (GRIP[id] ?? 0.25);
+    // the handle's own height off the ground in the model is where its axis is
+    const hy = Math.min(0.03, (bb.max.y - bb.min.y) / 2);
+    this.toolMesh.position.set(-hy * sc, -gx * sc, -0.045);
+    this.toolTop = (bb.max.x - gx) * sc;
+    const two = TWO_HANDS[id];
+    this.left.visible = two !== undefined;
+    if (two !== undefined) this.left.position.set(0, -(gx - (bb.min.x + len * two)) * sc, 0);
   }
 
   updateViewModel(dt, hs, sprinting) {
@@ -396,38 +498,30 @@ export class Player {
     if (prev > 0 && this.swing === 0) this.lastSwingEnd = this.game.time;
     const s = this.swing;
     const at = this.attack || {};
-    // wind up then chop down
-    const wind = s > 0.6 ? (1 - s) / 0.4 : s / 0.6;
     const bob = Math.sin(this.bobPhase * 2) * 0.012 * this.bobAmt;
     const sway = Math.cos(this.bobPhase) * 0.012 * this.bobAmt;
     const show = !this.game.held;
     this.hand.visible = show && !this.sitting;
-    this.hand.position.set(0.34 + sway, -0.36 + bob - (sprinting ? 0.03 : 0), -0.55);
-    const chop = s > 0.6 ? -wind * 0.9 : wind * 1.3 - 0.0;
-    this.hand.rotation.set(-0.15 + (s > 0 ? (s > 0.6 ? -wind * 0.7 : wind * 1.25 - 0.2) : 0), 0.1, s > 0 ? chop * 0.15 : 0);
-    if (s > 0 && at.combo === 2) {
-      // a sideways slash
-      const sw = s > 0.6 ? (1 - s) / 0.4 : s / 0.6;
-      this.hand.rotation.set(-0.3, 0.1 + (s > 0.6 ? sw * 0.8 : sw * 0.8 - 1.4 * (1 - sw)), 1.1);
-      this.hand.position.x += s > 0.6 ? sw * 0.12 : -0.15 * (1 - sw);
-    } else if (s > 0 && (at.combo === 3 || at.power)) {
-      // overhead and down hard
-      this.hand.position.y += s > 0.6 ? wind * 0.12 : 0;
-      this.hand.rotation.x *= 1.35;
+    // rest: the fist low on the right, tool upright and leaning a little away
+    let px = 0.34 + sway, py = -0.36 + bob - (sprinting ? 0.03 : 0), pz = -0.55, rx = -0.15, ry = 0.1, rz = 0;
+    if (s > 0) {
+      const o = sampleMotion(MOTIONS[at.motion] || MOTIONS.overhead, 1 - s);
+      px += o.x; py += o.y; pz += o.z; rx += o.rx; ry += o.ry; rz += o.rz;
     }
-    // winding up a power attack: drawn back, trembling a little
+    // winding up a power attack: drawn back over the shoulder, trembling a little
     const ch = this.game.combat?.charge || 0;
     if (s === 0 && ch > 0.12) {
-      const c = Math.min(1, ch / 0.45);
-      this.hand.rotation.set(-0.15 - c * 0.9 + Math.sin(this.game.time * 40) * 0.02 * c, 0.1, -c * 0.2);
-      this.hand.position.y += c * 0.08;
+      const c = Math.min(1, ch / 0.45), w = MOTIONS.power[1][1];
+      px += w.x * c; py += w.y * c; pz += w.z * c; rx += w.rx * c + Math.sin(this.game.time * 40) * 0.02 * c; rz += w.rz * c;
     }
+    this.hand.position.set(px, py, pz);
+    this.hand.rotation.set(rx, ry, rz);
+    this.placeArms();
     // a lit torch
     const torch = this.toolId === 'torch' && this.hand.visible;
     this.flame.visible = torch;
     if (torch) {
-      const bb = this.toolMesh.geometry.boundingBox;
-      this.flame.position.set(0, this.toolMesh.position.y + (bb.max.x - bb.min.x) * 0.36 - 0.01, 0);
+      this.flame.position.set(this.toolMesh.position.x, this.toolMesh.position.y + this.toolTop - 0.02, this.toolMesh.position.z);
       this.flame.scale.set(1 + Math.sin(this.game.time * 23) * 0.1, 1 + Math.sin(this.game.time * 19) * 0.25, 1);
     }
     this.torchLight.intensity = torch ? 2.2 + Math.sin(this.game.time * 13) * 0.25 : 0;
@@ -441,7 +535,7 @@ export class Player {
       else { this.shieldMesh.position.set(-0.42, -0.42 + bob, -0.55); this.shieldMesh.rotation.set(Math.PI / 2 - 0.2, 0.5, 0); }
     }
     // raising a sword to block
-    else if (this.blocking) { this.hand.position.set(0.12, -0.2, -0.5); this.hand.rotation.set(0.1, 0.2, 1.2); }
+    else if (this.blocking) { this.hand.position.set(0.12, -0.2, -0.5); this.hand.rotation.set(0.1, 0.2, 1.2); this.placeArms(); }
     const night = this.game.sky.night;
     this.viewHemi.intensity = 1.4 - night * 0.9;
     this.viewSun.intensity = 1.4 - night * 1.1;

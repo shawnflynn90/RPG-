@@ -242,7 +242,7 @@ export class Foes {
     for (const f of this.list) {
       if (f.dead && !f.body) continue;
       const sc = f.scale || 1;
-      const cy = f.y + (f.dead ? 0.25 : f.bodyKind === 'human' ? 1.2 * sc : 0.5 * sc);
+      const cy = f.y + (f.dead ? 0.25 : f.bodyKind === 'human' ? (f.pose === 'sitGround' || f.pose === 'cower' ? 0.75 : 1.2) * sc : 0.5 * sc);
       const r = (f.bodyKind === 'human' ? 0.45 : 0.6) * sc;
       const ox = origin.x - f.x, oy = origin.y - cy, oz = origin.z - f.z;
       const b = ox * dir.x + oy * dir.y + oz * dir.z, c = ox * ox + oy * oy + oz * oz - r * r;

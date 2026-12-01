@@ -679,7 +679,7 @@ export class People {
     // folk who live out in the wilds keep a simple day: about their place, then indoors at night
     if (n.wild) { this.wildStep(n, dt, hour); return; }
     n.thinkT = (n.thinkT || 0) - dt;
-    if (n.thinkT <= 0) {
+    if (n.thinkT <= 0 && !n.chatting) {
       n.thinkT = 1 + Math.random();
       const p = this.plan(n, hour, info);
       if (p.key !== n.planKey) {

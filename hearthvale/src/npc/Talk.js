@@ -106,7 +106,9 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
     this.pendingOffer = null;
     this.options = ['Any work going?', 'Tell me about this place.', 'Any advice for a newcomer?'];
     const trader = g.economy.isTrader(n);
+    this.faceNpc(n);
     g.ui.open({
+      side: true, id: 'talk',
       title: n.name,
       sub: `${(JOB[n.job] || n.job).replace(/ \(.*/, '')}${n.visitor ? '' : ' · ' + (this.town(n)?.name || '')}${this.ai ? ' · replies written by Claude' : ''}`,
       body: () => `
@@ -153,6 +155,15 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
     });
   }
 
+  // turn to look at them, leaving them on the left of the screen beside the conversation
+  faceNpc(n) {
+    const P = this.game.player;
+    const dx = n.x - P.pos.x, dz = n.z - P.pos.z, d = Math.hypot(dx, dz) || 1;
+    P.yaw = Math.atan2(-dx, -dz) - Math.min(0.35, 0.9 / d);
+    const head = n.y + (n.age === 'child' ? 1.0 : n.pose === 'sit' ? 1.15 : 1.6);
+    P.pitch = Math.max(-0.5, Math.min(0.4, Math.atan2(head - (P.pos.y + P.eye), d)));
+  }
+
   // when someone is squaring up to you (or cowering), you get a few things you can say
   confront(n) {
     const g = this.game, M = g.minds;
@@ -161,6 +172,7 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
     this.npc = n;
     g.people.talking = n;
     n.windup = 0;
+    this.faceNpc(n);
     this.log = [{ who: n.name, text: scared ? ['Stay back! Please!', 'D-don\'t hurt me!', 'What do you want? Leave me alone!'][Math.floor(Math.random() * 3)] : guard ? 'Drop your weapon! You\'re coming with me!' : ['You\'ve got some nerve! Come on then!', 'I\'ll make you pay for that!', 'You want trouble? You\'ve found it!'][Math.floor(Math.random() * 3)] }];
     const price = M.price(n);
     const opts = scared
@@ -170,7 +182,7 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
         : [['apologize', 'I\'m sorry. I didn\'t mean any harm.'], ['pay', `Here, ${price} gold. Let\'s call it square.`], ['threaten', 'Back off, or you\'ll regret it.'], ['taunt', 'Is that all you\'ve got?']];
     let done = false;
     g.ui.open({
-      id: 'confront', title: n.name, sub: scared ? 'Frightened of you' : guard ? 'Town guard, coming for you' : 'Angry and ready to fight',
+      id: 'confront', side: true, title: n.name, sub: scared ? 'Frightened of you' : guard ? 'Town guard, coming for you' : 'Angry and ready to fight',
       body: () => `<div class="dlg-log">${this.log.map((l) => (l.me ? `<p class="me">“${esc(l.text)}”</p>` : `<p><b>${esc(l.who)}:</b> ${esc(l.text)}</p>`)).join('')}</div>
         <div class="dlg-opts">${done ? '<button class="btn primary" data-act="close">Leave</button>' : opts.map(([k, t]) => `<button class="btn${k === 'pay' && g.gold < price ? '" disabled' : '"'} data-act="opt" data-arg="${k}">${esc(t)}</button>`).join('') + '<button class="btn" data-act="close">Say nothing</button>'}</div>`,
       actions: {
@@ -197,7 +209,7 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
     const shops = B.shops();
     g.people.talking = n;
     g.ui.open({
-      id: 'hire', title: `Hire ${n.name}`, sub: `${(JOB[n.job] || n.job)} · paid each morning, from the shop's till first`,
+      id: 'hire', side: true, title: `Hire ${n.name}`, sub: `${(JOB[n.job] || n.job)} · paid each morning, from the shop's till first`,
       body: () => `${said ? `<p class="note" style="font-size:16px"><b>${esc(n.name)}:</b> ${esc(said)}</p>` : ''}${n.workplace ? '' : shops.map((sh, si) => Object.entries(ROLES).map(([k, r]) => `<div class="row"><span class="name">${esc(r.name)} at ${esc(sh.info.name)}<small>${esc(r.desc)}</small></span><span class="btns"><button class="btn primary" data-act="hire" data-arg="${si}:${k}">${r.wage}g a day</button></span></div>`).join('')).join('')}`,
       actions: {
         hire: (arg) => {
@@ -217,7 +229,7 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
     const items = g.inv.list().filter((id) => !['tool', 'quest'].includes(ITEMS[id].cat));
     let said = '';
     g.ui.open({
-      id: 'gift', title: `A gift for ${n.name}`, sub: 'People appreciate thoughtful gifts. Some have favourites.',
+      id: 'gift', side: true, title: `A gift for ${n.name}`, sub: 'People appreciate thoughtful gifts. Some have favourites.',
       body: () => `${said ? `<p class="note" style="font-size:16px"><b>${esc(n.name)}:</b> ${esc(said)}</p>` : ''}${items.filter((id) => g.inv.count(id)).map((id) => `<div class="row"><span class="name">${esc(ITEMS[id].name)} ×${g.inv.count(id)}</span><span class="btns"><button class="btn" data-act="give" data-arg="${id}">Give</button></span></div>`).join('') || '<p class="note">You have nothing to give.</p>'}`,
       actions: { give: (id) => { said = g.minds.give(n, id) || ''; g.audio.pop(); } },
       onClose: () => { if (g.people.talking === n) g.people.talking = null; },

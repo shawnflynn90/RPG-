@@ -268,11 +268,11 @@ export class Places {
     if (pl.type === 'shrine') {
       const sh = SHRINES[pl.k % SHRINES.length];
       if (st.prayed === g.sky.day) { g.ui.toast('You have prayed here today.'); return; }
-      st.prayed = g.sky.day;
+      st.prayed = g.sky.day; st.prayedEver = true;
       g.alchemy.bless(sh.blessing, g.sky.minutesPerDay * 60);
       g.audio.chime();
       g.skills.add('speech', 3);
-      g.ui.open({ id: 'shrine', title: sh.name, body: () => `<div class="book"><p>${sh.text}</p><p class="note">${sh.effect}, for a day.</p></div>`, actions: {} });
+      g.ui.open({ id: 'shrine', side: true, title: sh.name, body: () => `<div class="book"><p>${sh.text}</p><p class="note">${sh.effect}, for a day.</p></div>`, actions: {} });
       g.stats.prayers = (g.stats.prayers || 0) + 1;
       return;
     }
@@ -287,7 +287,7 @@ export class Places {
       g.audio.chime();
       g.skills.add('athletics', 15);
       const found = this.list.filter((p) => p.type === 'stone' && this.state[p.id]?.touched).length;
-      g.ui.open({ id: 'stone', title: `The stone of ${S.sign}`, body: () => `<div class="book"><p>${S.text}</p><p class="note">${found} of 7 stones touched.${all ? ' All seven! You feel the old stones settle in your bones: you tire more slowly and move more lightly.' : ''}</p></div>`, actions: {} });
+      g.ui.open({ id: 'stone', side: true, title: `The stone of ${S.sign}`, body: () => `<div class="book"><p>${S.text}</p><p class="note">${found} of 7 stones touched.${all ? ' All seven! You feel the old stones settle in your bones: you tire more slowly and move more lightly.' : ''}</p></div>`, actions: {} });
     }
   }
 

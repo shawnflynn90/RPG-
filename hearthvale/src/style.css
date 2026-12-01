@@ -180,3 +180,12 @@ button { font: inherit; cursor: pointer; }
 .book { font-family: Georgia, 'Times New Roman', serif; font-size: 16px; line-height: 1.6; color: #f1e6cf; max-width: 640px; }
 .book .by { font-style: italic; color: var(--accent); margin-top: 0; }
 .book p { margin: 0 0 12px; }
+/* conversations sit to one side so you can still see who you're talking to */
+#panel.side { justify-content: flex-end; align-items: flex-end; background: transparent; pointer-events: none; padding: 16px 16px 92px; }
+#panel.side .panel-box { width: min(400px, 100%); max-height: min(72vh, 640px); pointer-events: auto; background: rgba(28, 22, 16, 0.92); }
+#panel.side .panel-box header { padding: 10px 14px 8px; }
+#panel.side .panel-box h2 { font-size: 19px; }
+#panel.side #panel-body { padding: 8px 14px 12px; }
+#panel.side .dlg-log { max-height: 32vh; font-size: 15px; }
+#panel.side .dlg-opts .btn { font-size: 13px; padding: 5px 9px; }
+@media (max-width: 640px) { #panel.side { padding: 8px 8px 150px; } #panel.side .panel-box { width: 100%; max-height: 52vh; } }

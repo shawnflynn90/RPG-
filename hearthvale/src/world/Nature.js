@@ -31,6 +31,11 @@ export const NATURE = {
   snowbell: { name: 'Snowbells', tool: null, hp: 1, drops: [], r: 0, pick: ['snowbell', 1, 2], where: 'High mountains, near the snow' },
   mountain_sage: { name: 'Mountain sage', tool: null, hp: 1, drops: [], r: 0, pick: ['mountain_sage', 2, 2], where: 'Rocky mountain slopes' },
   river_mint: { name: 'River mint', tool: null, hp: 1, drops: [], r: 0, pick: ['river_mint', 2, 1], where: 'Lake and sea shores' },
+  nightshade: { name: 'Nightshade', tool: null, hp: 1, drops: [], r: 0, pick: ['nightshade', 1, 2], where: 'The darkest, oldest woods' },
+  sunpetal: { name: 'Sunpetal', tool: null, hp: 1, drops: [], r: 0, pick: ['sunpetal', 2, 2], where: 'High sunny meadows' },
+  lavender: { name: 'Lavender', tool: null, hp: 1, drops: [], r: 0, pick: ['lavender', 2, 1], where: 'Meadows near the towns' },
+  frost_lichen: { name: 'Frost lichen', tool: null, hp: 1, drops: [], r: 0, pick: ['frost_lichen', 1, 2], where: 'Rocks at the snow line' },
+  hive: { name: 'Wild beehive', tool: null, hp: 1, drops: [], r: 0, pick: ['honeycomb', 2, 3], sting: true, where: 'Old stumps at the forest edge' },
   sapling: { name: 'Sapling', tool: 'axe', hp: 1, drops: [['sapling', 1]], r: 0 },
 };
 
@@ -104,6 +109,11 @@ function makeModels() {
   M.bloodroot = tuft(21, (q) => { for (let i = 0; i < 5; i++) { const a = i * 1.3, x = Math.cos(a) * 0.1, z = Math.sin(a) * 0.1; q.ico(0.09, { x, y: 0.12, z, sy: 0.4, color: [0.3, 0.48, 0.2] }); q.cyl(0.004, 0.004, 0.32, 3, { x: x * 0.5, y: 0.16, z: z * 0.5, color: [0.5, 0.2, 0.15] }); q.ico(0.035, { x: x * 0.5, y: 0.33, z: z * 0.5, color: [0.75, 0.12, 0.12] }); } });
   M.glowcap = tuft(22, (q) => { for (let i = 0; i < 5; i++) { const a = i * 1.7, r = 0.06 + (i % 2) * 0.08, x = Math.cos(a) * r, z = Math.sin(a) * r, s = 0.7 + (i % 3) * 0.3; q.cyl(0.015 * s, 0.02 * s, 0.14 * s, 6, { x, y: 0.07 * s, z, color: [0.7, 0.95, 1.0] }); q.sphere(0.06 * s, { x, y: 0.14 * s, z, sy: 0.5, color: [0.3, 0.85, 1.0] }); } });
   M.moss = tuft(23, (q) => { for (let i = 0; i < 8; i++) q.ico(0.12, { x: Math.cos(i * 0.8) * 0.15, y: 0.02, z: Math.sin(i * 1.3) * 0.15, sy: 0.25, color: i % 2 ? [0.3, 0.5, 0.2] : [0.36, 0.56, 0.22] }); });
+  M.nightshade = tuft(30, (q) => { for (let i = 0; i < 5; i++) { const a = i * 1.3, x = Math.cos(a) * 0.09, z = Math.sin(a) * 0.09; q.cyl(0.005, 0.006, 0.34, 3, { x, y: 0.17, z, color: [0.2, 0.32, 0.18] }); q.ico(0.05, { x, y: 0.24, z, sy: 0.4, color: [0.22, 0.35, 0.2] }); q.sphere(0.03, { x, y: 0.35, z, color: [0.35, 0.12, 0.45] }); } });
+  M.sunpetal = tuft(31, (q) => { for (let i = 0; i < 6; i++) { const a = i * 1.05, x = Math.cos(a) * 0.1, z = Math.sin(a) * 0.1; q.cyl(0.005, 0.006, 0.36, 3, { x, y: 0.18, z, color: [0.35, 0.55, 0.2] }); q.cyl(0.05, 0.05, 0.012, 8, { x, y: 0.36, z, color: [1.0, 0.78, 0.15] }); q.cyl(0.018, 0.018, 0.02, 6, { x, y: 0.37, z, color: [0.55, 0.3, 0.1] }); } });
+  M.lavender = tuft(32, (q) => { for (let i = 0; i < 10; i++) { const a = i * 0.63, r = 0.05 + (i % 3) * 0.05, x = Math.cos(a) * r, z = Math.sin(a) * r; q.cyl(0.004, 0.005, 0.38, 3, { x, y: 0.19, z, color: [0.45, 0.55, 0.38] }); q.cyl(0.014, 0.01, 0.1, 5, { x, y: 0.4, z, color: [0.58, 0.48, 0.85] }); } });
+  M.frost_lichen = tuft(33, (q) => { q.dodec(0.22, { y: 0.12, sy: 0.6, color: [0.5, 0.5, 0.52] }); for (let i = 0; i < 8; i++) q.ico(0.05, { x: Math.cos(i) * 0.15, y: 0.2 + (i % 2) * 0.03, z: Math.sin(i * 1.3) * 0.15, sy: 0.4, color: [0.75, 0.9, 0.86] }); });
+  M.hive = tuft(34, (q) => { q.cyl(0.25, 0.3, 0.5, 8, { y: 0.25, color: C.bark }); q.sphere(0.22, { y: 0.72, sy: 1.3, color: [0.78, 0.6, 0.3] }); for (let k = 0; k < 3; k++) q.cyl(0.21 - k * 0.04, 0.21 - k * 0.04, 0.025, 10, { y: 0.6 + k * 0.12, color: [0.6, 0.45, 0.22] }); q.sphere(0.04, { y: 0.62, z: 0.2, color: [0.15, 0.1, 0.05] }); });
   M.snowbell = tuft(24, (q) => { for (let i = 0; i < 6; i++) { const a = i * 1.05, x = Math.cos(a) * 0.08, z = Math.sin(a) * 0.08; q.cyl(0.004, 0.005, 0.25, 3, { x, y: 0.12, z, color: [0.35, 0.55, 0.45] }); q.cone(0.03, 0.05, 6, { x, y: 0.24, z, rx: Math.PI, color: [0.88, 0.94, 1.0] }); } });
   M.mountain_sage = tuft(25, (q) => { for (let i = 0; i < 7; i++) q.ico(0.1, { x: Math.cos(i * 0.9) * 0.12, y: 0.1, z: Math.sin(i * 0.9) * 0.12, sy: 0.7, color: [0.55, 0.66, 0.55] }); q.ico(0.08, { y: 0.2, color: [0.6, 0.7, 0.6] }); });
   M.river_mint = tuft(26, (q) => { for (let i = 0; i < 7; i++) { const a = i * 0.9, x = Math.cos(a) * 0.1, z = Math.sin(a) * 0.1; q.cyl(0.005, 0.006, 0.28, 3, { x, y: 0.14, z, color: [0.25, 0.45, 0.2] }); q.ico(0.05, { x, y: 0.24, z, sy: 0.5, color: [0.3, 0.72, 0.4] }); q.ico(0.04, { x, y: 0.14, z, sy: 0.5, color: [0.28, 0.66, 0.38] }); } });
@@ -130,7 +140,7 @@ export class Nature {
     this.center = null;
     this.dirty = true;
     this.farR = FAR_R;
-    const cap = { oak: 3500, pine: 3500, birch: 2500, apple: 600, apple_bare: 600, bush: 1500, bush_bare: 1500, rock: 1500, boulder: 600, iron: 400, stump: 1500, mushroom: 1200, herb: 900, chamomile: 900, bloodroot: 600, glowcap: 600, moss: 800, snowbell: 500, mountain_sage: 600, river_mint: 700, sapling: 300, far_round: 22000, far_pine: 22000, far_rock: 5000 };
+    const cap = { oak: 3500, pine: 3500, birch: 2500, apple: 600, apple_bare: 600, bush: 1500, bush_bare: 1500, rock: 1500, boulder: 600, iron: 400, stump: 1500, mushroom: 1200, herb: 900, chamomile: 900, bloodroot: 600, glowcap: 600, moss: 800, snowbell: 500, mountain_sage: 600, river_mint: 700, nightshade: 400, sunpetal: 500, lavender: 600, frost_lichen: 400, hive: 300, sapling: 300, far_round: 22000, far_pine: 22000, far_rock: 5000 };
     for (const k in cap) {
       // glowcaps shine in the dark: drawn without lighting
       const m = new THREE.InstancedMesh(this.models[k], k === 'glowcap' ? new THREE.MeshBasicMaterial({ vertexColors: true }) : mat, cap[k]);
@@ -189,10 +199,15 @@ export class Nature {
           if (h > 0.6 && h < 3.2 && q2 < 0.35) type = 'river_mint';
           else if (h > 185 && q2 < 0.22) type = 'snowbell';
           else if (mm > 0.25 && h > 80 && h < 200 && sl > 0.25 && q2 < 0.12) type = 'mountain_sage';
+          else if (h > 175 && q2 < 0.32) type = 'frost_lichen';
           else if (fm > 0.68 && q2 < 0.07) type = 'glowcap';
+          else if (fm > 0.72 && q2 < 0.1) type = 'nightshade';
           else if (fm > 0.45 && q2 < 0.06) type = 'moss';
           else if (fm > 0.28 && fm < 0.6 && q2 < 0.035) type = 'bloodroot';
           else if (fm < 0.3 && h < 110 && q2 < 0.035) type = 'chamomile';
+          else if (fm < 0.3 && h < 110 && q2 < 0.055) type = 'lavender';
+          else if (fm < 0.35 && h >= 110 && h < 185 && q2 < 0.06) type = 'sunpetal';
+          else if (fm > 0.28 && fm < 0.6 && q2 < 0.05) type = 'hive';
         }
       }
       if (!type) continue;

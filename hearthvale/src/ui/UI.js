@@ -29,6 +29,7 @@ export class UI {
     this.panelDef = def;
     this.panelOpen = true;
     $('#panel').classList.remove('hidden');
+    $('#panel').classList.toggle('side', !!def.side);
     this.game.input.enabled = false;
     this.game.input.exitLock();
     this.game.input.keys.clear();

@@ -41,6 +41,7 @@ import { Foes } from './npc/Foes.js';
 import { BOOKS, STONES } from './world/Lore.js';
 import { Places } from './world/Places.js';
 import { Story } from './systems/Story.js';
+import { Chatter } from './npc/Chatter.js';
 
 const SAVE_KEY = 'hearthvale-save-v1';
 const SET_KEY = 'hearthvale-settings-v1';
@@ -157,6 +158,7 @@ class Game {
     this.dungeons = new Dungeons(this);
     this.places = new Places(this);
     this.story = new Story(this);
+    this.chatter = new Chatter(this);
     this.perks = {}; this.read = new Set();
     this.holdGhost = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({ color: 0x88ffaa, transparent: true, opacity: 0.35, depthWrite: false }));
     this.holdGhost.visible = false;
@@ -212,6 +214,7 @@ class Game {
       }), 300);
     } else this.applySave(save);
     if (!this.quests.list.length) this.quests.assign();
+    this.quests.assignWild();
     this.business.syncStaff();
     this.applyLook();
     for (const info of this.towns.byTown.values()) {
@@ -892,6 +895,7 @@ class Game {
     // with a tool on a tree or a rock, holding just keeps on chopping.
     const C = this.combat;
     const fighting = WEAPONS[this.tool] && (!a || ['npc', 'bandit', 'animal', 'foe'].includes(a.kind) || this.tool === 'sword' || this.tool === 'knife');
+    C.fighting = !!a && ['npc', 'bandit', 'animal', 'foe'].includes(a.kind);
     if (inp.clicked && !this.ui.panelOpen) {
       if (this.tool === 'fishing_rod') this.fish(a);
       else if (P.stamina > 2) P.startSwing();
@@ -1190,6 +1194,11 @@ class Game {
     this.nature.pick(o);
     this.give(it, n);
     this.audio.pop();
+    if (NATURE[o.type].sting) {
+      // a smoky torch keeps the bees calm
+      if (this.tool === 'torch') this.ui.toast('The smoke from your torch keeps the bees drowsy.');
+      else { this.player.hurt(4, 'bees'); this.ui.toast('The bees don\'t like that! (A lit torch would calm them.)'); }
+    }
   }
 
   // ----- farming -----
@@ -1676,6 +1685,7 @@ class Game {
       const hour = this.sky.hour;
       this.props.update(dt, P.pos);
       this.people.update(dt, hour);
+      this.chatter.update(dt);
       this.animals.update(dt, P.pos);
       this.horses.update(dt, P.pos);
       this.bandits.update(dt);
