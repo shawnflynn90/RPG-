@@ -6,7 +6,7 @@ import { ITEMS } from '../items/Items.js';
 import { ROLES } from '../systems/Economy.js';
 import { HORSE_PRICE } from './Horses.js';
 
-const JOB = { stablemaster: 'stablemaster who keeps the town\'s horses (sells them for 260 gold)', child: 'child', herbalist: 'herbalist who runs the apothecary', guard: 'town guard', shopkeeper: 'shopkeeper of the general store', smith: 'blacksmith', baker: 'baker', carpenter: 'carpenter', innkeeper: 'innkeeper of the tavern', server: 'server at the tavern', reeve: 'reeve (the town official who keeps the records and sells empty houses)', farmer: 'farmer', woodcutter: 'woodcutter', fisher: 'fisher', labourer: 'labourer', townsfolk: 'townsperson', vendor: 'market vendor', customer: 'customer' };
+const JOB = { stablemaster: 'stablemaster who keeps the town\'s horses (sells them for 260 gold)', child: 'child', herbalist: 'herbalist who runs the apothecary', guard: 'town guard', shopkeeper: 'shopkeeper of the general store', smith: 'blacksmith', baker: 'baker', carpenter: 'carpenter', innkeeper: 'innkeeper of the tavern', server: 'server at the tavern', reeve: 'reeve (the town official who keeps the records and sells empty houses)', hermit: 'old hermit', hunter: 'hunter', peddler: 'travelling peddler', farmer: 'farmer', woodcutter: 'woodcutter', fisher: 'fisher', labourer: 'labourer', townsfolk: 'townsperson', vendor: 'market vendor', customer: 'customer' };
 const DIRS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 const dirTo = (fx, fz, tx, tz) => DIRS[Math.round(((Math.atan2(tx - fx, -(tz - fz)) * 180 / Math.PI + 360) % 360) / 45) % 8];
 
@@ -46,14 +46,15 @@ export class Talk {
     const mem = n.memory.length ? n.memory.slice(-8).map((m) => `- ${m}`).join('\n') : '- You have never met this newcomer before.';
     const disp = `Right now you feel ${g.minds.moodWords(n)}. Let this colour everything you say: an angry person is curt or hostile, a frightened one nervous, a friend warm. Do not suddenly become friendly unless the newcomer earns it in this conversation.`;
     const doing = n.plan?.pose === 'sleep' ? 'you were asleep and have just been woken' : n.plan?.key === 'work' || n.plan?.key === 'stall' ? 'working' : n.plan?.key === 'tavern' ? 'relaxing in the tavern' : n.plan?.key === 'home' ? 'at home' : 'going about your day';
-    return `You are role-playing ${n.name}, ${n.age === 'child' ? (n.female ? 'a little girl of about eight' : 'a little boy of about eight') : n.female ? 'a woman' : 'a man'}${n.age === 'old' ? ' getting on in years' : ''}, the ${JOB[n.job] || n.job} in ${f.t.name}, a ${f.t.label.toLowerCase()} in the peaceful medieval valley of Hearthvale.
+    return `You are role-playing ${n.name}, ${n.age === 'child' ? (n.female ? 'a little girl of about eight' : 'a little boy of about eight') : n.female ? 'a woman' : 'a man'}${n.age === 'old' ? ' getting on in years' : ''}, the ${JOB[n.job] || n.job} ${n.wild ? 'living out on the road near' : 'in'} ${f.t.name}, a ${f.t.label.toLowerCase()} in the medieval valley of Hearthvale.
 Personality: ${n.traits.join(', ') || 'ordinary'}.
 It is ${g.sky.timeString()} on day ${g.sky.day + 1}; you are ${doing}.
 ${f.t.name} has: ${f.shops.join(', ') || 'no shops'}; a market square with a well and stalls; a notice board where people post paid jobs.
 Jobs posted today: ${f.jobs.join('; ') || 'none'}.
 Empty houses the reeve is selling: ${f.sale.join('; ') || 'none'}.
 Nearby places: ${f.near.join('; ')}.
-How life works here (only mention if relevant): anyone may fell trees, mine rocks, farm, build a house anywhere, cook, and open a shop by setting up a counter and stocking it; merchants buy and sell goods; the valley has no wars or monsters.
+How life works here (only mention if relevant): anyone may fell trees, mine rocks, farm, build a house anywhere, cook, and open a shop by setting up a counter and stocking it; merchants buy and sell goods.
+${g.story.persona(n)}${n.wild ? `\nYou don't live in a town: you live at ${g.places.list.find((p) => p.id === n.place)?.name || 'a place by the road'}, out on the road near ${f.t.name}. ${n.lore || ''}` : ''}
 ${this.questLine(n)}The newcomer is ${g.law.repWord(n.town)} in ${f.t.name}${(g.law.bounty[n.town] || 0) > 0 ? ' and is wanted by the guard for crimes here' : ''}.
 The newcomer ${f.owned ? `owns ${f.owned} house(s) in the valley` : 'owns no house yet'}${f.mine.length ? ` and runs these shops: ${f.mine.join(', ')}` : ''}. They have ${g.gold} gold.
 What you remember of the newcomer:
@@ -112,7 +113,7 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
         <div class="dlg-log" id="dlg-log">${this.log.map((l) => (l.me ? `<p class="me">“${esc(l.text)}”</p>` : `<p><b>${esc(l.who)}:</b> ${esc(l.text)}</p>`)).join('')}${this.busy ? '<p class="me">…</p>' : ''}</div>
         <div class="dlg-opts">${this.options.map((o, i) => `<button class="btn" data-act="opt" data-arg="${i}" ${this.busy ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div>
         <div class="field"><input id="dlg-input" type="text" maxlength="200" placeholder="Say anything…" autocomplete="off" /><button class="btn primary" data-act="say">Say</button></div>
-        <div class="dlg-opts">${this.questButtons(n)}${trader ? '<button class="btn" data-act="trade">Trade</button>' : ''}${n.job === 'reeve' ? '<button class="btn" data-act="houses">Houses for sale</button>' : ''}${n.job === 'innkeeper' ? '<button class="btn" data-act="room">Rent a bed (10g)</button>' : ''}${n.job === 'stablemaster' ? `<button class="btn primary" data-act="horse">Buy a horse (${HORSE_PRICE}g)</button>` : ''}${g.business.canHire(n) && g.business.shops().length ? '<button class="btn" data-act="hire">Would you work for me?</button>' : ''}${n.workplace ? '<button class="btn" data-act="fire">You\'re let go</button>' : ''}${n.visitor ? '' : '<button class="btn" data-act="gift">Give a gift</button>'}<button class="btn" data-act="board">Jobs board</button><button class="btn" data-act="bye">Goodbye</button></div>`,
+        <div class="dlg-opts">${g.story.buttons(n)}${this.questButtons(n)}${trader ? '<button class="btn" data-act="trade">Trade</button>' : ''}${n.job === 'reeve' ? '<button class="btn" data-act="houses">Houses for sale</button>' : ''}${n.job === 'innkeeper' ? '<button class="btn" data-act="room">Rent a bed (10g)</button>' : ''}${n.job === 'stablemaster' ? `<button class="btn primary" data-act="horse">Buy a horse (${HORSE_PRICE}g)</button>` : ''}${g.business.canHire(n) && g.business.shops().length ? '<button class="btn" data-act="hire">Would you work for me?</button>' : ''}${n.workplace ? '<button class="btn" data-act="fire">You\'re let go</button>' : ''}${n.visitor ? '' : '<button class="btn" data-act="gift">Give a gift</button>'}<button class="btn" data-act="board">Jobs board</button><button class="btn" data-act="bye">Goodbye</button></div>`,
       after: (body) => {
         const inp = body.querySelector('#dlg-input');
         if (this.draft) inp.value = this.draft;
@@ -141,6 +142,7 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
         },
         hire: () => { g.ui.closePanel(); this.hirePanel(n); },
         fire: () => { g.business.dismiss(n); this.log.push({ me: true, text: 'I won\'t need you at the shop any more.' }, { who: n.name, text: ['Oh. Right. Well, thanks for the work.', 'Hmph. Fine. Your loss.'][Math.floor(Math.random() * 2)] }); },
+        story: (k) => { const lines = g.story.act(n, k); if (lines) this.log.push(...lines); },
         qhear: (id) => { const q = g.quests.list.find((x) => x.id === id); this.log.push({ who: n.name, text: q.text }); this.pendingOffer = q; },
         qaccept: (id) => { const q = g.quests.list.find((x) => x.id === id); g.quests.accept(q); this.log.push({ me: true, text: 'I\'ll do it.' }, { who: n.name, text: 'Thank you! Come back when it\'s done.' }); n.disposition = (n.disposition || 0) + 0.5; this.pendingOffer = null; },
         qdecline: () => { this.log.push({ me: true, text: 'Sorry, not right now.' }, { who: n.name, text: 'Ah well. If you change your mind, you know where to find me.' }); this.pendingOffer = null; },

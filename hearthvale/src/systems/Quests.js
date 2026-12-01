@@ -237,7 +237,7 @@ export class Quests {
 
   update() {
     const g = this.game;
-    if (!this.mats) this.mats = { offer: this.markTexture('!', '#ffd45a'), ready: this.markTexture('?', '#ffd45a'), letter: this.markTexture('✉', '#ffffff') };
+    if (!this.mats) this.mats = { offer: this.markTexture('!', '#ffd45a'), ready: this.markTexture('?', '#ffd45a'), letter: this.markTexture('✉', '#ffffff'), story: this.markTexture('★', '#ffcc33') };
     for (const n of g.people.active) {
       if (!n.body) continue;
       const qs = this.forNpc(n);
@@ -245,6 +245,7 @@ export class Quests {
       if (qs.some((q) => this.ready(q))) kind = 'ready';
       else if (qs.some((q) => q.state === 'offered')) kind = 'offer';
       else if (this.deliverTo(n)) kind = 'letter';
+      else if (g.story?.wants(n)) kind = 'story';
       if (n.down || n.hostile) kind = null;
       if (kind !== n.markKind) {
         if (n.mark) { n.body.grp.remove(n.mark); n.mark = null; }

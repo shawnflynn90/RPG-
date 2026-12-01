@@ -95,6 +95,9 @@ export class UI {
       if (t) extra.push(['!', bearing(t.x, t.z), 'q']);
     }
     for (const c of g.bandits.camps) if (c.found && !g.bandits.cleared(c) && Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 1500) extra.push(['✕', bearing(c.x, c.z), 'red']);
+    const sm = !g.underground && g.story?.marker();
+    if (sm && g.story.step() >= 1) extra.push(['★', bearing(sm.x, sm.z), 'q']);
+    if (g.places?.treasure && !g.underground) extra.push(['✕', bearing(g.places.treasure.x, g.places.treasure.z), 'q']);
     const head = ((-P.yaw * 180 / Math.PI) % 360 + 360) % 360;
     const W = strip.clientWidth || 300;
     const html = [];
@@ -125,8 +128,10 @@ export class UI {
   // the quest you're following, top right
   tracker() {
     const g = this.game, Q = g.quests;
-    let q = Q.list.find((x) => x.id === g.tracked && x.state === 'active') || Q.active()[0];
+    let q = g.tracked === 'story' ? null : Q.list.find((x) => x.id === g.tracked && x.state === 'active') || Q.active()[0];
     let html = '';
+    const S = g.story;
+    if (!q && S && S.step() >= 1 && S.ch !== 'done') { const c = S.chapter(); html = `<b>★ ${esc(c.title)}</b><div>• ${esc(c.goal)}</div>`; }
     if (q) {
       html = `<b>${esc(q.title)}</b>` + q.steps.map((st) => `<div class="${Q.stepDone(q, st) ? 'ok' : ''}">${Q.stepDone(q, st) ? '✓' : '•'} ${esc(Q.progressText(q, st))}</div>`).join('') + (Q.ready(q) ? `<div class="ok">Return to ${esc(q.giverName)}</div>` : '');
     }
@@ -334,6 +339,8 @@ export class UI {
       label(pl.icon, a, b + 5 * dpr, 14, '#4a3520');
       if (V.zoom >= 2.5) label(pl.name, a, b - 9 * dpr, 10, '#4a3520');
     }
+    // buried treasure
+    if (g.places?.treasure) { const [a, b] = P(g.places.treasure.x, g.places.treasure.z); label('✕', a, b + 6 * dpr, 22, '#c8961e'); }
     // the story
     const sm = g.story?.marker?.();
     if (sm) { const [a, b] = P(sm.x, sm.z); label('★', a, b + 6 * dpr, 22, '#d4a017'); if (V.zoom >= 1.2) label(sm.label, a, b - 12 * dpr, 12, '#8a6508'); }

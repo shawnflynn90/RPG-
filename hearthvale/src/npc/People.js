@@ -676,6 +676,8 @@ export class People {
       this.pose(n, dt);
       return;
     }
+    // folk who live out in the wilds keep a simple day: about their place, then indoors at night
+    if (n.wild) { this.wildStep(n, dt, hour); return; }
     n.thinkT = (n.thinkT || 0) - dt;
     if (n.thinkT <= 0) {
       n.thinkT = 1 + Math.random();
@@ -723,6 +725,35 @@ export class People {
       }
     } else {
       n.moving = false;
+      this.notice(n, dt);
+    }
+    this.pose(n, dt);
+  }
+
+  wildStep(n, dt, hour) {
+    const w = n.wild;
+    const night = hour >= 21.5 || hour < 6.5;
+    const spots = w.spots;
+    const k = night ? -1 : Math.floor(hour / 2.5 + w.seed) % spots.length;
+    if (k !== n.wildK) {
+      n.wildK = k;
+      const t = k < 0 ? w.bed : spots[k];
+      n.wildT = t;
+      n.hidden = false;
+    }
+    const t = n.wildT;
+    const dx = t.x - n.x, dz = t.z - n.z, d = Math.hypot(dx, dz);
+    if (d > 0.3) {
+      const m = Math.min(d, 1.5 * dt);
+      n.x += dx / d * m; n.z += dz / d * m;
+      n.y = t.y ?? this.groundY(n.x, n.z, n.y);
+      n.face = Math.atan2(dx, dz); n.moving = true; n.pose = 'walk';
+    } else {
+      n.moving = false;
+      if (t.y !== undefined) n.y = t.y;
+      n.pose = t.pose || 'stand';
+      if (t.face !== undefined && Math.hypot(n.x - this.game.player.pos.x, n.z - this.game.player.pos.z) > 4) n.face = t.face;
+      n.hidden = k < 0 && !w.sleepVisible;
       this.notice(n, dt);
     }
     this.pose(n, dt);

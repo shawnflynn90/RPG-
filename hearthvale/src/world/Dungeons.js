@@ -81,6 +81,7 @@ export class Dungeons {
       if (Math.hypot(gx, gz) < 0.05) { fx = 0; fz = 1; }
       const d = { ...def, idx, x: best.x, z: best.z, y: best.h, fx, fz, Y: -420 - idx * 30 };
       d.front = { x: d.x + fx * 4.5, z: d.z + fz * 4.5 };
+      (w.clearings = w.clearings || []).push({ x: d.x + fx * 2, z: d.z + fz * 2, r: 9 });
       this.list.push(d);
       this.buildMouth(d);
     });

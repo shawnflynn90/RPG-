@@ -157,6 +157,7 @@ export class Nature {
       const x = x0 + (i + 0.15 + r1 * 0.7) * S, z = z0 + (j + 0.15 + r2 * 0.7) * S;
       if (Math.abs(x) > HALF - 20 || Math.abs(z) > HALF - 20) continue;
       if (w.townAt(x, z, 14)) continue;
+      if (w.clearings && w.clearings.some((c) => Math.abs(x - c.x) < c.r && Math.abs(z - c.z) < c.r && Math.hypot(x - c.x, z - c.z) < c.r)) continue;
       const rd = w.roadInfo(x, z);
       if (rd && rd.d < 6) continue;
       const h = w.height(x, z);

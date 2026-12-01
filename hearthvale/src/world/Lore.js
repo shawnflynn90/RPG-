@@ -105,6 +105,11 @@ export const BOOKS = {
     'I have the Ember. The Red Hand carried it out of the hall and never knew what it was. I go now to the Barrow of Kings, to lay it at his feet and break the Kindler\'s Seal. The key is with my lieutenant at the mine, in case I do not come back for it.',
     'If you are reading this, whoever you are: turn back. He is waking.',
   ] },
+  wardenletter: { title: 'A Sealed Letter', author: 'Signed only "W."', color: [0.88, 0.84, 0.72], quest: true, text: [
+    'To the chief of the camp on the east road. Forty crowns, as agreed, for the coal and for your silence. Do not try to sell it: it will not cool, and any smith who sees it will know it.',
+    'Bring the coal-bearer\'s share to the Deepholt Mine by the dark of the moon. My man Gorm keeps the lower galleries. The old passage is open.',
+    'Burn this. W.',
+  ] },
   lostminer: { title: 'Scrawled Notes', author: 'A lost miner', color: [0.55, 0.5, 0.4], skill: 'mining', xp: 20, text: [
     'Third day. Lamp oil low. The new gallery goes down and down, dressed stone now, not ours. There is writing on the walls. Pictures of a king with a hollow crown.',
     'The singing again. Bram went toward it. I did not.',

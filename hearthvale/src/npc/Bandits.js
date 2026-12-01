@@ -174,7 +174,7 @@ export class Bandits {
     // what they were carrying
     g.props.pop('coin_pouch', b.x, b.y + 0.8, b.z, 1);
     for (const [it, p] of LOOT) if (Math.random() < p * (b.job === 'chief' ? 2.5 : 1)) g.props.pop(it, b.x, b.y + 0.8, b.z, 1.2);
-    if (b.job === 'chief') { g.props.pop('coin_pouch', b.x, b.y + 0.8, b.z, 1); g.props.pop(Math.random() < 0.5 ? 'iron_helm' : 'leather_armor', b.x, b.y + 0.8, b.z, 1.2); }
+    if (b.job === 'chief') { g.story?.onChiefKilled(b.camp, b); g.props.pop('coin_pouch', b.x, b.y + 0.8, b.z, 1); g.props.pop(Math.random() < 0.5 ? 'iron_helm' : 'leather_armor', b.x, b.y + 0.8, b.z, 1.2); }
     g.skills.add('combat', b.job === 'chief' ? 60 : 25);
     g.stats.bandits = (g.stats.bandits || 0) + 1;
     const c = this.campOf(b);

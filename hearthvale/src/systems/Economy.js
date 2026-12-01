@@ -22,7 +22,20 @@ export const SHOP_STOCK = {
   produce: ['apple', 'carrot', 'potato', 'berries', 'herbs', 'wheat_seeds', 'carrot_seeds', 'sapling', 'pine_cone'],
   grocer: ['bread', 'egg', 'flour', 'potato', 'wheat', 'mushroom'],
   fishmonger: ['raw_fish', 'cooked_fish', 'fishing_rod', 'raw_meat', 'hide', 'leather'],
+  // out on the roads
+  hermit: ['potion_heal', 'potion_regen', 'potion_calm', 'potion_nightsight', 'lavender', 'sunpetal', 'nightshade', 'frost_lichen', 'honeycomb', 'herbal_tea', 'book_almanac', 'book_kindling', 'book_stones', 'candle'],
+  hunter: ['hide', 'leather', 'wolf_pelt', 'raw_meat', 'roast_meat', 'knife', 'fur_cloak', 'leather_boots', 'leather_cap', 'bear_claw', 'wolf_fang', 'book_tracks', 'potion_stamina', 'torch'],
+  fisher: ['raw_fish', 'cooked_fish', 'smoked_fish', 'salt', 'fishing_rod', 'river_mint', 'book_fishing', 'rope'],
+  waystation: ['hunters_stew', 'stew', 'bread', 'honey_cake', 'ale', 'mead', 'cider', 'roast_meat', 'smoked_fish', 'torch', 'potion_heal'],
+  peddler: ['treasure_map', 'necklace', 'silver_amulet', 'lantern', 'rope', 'book_seventowns', 'book_redhand', 'book_thief', 'book_hearthtable', 'potion_swift', 'potion_shadow', 'mace', 'iron_shield', 'salt', 'candle'],
 };
+// the towns' traders carry a little of the wider world too
+SHOP_STOCK.store.push('book_seventowns', 'book_timber', 'book_farmyear', 'salt', 'honeycomb');
+SHOP_STOCK.smith.push('mace', 'silver_ingot', 'book_smithsecret');
+SHOP_STOCK.apothecary.push('lavender', 'sunpetal', 'salt', 'potion_regen', 'potion_calm', 'book_almanac');
+SHOP_STOCK.innkeeper.push('mead', 'honey_cake', 'hunters_stew', 'book_longwinter', 'book_hearthtable');
+SHOP_STOCK.stablemaster.push('book_horses');
+SHOP_STOCK.fishmonger.push('salt', 'smoked_fish');
 // what each kind of trader will buy from you
 const BUYS = {
   store: (d) => d.cat !== 'quest',
@@ -37,6 +50,11 @@ const BUYS = {
   reeve: () => false,
   stablemaster: (d) => ['carrot', 'apple', 'wheat', 'haybale', 'rope', 'leather'].includes(d.id),
   apothecary: (d) => d.cat === 'reagent' || d.cat === 'potion' || ['herbs', 'mushroom', 'berries'].includes(d.id),
+  hermit: (d) => d.cat === 'reagent' || d.cat === 'potion' || d.cat === 'book' || ['herbs', 'mushroom'].includes(d.id),
+  hunter: (d) => ['hide', 'leather', 'wolf_pelt', 'white_pelt', 'raw_meat', 'bear_claw', 'wolf_fang', 'troll_tusk'].includes(d.id),
+  fisher: (d) => ['raw_fish', 'cooked_fish', 'smoked_fish', 'salt'].includes(d.id),
+  waystation: (d) => d.cat === 'food' || d.cat === 'dish' || d.cat === 'crop',
+  peddler: (d) => d.cat !== 'quest' && d.cat !== 'scenery',
 };
 const SHOP_OF_JOB = { stablemaster: 'stablemaster', herbalist: 'apothecary', shopkeeper: 'store', smith: 'smith', baker: 'baker', carpenter: 'carpenter', innkeeper: 'innkeeper', server: 'server', reeve: 'reeve' };
 
@@ -51,7 +69,7 @@ export class Economy {
     this.day = -1;
   }
 
-  shopOf(n) { return n.stall ? n.shop : SHOP_OF_JOB[n.job] || null; }
+  shopOf(n) { return n.wildShop || (n.stall ? n.shop : SHOP_OF_JOB[n.job] || null); }
   isTrader(n) { const s = this.shopOf(n); return !!s && SHOP_STOCK[s].length > 0; }
   willBuy(n, id) { const s = this.shopOf(n); return !!s && BUYS[s](ITEMS[id]); }
 

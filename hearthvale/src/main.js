@@ -39,6 +39,8 @@ import { Combat, WEAPONS } from './systems/Combat.js';
 import { Dungeons } from './world/Dungeons.js';
 import { Foes } from './npc/Foes.js';
 import { BOOKS, STONES } from './world/Lore.js';
+import { Places } from './world/Places.js';
+import { Story } from './systems/Story.js';
 
 const SAVE_KEY = 'hearthvale-save-v1';
 const SET_KEY = 'hearthvale-settings-v1';
@@ -153,6 +155,8 @@ class Game {
     this.bandits = new Bandits(this);
     this.foes = new Foes(this);
     this.dungeons = new Dungeons(this);
+    this.places = new Places(this);
+    this.story = new Story(this);
     this.perks = {}; this.read = new Set();
     this.holdGhost = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({ color: 0x88ffaa, transparent: true, opacity: 0.35, depthWrite: false }));
     this.holdGhost.visible = false;
@@ -870,6 +874,8 @@ class Game {
     const actions = this.describe(a);
     const dg = this.dungeons.near(P.pos);
     if (dg) actions.unshift({ key: 'E', label: `Enter ${esc(dg.name)}`, fn: () => this.dungeons.enter(dg) });
+    const plc = this.places.near(P.pos);
+    if (plc) actions.unshift({ key: 'E', label: plc.type === 'shrine' ? `Pray at the ${esc(plc.name.toLowerCase())}` : 'Lay a hand on the carved stone', fn: () => this.places.use(plc) });
     if (this.dungeons.atExit(P.pos)) actions.unshift({ key: 'E', label: 'Climb back out', fn: () => this.dungeons.exit() });
     if (actions.length) prompt = actions.map((x) => K(x.key === 'E' ? use : x.key === 'F' ? grab : x.key === 'Click' ? swing : x.key, x.label)).join(' · ');
     if (a && a.kind === 'prop' && a.prop.def.station && !a.prop.def.container && !['counter', 'sign'].includes(a.prop.def.station)) {
@@ -1136,6 +1142,7 @@ class Game {
       return;
     }
     if (a.kind === 'ground' && tool === 'hoe') {
+      if (this.places.dig(a.point)) return;
       if (a.plot) {
         if (a.plot.owner === 'player') { this.farming.plots.delete(`${a.plot.i},${a.plot.j}`); this.farming.dirty = true; this.detail.invalidate(); this.audio.thud(0.4); }
         else { this.law.landUse(a.point.x, a.point.z, 'till'); this.ui.toast('That\'s the town\'s field.'); }
@@ -1627,7 +1634,9 @@ class Game {
         const act = Q.active(), done = Q.list.filter((q) => q.state === 'done');
         const offered = Q.list.filter((q) => q.state === 'offered' && this.visited.has(q.town));
         const tname = (id) => this.world.towns.find((t) => t.id === id)?.name || '';
-        return `<h3>Active</h3>${act.length ? act.map((q) => `<div class="row"><span class="name"><b>${esc(q.title)}</b>${Q.ready(q) ? ' <span class="have">ready to hand in</span>' : ''}<small>${esc(q.giverName)}, ${esc(tname(q.town))}</small>${q.steps.map((st) => `<small>${Q.stepDone(q, st) ? '✓' : '•'} ${esc(Q.progressText(q, st))}</small>`).join('')}<small>Reward: ${q.reward.gold} gold${Object.keys(q.reward.xp || {}).length ? ', ' + Object.entries(q.reward.xp).map(([k, v]) => `${v} ${SKILLS[k].name}`).join(', ') : ''}</small></span><span class="btns"><button class="btn" data-act="track" data-arg="${q.id}">${this.tracked === q.id ? 'Tracking' : 'Track'}</button></span></div>`).join('') : '<p class="note">None yet. Talk to people with a "!" over their heads.</p>'}
+        const sc = this.story.chapter();
+        const story = `<h3>The Cold Hearth</h3><div class="row"><span class="name"><b>★ ${esc(sc.title)}</b><small>${esc(sc.goal)}</small><small>${this.story.ch === 'done' ? 'Complete.' : `Chapter ${this.story.step() + 1} of 7. Marked on your map with a gold star.`}</small></span><span class="btns">${this.story.ch !== 'done' ? `<button class="btn" data-act="track" data-arg="story">${this.tracked === 'story' ? 'Tracking' : 'Track'}</button>` : ''}</span></div>`;
+        return `${story}<h3>Active</h3>${act.length ? act.map((q) => `<div class="row"><span class="name"><b>${esc(q.title)}</b>${Q.ready(q) ? ' <span class="have">ready to hand in</span>' : ''}<small>${esc(q.giverName)}, ${esc(tname(q.town))}</small>${q.steps.map((st) => `<small>${Q.stepDone(q, st) ? '✓' : '•'} ${esc(Q.progressText(q, st))}</small>`).join('')}<small>Reward: ${q.reward.gold} gold${Object.keys(q.reward.xp || {}).length ? ', ' + Object.entries(q.reward.xp).map(([k, v]) => `${v} ${SKILLS[k].name}`).join(', ') : ''}</small></span><span class="btns"><button class="btn" data-act="track" data-arg="${q.id}">${this.tracked === q.id ? 'Tracking' : 'Track'}</button></span></div>`).join('') : '<p class="note">None yet. Talk to people with a "!" over their heads.</p>'}
           ${offered.length ? `<h3>Heard about</h3>${offered.map((q) => `<div class="row"><span class="name">${esc(q.title)}<small>Ask ${esc(q.giverName)} in ${esc(tname(q.town))}</small></span></div>`).join('')}` : ''}
           ${done.length ? `<h3>Done</h3>${done.map((q) => `<div class="row"><span class="name">${esc(q.title)}<small>${esc(q.giverName)}, ${esc(tname(q.town))}</small></span></div>`).join('')}` : ''}`;
       },
@@ -1671,6 +1680,9 @@ class Game {
       this.horses.update(dt, P.pos);
       this.bandits.update(dt);
       this.dungeons.update(dt);
+      this.places.update(dt);
+      this.storyT = (this.storyT || 0) - dt;
+      if (this.storyT <= 0) { this.storyT = 1; this.story.update(); }
       this.foes.update(dt);
       this.stealth.update(dt);
       this.hints.update(dt);
