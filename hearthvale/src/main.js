@@ -33,6 +33,7 @@ import { Animals } from './npc/Animals.js';
 import { Talk } from './npc/Talk.js';
 import { Lives } from './npc/Lives.js';
 import { Voice } from './npc/Voice.js';
+import { Signs } from './build/Signs.js';
 import { Player } from './player/Player.js';
 import { Audio } from './audio/Audio.js';
 import { UI, esc } from './ui/UI.js';
@@ -177,6 +178,9 @@ class Game {
     this.places = new Places(this);
     this.bandits.placeExtra(12);
     this.places.shore();
+    // painted trade signs by every shop door
+    this.signs = new Signs(this);
+    this.signs.build();
     this.story = new Story(this);
     this.chatter = new Chatter(this);
     this.travellers = new Travellers(this);
@@ -1832,6 +1836,7 @@ class Game {
       this.guard('bandits', () => this.bandits.update(dt));
       this.guard('dungeons', () => this.dungeons.update(dt));
       this.guard('places', () => this.places.update(dt));
+      this.guard('signs', () => this.signs.update(dt));
       this.storyT = (this.storyT || 0) - dt;
       if (this.storyT <= 0) { this.storyT = 1; this.guard('story', () => this.story.update()); }
       this.guard('foes', () => this.foes.update(dt));
