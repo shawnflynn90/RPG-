@@ -5,6 +5,7 @@ import { Geo, C } from '../core/Geo.js';
 import { BOOKS } from '../world/Lore.js';
 
 const H = Math.PI / 2;
+const RUST = [0.5, 0.3, 0.18];
 const BRASS = [0.78, 0.6, 0.28], LEATHER = [0.36, 0.22, 0.13], ASH = [0.62, 0.47, 0.3], STEEL = [0.78, 0.8, 0.84], DARKSTEEL = [0.5, 0.52, 0.56];
 
 // ---------- model helpers ----------
@@ -179,6 +180,23 @@ export const ITEMS = {
     g.box(0.015, 0.02, 0.06, { x: -0.005, y: 0.016, color: BRASS });
     g.cyl(0.016, 0.014, 0.11, 7, { x: -0.07, y: 0.016, rz: H, color: [0.42, 0.28, 0.16] });
   }, view: { ry: 0.9 } },
+  // hand-me-downs: what folk give a newcomer who turns up with nothing. They work like the real thing, only worse.
+  rusty_dagger: { name: 'Rusty dagger', w: 0.4, value: 6, cat: 'tool', tool: 'knife', desc: 'Pitted with rust, but it still has a point.', model: (g) => {
+    flat(g, [0.0, -0.018, 0.22, -0.01, 0.27, 0.0, 0.22, 0.01, 0.0, 0.018], 0.008, 0.012, RUST, 0.02);
+    g.box(0.016, 0.02, 0.07, { x: -0.005, y: 0.016, color: [0.4, 0.33, 0.25] });
+    g.cyl(0.016, 0.015, 0.1, 6, { x: -0.065, y: 0.016, rz: H, color: [0.3, 0.22, 0.15] });
+  }, view: { ry: 0.9 } },
+  old_axe: { name: 'Old hatchet', w: 1.6, value: 12, cat: 'tool', tool: 'axe', power: 0.7, desc: 'A worn edge on a split handle. It\'ll do, slowly.', model: (g) => {
+    handle(g, -0.34, 0.36, 0.018);
+    g.box(0.1, 0.045, 0.045, { x: 0.3, y: 0.023, color: RUST });
+    flat(g, [0.26, 0.02, 0.34, 0.02, 0.36, 0.07, 0.4, 0.14, 0.2, 0.14, 0.25, 0.07], 0.028, 0.01, RUST);
+  }, view: { ry: 0 } },
+  old_pickaxe: { name: 'Worn pickaxe', w: 2.6, value: 15, cat: 'tool', tool: 'pickaxe', power: 0.7, desc: 'Blunted points and a wobbly head. It still bites rock.', model: (g) => {
+    handle(g, -0.4, 0.4, 0.02);
+    g.box(0.07, 0.06, 0.08, { x: 0.37, y: 0.03, color: RUST });
+    g.cone(0.03, 0.24, 6, { x: 0.37, y: 0.03, z: 0.16, rx: H + 0.15, color: RUST });
+    g.cone(0.03, 0.22, 6, { x: 0.37, y: 0.03, z: -0.15, rx: -H - 0.15, color: RUST });
+  }, view: { ry: 0 } },
   torch: { name: 'Torch', w: 0.6, value: 6, cat: 'tool', tool: 'torch', model: (g) => {
     handle(g, -0.3, 0.2, 0.02, C.bark);
     g.cyl(0.04, 0.035, 0.13, 8, { x: 0.24, y: 0.04, rz: H, color: [0.55, 0.48, 0.35] });
@@ -527,6 +545,9 @@ export const RECIPES = [
 
 export const FIRE_STATIONS = new Set(['campfire', 'stove', 'oven', 'furnace']);
 export const TIMED_STATIONS = new Set(['campfire', 'stove', 'oven', 'furnace', 'quern', 'tanning', 'brewing']);
+
+// what kind of tool an item is (a rusty dagger is still a knife)
+export function toolKind(id) { return (id && ITEMS[id]?.tool) || id; }
 
 export function recipesAt(station) {
   return RECIPES.filter((r) => (Array.isArray(r.at) ? r.at.includes(station) : r.at === station));

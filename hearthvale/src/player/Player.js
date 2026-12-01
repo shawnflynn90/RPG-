@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { clamp, lerp } from '../core/math.js';
 import { HALF, WATER, DEEP } from '../world/World.js';
 import { Geo, C } from '../core/Geo.js';
-import { ITEMS } from '../items/Items.js';
+import { ITEMS, toolKind } from '../items/Items.js';
 
 const ITEM_VIEW = {};
 for (const [k, d] of Object.entries(ITEMS)) if (d.view) ITEM_VIEW[k] = d.view.ry || 0;
@@ -359,7 +359,7 @@ export class Player {
     const g = this.game;
     const chained = g.time - (this.lastSwingEnd ?? -9) < 0.55;
     const combo = power ? 0 : chained ? (this.attack?.combo || 1) % 3 + 1 : 1;
-    const t = g.tool;
+    const t = toolKind(g.tool);
     const blade = t === 'sword' || t === 'silver_sword' || t === 'emberblade';
     const fighting = this.game.combat?.fighting;
     let motion = 'punch';
@@ -487,16 +487,17 @@ export class Player {
     // item models lie along +x with the handle at -x: stand the tool up so the handle runs through the fist,
     // with the head above it pointing forward
     const sc = 0.72;
-    this.toolMesh.rotation.set(0, Math.PI + (ITEM_VIEW[id] || 0), Math.PI / 2);
+    const kind = toolKind(id);
+    this.toolMesh.rotation.set(0, Math.PI + (ITEM_VIEW[id] ?? ITEM_VIEW[kind] ?? 0), Math.PI / 2);
     this.toolMesh.scale.setScalar(sc);
     const bb = this.toolMesh.geometry.boundingBox;
     const len = bb.max.x - bb.min.x;
-    const gx = bb.min.x + len * (GRIP[id] ?? 0.25);
+    const gx = bb.min.x + len * (GRIP[id] ?? GRIP[kind] ?? 0.25);
     // the handle's own height off the ground in the model is where its axis is
     const hy = Math.min(0.03, (bb.max.y - bb.min.y) / 2);
     this.toolMesh.position.set(-hy * sc, -gx * sc, -0.045);
     this.toolTop = (bb.max.x - gx) * sc;
-    const two = TWO_HANDS[id];
+    const two = TWO_HANDS[id] ?? TWO_HANDS[kind];
     this.left.visible = two !== undefined;
     if (two !== undefined) this.left.position.set(0, -(gx - (bb.min.x + len * two)) * sc, 0);
   }

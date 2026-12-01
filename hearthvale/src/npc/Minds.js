@@ -2,7 +2,7 @@
 // disposition) that rise with what happens to them or what they see, and fade with time. Their mood
 // decides how they greet you, what they say in passing, whether they'll trade, and how a confrontation
 // goes. News travels: what you did spreads through a town as gossip within the hour.
-import { ITEMS } from '../items/Items.js';
+import { ITEMS, toolKind } from '../items/Items.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const KIND = ['kind', 'gentle', 'cheerful'];
@@ -187,7 +187,7 @@ export class Minds {
     const g = this.game, P = g.player, people = g.people;
     this.init(n);
     const kind = n.traits.some((t) => KIND.includes(t)) ? 0.15 : 0, hard = n.traits.some((t) => HARD.includes(t)) ? 0.15 : 0;
-    const armed = !g.held && ['sword', 'axe', 'pickaxe'].includes(g.tool);
+    const armed = !g.held && ['sword', 'axe', 'pickaxe', 'knife', 'mace', 'silver_sword', 'emberblade'].includes(toolKind(g.tool));
     const combat = g.skills.level('combat'), trade = g.skills.level('trading') * 0.5 + g.skills.level('speech') * 1.5;
     const guard = n.job === 'guard';
     const r = Math.random();

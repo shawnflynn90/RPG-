@@ -160,7 +160,8 @@ export class Story {
       this.advance('proof');
       return [me('The reeve sent me. The Hearth has gone cold.'),
         say('Gone cold, has it. I felt it, a few nights back. Like a door left open somewhere.'),
-        say('I\'ll tell you what I know, but I\'ll not waste it on someone who won\'t last a night in the woods. Bring me two glowcaps, from the deep forest where they glow after dark, and a wolf\'s fang. Then we\'ll talk.')];
+        say('I\'ll tell you what I know, but I\'ll not waste it on someone who won\'t last a night in the woods. Bring me two glowcaps, from the deep forest where they glow after dark, and a wolf\'s fang. Then we\'ll talk.'),
+        ...g.quests.supply({ tools: ['weapon', 'torch'] }).map(say)];
     }
     if (this.ch === 'proof' && k === 'remind') return [me('What did you need again?'), say('Two glowcaps and a wolf fang. Glowcaps grow where the forest is darkest; you\'ll see them shine at night. Wolves you\'ll find without looking, after dark.')];
     if (this.ch === 'proof' && k === 'give') {
@@ -170,13 +171,15 @@ export class Story {
       this.camp = (camps[0] || g.bandits.camps[0]).id;
       g.give('book_kindling'); g.give('potion_nightsight');
       g.skills.add('alchemy', 30);
+      const kit = g.quests.supply({ tools: ['weapon'], mats: { potion_heal: 1 }, gold: 30 });
       this.advance('camp');
       const c = this.campDef();
       return [me('I\'ve brought what you asked for.'),
         say('Hm. Good glowcaps. Fresh. Sit down, then.'),
         say('The Ember fell from the sky before there were towns here. Aldra found it and lit the Hearth with it. The old hill-kings wanted it for themselves; their last, Morvane, the Hollow King, came down for it and lost, and they sealed him in the Barrow of Kings with all his dead. The coal and the cold, see. They\'ve always pulled against each other.'),
         say(`Now: who\'d steal the Ember? Not a thief who knew what it was. The Red Hand have been spending old coin lately, barrow-crowns, faces nobody\'s seen for three hundred years. Someone\'s paying them out of a grave. Start with ${c?.name || 'their nearest camp'}. Take the chief\'s purse and see what else is in it.`),
-        say('Take this book; it\'s the story as the reeve\'s grandfather wrote it. And a nightsight elixir. You\'ll want it, where this is going.')];
+        say('Take this book; it\'s the story as the reeve\'s grandfather wrote it. And a nightsight elixir. You\'ll want it, where this is going.'),
+        ...kit.map(say)];
     }
     if (k === 'advice') {
       const tips = {
@@ -185,7 +188,8 @@ export class Story {
         barrow: 'The dead don\'t feel iron much. Silver bites them; so does fire. A bane oil on your blade helps. And whatever he says to you down there, don\'t listen.',
         ret: 'You\'ve got it? Then get it home before it cools. Go!',
       }[this.ch] || 'Keep your fire lit and your boots dry.';
-      return [me('Any advice, old man?'), say(tips)];
+      const need = { camp: { tools: ['weapon'], mats: { potion_heal: 1 } }, mine: { tools: ['weapon', 'torch'], mats: { potion_heal: 1 } }, barrow: { tools: ['weapon', 'torch'], mats: { potion_heal: 2 } } }[this.ch];
+      return [me('Any advice, old man?'), say(tips), ...(need ? g.quests.supply(need).map(say) : [])];
     }
     if (this.ch === 'ret' && k === 'ember') {
       g.inv.take('ember', 1);
@@ -243,7 +247,7 @@ export class Story {
         setTimeout(() => g.hints.show('story'), 25000);
       }
     }
-    if (this.ch === 'camp' && g.inv.count('book_wardenletter')) { g.ui.toast('A sealed letter from the chief\'s purse, signed only "W". Read it in your pack.'); this.advance('mine'); }
+    if (this.ch === 'camp' && g.inv.count('book_wardenletter')) { g.ui.toast('A sealed letter from the chief\'s purse, signed only "W". Read it in your pack.'); this.advance('mine'); this.mineKit(); }
     if (this.ch === 'mine' && g.inv.count('barrow_key')) this.advance('barrow');
     if (this.ch === 'barrow' && g.inv.count('ember')) { g.ui.toast('The Ember. Warm in your hand, like something alive.'); this.advance('ret'); }
   }
@@ -253,8 +257,15 @@ export class Story {
     if (this.ch === 'camp' && campId === this.camp) this.game.props.pop('book_wardenletter', b.x, b.y + 0.8, b.z, 1);
   }
 
+  // the Deepholt is dark: the chief had a torch and a draught on him, if you've none of your own
+  mineKit() {
+    const g = this.game;
+    if (!g.quests.hasTool('torch') && !g.stats.kit?.torch) { (g.stats.kit = g.stats.kit || {}).torch = true; g.give('torch'); g.ui.toast('Among the chief\'s things: a torch. You\'ll want it underground.'); }
+    if (!g.inv.count('potion_heal')) g.give('potion_heal');
+  }
+
   onRead(key) {
-    if (key === 'wardenletter' && this.ch === 'camp') this.advance('mine');
+    if (key === 'wardenletter' && this.ch === 'camp') { this.advance('mine'); this.mineKit(); }
   }
 
   serialize() { return { ch: this.ch, camp: this.camp, pro: this.pro }; }

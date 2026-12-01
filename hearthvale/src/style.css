@@ -198,6 +198,7 @@ button { font: inherit; cursor: pointer; }
 .jlist .jq { display: block; width: 100%; text-align: left; background: none; border: 1px solid transparent; border-radius: 6px; color: var(--ink); font: inherit; font-size: 14px; padding: 6px 8px; cursor: pointer; }
 .jlist .jq:hover { background: rgba(255,255,255,0.05); }
 .jlist .jq.on { background: rgba(232,182,90,0.14); border-color: rgba(232,182,90,0.4); }
+.jlist .jq .jwho { display: block; font-size: 11px; opacity: 0.6; margin-top: 1px; }
 .jlist .jq.done { color: var(--ink-dim); }
 .jdetail .jt { font-family: var(--font); font-weight: 500; font-size: 22px; margin: 0 0 2px; }
 .jdetail .jw { color: var(--ink-dim); margin: 0 0 8px; font-size: 14px; }

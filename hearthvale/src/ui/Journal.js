@@ -53,6 +53,7 @@ export class Journal {
     switch (s.type) {
       case 'deliver': return (Array.isArray(s.item) ? s.item : [s.item]).map((i) => this.itemHow(i)).join(' Or: ');
       case 'make': return this.itemHow(s.item);
+      case 'fetch': return `It's ${q.cache?.where || 'out in the woods'}: the ✕ on your map. Open the chest and take what's inside.`;
       case 'kill': return { wolf: 'Wolves hunt in the deep forests and hills, mostly at night. Fight with your back to a tree.', boar: 'Boars root about the woods near the farms. They charge when hurt: step aside.', bear: 'Bears guard patches of deep forest.', spider: 'Giant spiders live in the caves.', skeleton: 'The restless dead lie in the barrows.' }[s.kind] || 'Look in the wilds.';
       case 'craftAt': return 'Forge something at an anvil: the smithy in town has one, or build your own at a workbench.';
       case 'sales': return 'Craft a shop counter at a workbench, set it down, put goods in it (E) and open it. Customers come by day.';
@@ -85,7 +86,9 @@ export class Journal {
         steps: q.steps.map((s) => ({ text: Q.progressText(q, s), done: Q.stepDone(q, s), how: Q.stepDone(q, s) ? '' : this.stepHow(q, s) })).concat(Q.ready(q) ? [{ text: `Go back to ${q.giverName} for your reward`, done: false, how: 'They\'re marked on your map.' }] : []),
         reward: q.reward, q });
     }
-    for (const q of Q.list.filter((x) => x.state === 'offered' && (g.visited.has(x.town) || x.giver.startsWith('wild_')))) {
+    // favours you've heard of: in towns you've been to, and from roadside folk whose places you've found
+    const found = (q) => { const n = g.places.residents.find((p) => p.id === q.giver); return !!n && !!g.places.state[n.place]?.seen; };
+    for (const q of Q.list.filter((x) => x.state === 'offered' && (x.giver.startsWith('wild_') ? found(x) : g.visited.has(x.town)))) {
       out.push({ id: q.id, group: 'Heard about', title: q.title, who: `${q.giverName}${tname(q.town) ? `, ${tname(q.town)}` : ''}`, text: q.text, steps: [{ text: `Talk to ${q.giverName} to take it on`, done: false, how: `Look for the "!" over their head in ${tname(q.town) || 'the wilds'}.` }], reward: q.reward, q, offered: true });
     }
     for (const q of Q.list.filter((x) => x.state === 'done')) out.push({ id: q.id, group: 'Done', title: q.title, who: q.giverName, text: q.text, steps: [], done: true, q });
@@ -114,7 +117,7 @@ export class Journal {
         let left = '', grp = '';
         for (const e of list) {
           if (e.group !== grp) { grp = e.group; left += `<h3>${esc(grp)}</h3>`; }
-          left += `<button class="jq ${e.id === this.sel ? 'on' : ''} ${e.done ? 'done' : ''}" data-act="sel" data-arg="${esc(e.id)}">${this.isTracked(e.id) ? '◆ ' : ''}${esc(e.title)}${e.ready ? ' <span class="have">✓</span>' : ''}</button>`;
+          left += `<button class="jq ${e.id === this.sel ? 'on' : ''} ${e.done ? 'done' : ''}" data-act="sel" data-arg="${esc(e.id)}">${this.isTracked(e.id) ? '◆ ' : ''}${esc(e.title)}${e.ready ? ' <span class="have">✓</span>' : ''}${e.offered ? `<small class="jwho">${esc((e.who || '').split(',')[0])}</small>` : ''}</button>`;
         }
         if (!list.length) left = '<p class="note">Nothing yet. People with a "!" over their heads need a hand.</p>';
         let right = '';

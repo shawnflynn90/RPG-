@@ -95,7 +95,8 @@ export class UI {
     const q = g.quests.list.find((x) => x.id === g.tracked && x.state === 'active') || g.quests.active()[0];
     if (q) {
       let t = null;
-      if (q.spot && !g.quests.ready(q)) t = q.spot;
+      if (g.quests.fetching(q)) t = q.cache;
+      else if (q.spot && !g.quests.ready(q)) t = q.spot;
       else { const tw = g.world.towns.find((tt) => tt.id === (q.key === 'letter' ? g.towns.people.find((p) => p.id === q.to)?.town : q.town)); if (tw) t = tw; }
       if (t) extra.push(['!', bearing(t.x, t.z), 'q']);
     }
@@ -364,12 +365,14 @@ export class UI {
     // quests
     for (const q of g.quests.active()) {
       let tx = null, tz = null;
-      if (q.spot && !g.quests.ready(q) && !(q.key === 'locket' && g.inv.count('locket'))) { tx = q.spot.x; tz = q.spot.z; }
+      const fetching = g.quests.fetching(q);
+      if (fetching) { tx = q.cache.x; tz = q.cache.z; }
+      else if (q.spot && !g.quests.ready(q) && !(q.key === 'locket' && g.inv.count('locket'))) { tx = q.spot.x; tz = q.spot.z; }
       else if (q.key === 'letter') { const n = g.towns.people.find((p) => p.id === q.to); const t = g.world.towns.find((tt) => tt.id === n?.town); if (t) { tx = t.x; tz = t.z; } }
       else if (g.quests.ready(q)) { const t = g.world.towns.find((tt) => tt.id === q.town); tx = t.x; tz = t.z; }
       if (tx === null) continue;
       const [a, b] = P(tx, tz);
-      label(q.key === 'locket' ? '✕' : '!', a + 12 * dpr, b + 6 * dpr, 18, '#b8860b');
+      label(q.key === 'locket' || fetching ? '✕' : '!', a + 12 * dpr, b + 6 * dpr, 18, '#b8860b');
     }
     for (const pin of this.mapPins) { const [a, b] = P(pin.x, pin.z); label('📍', a, b, 16, '#c0392b'); }
     // you

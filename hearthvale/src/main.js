@@ -8,7 +8,7 @@ import { Terrain } from './world/Terrain.js';
 import { Sky } from './world/Sky.js';
 import { Nature, NATURE } from './world/Nature.js';
 import { Collision } from './world/Collision.js';
-import { ITEMS, RECIPES, recipesAt, buildItemModels, FIRE_STATIONS, TIMED_STATIONS } from './items/Items.js';
+import { ITEMS, RECIPES, toolKind, recipesAt, buildItemModels, FIRE_STATIONS, TIMED_STATIONS } from './items/Items.js';
 import { Props } from './items/Props.js';
 import { Inventory } from './items/Inventory.js';
 import { Building, PIECES, BUILD_ORDER } from './build/Building.js';
@@ -50,9 +50,11 @@ import { Crowd } from './systems/Crowd.js';
 const SAVE_KEY = 'hearthvale-save-v1';
 const SET_KEY = 'hearthvale-settings-v1';
 const $ = (s) => document.querySelector(s);
-const TOOLS = ['axe', 'pickaxe', 'hammer', 'hoe', 'fishing_rod', 'sword', 'silver_sword', 'mace', 'emberblade', 'knife', 'torch'];
+const TOOLS = ['axe', 'pickaxe', 'hammer', 'hoe', 'fishing_rod', 'sword', 'silver_sword', 'mace', 'emberblade', 'knife', 'torch', 'old_axe', 'old_pickaxe', 'rusty_dagger'];
 // how hard each tool hits a person or an animal
-const DAMAGE = { sword: 18, silver_sword: 20, mace: 17, emberblade: 27, axe: 12, pickaxe: 11, knife: 10, hammer: 8, hoe: 7, fishing_rod: 3, torch: 6 };
+// how much you can carry: logs are 12 kg apiece, so enough for a proper load of timber
+const BASE_CARRY = 120, PACK_CARRY = 200;
+const DAMAGE = { sword: 18, silver_sword: 20, mace: 17, emberblade: 27, axe: 12, pickaxe: 11, knife: 10, rusty_dagger: 7, old_axe: 9, old_pickaxe: 8, hammer: 8, hoe: 7, fishing_rod: 3, torch: 6 };
 // some blades bite the restless dead
 const VS_UNDEAD = { silver_sword: 2, emberblade: 1.8, mace: 1.3, torch: 1.5 };
 const GOALS = [
@@ -141,7 +143,7 @@ class Game {
     this.nature = new Nature(this.world, this.scene, this.mat);
     this.itemModels = buildItemModels();
     this.props = new Props(this);
-    this.inv = new Inventory(50);
+    this.inv = new Inventory(BASE_CARRY);
     this.building = new Building(this);
     this.towns = new Towns(this);
     this.farming = new Farming(this);
@@ -322,7 +324,7 @@ class Game {
     for (const k of Object.keys(this.gear)) if (k !== 'pack' && !ITEMS[this.gear[k]]?.gear) delete this.gear[k];
     if (this.tool && !ITEMS[this.tool]) this.tool = null;
     if (!Number.isFinite(this.gold)) this.gold = 0;
-    if (this.gear.pack) this.inv.capacity = 80;
+    this.inv.capacity = this.gear.pack ? PACK_CARRY : BASE_CARRY;
     this.recalcHealth();
     const p = this.player;
     const sp = s.player || {};
@@ -976,7 +978,8 @@ class Game {
     // tool swing. With a weapon, keeping the button held after a swing winds up a power attack;
     // with a tool on a tree or a rock, holding just keeps on chopping.
     const C = this.combat;
-    const fighting = WEAPONS[this.tool] && (!a || ['npc', 'bandit', 'animal', 'foe'].includes(a.kind) || this.tool === 'sword' || this.tool === 'knife');
+    const kind = toolKind(this.tool);
+    const fighting = WEAPONS[kind] && (!a || ['npc', 'bandit', 'animal', 'foe'].includes(a.kind) || kind === 'sword' || kind === 'knife');
     C.fighting = !!a && ['npc', 'bandit', 'animal', 'foe'].includes(a.kind);
     if (inp.clicked && !this.ui.panelOpen) {
       if (this.tool === 'fishing_rod') this.fish(a);
@@ -995,7 +998,7 @@ class Game {
   describe(a) {
     const out = [];
     if (!a) return out;
-    const tool = this.tool;
+    const tool = toolKind(this.tool);
     const add = (key, label, fn) => out.push({ key, label, fn });
     switch (a.kind) {
       case 'prop': {
@@ -1046,7 +1049,7 @@ class Game {
         else if (this.economy.isTrader(n) && !n.visitor) add('F', 'Trade', () => this.openTrade(n));
         break;
       }
-      case 'animal': add('Click', `${a.animal.def.hunter || a.animal.angry ? 'Fight' : 'Hunt'} the ${a.animal.def.name}${tool && DAMAGE[tool] >= 10 ? '' : ' <small>(a sword or axe works best)</small>'}`, () => {}); break;
+      case 'animal': add('Click', `${a.animal.def.hunter || a.animal.angry ? 'Fight' : 'Hunt'} the ${a.animal.def.name}${tool && (DAMAGE[this.tool] ?? DAMAGE[tool]) >= 10 ? '' : ' <small>(a sword or axe works best)</small>'}`, () => {}); break;
       case 'nature': {
         const o = a.obj, def = NATURE[o.type];
         if (this.nature.canPick(o)) add('E', `Pick ${ITEMS[def.pick[0]].name.toLowerCase()}`, () => this.pickNature(o));
@@ -1139,7 +1142,7 @@ class Game {
 
   // ----- tool impacts (called at the moment the swing lands) -----
   onSwingHit() {
-    const a = this.aim(3.4), tool = this.tool, P = this.player, S = this.skills;
+    const a = this.aim(3.4), tool = toolKind(this.tool), P = this.player, S = this.skills;
     if (!a) return;
     if (a.kind === 'nature') {
       const o = a.obj, def = NATURE[o.type];
@@ -1148,7 +1151,7 @@ class Game {
       const skill = tool === 'axe' ? 'woodcutting' : 'mining';
       if (tool === 'axe') this.audio.chop(); else this.audio.mine();
       this.nature.shake(o, P.pos.x, P.pos.z);
-      o.hp -= S.power(skill) * this.alchemy.strengthMult();
+      o.hp -= S.power(skill) * this.alchemy.strengthMult() * (ITEMS[this.tool]?.power ?? 1);
       S.add(skill, 2);
       this.chips(a.point, tool === 'axe' ? [0.75, 0.6, 0.4] : [0.6, 0.6, 0.6]);
       if (tool === 'pickaxe' && o.hp > 0 && Math.random() < 0.3) this.props.pop(def.drops[0][0], a.point.x, a.point.y, a.point.z, 1.5);
@@ -1201,7 +1204,7 @@ class Game {
       }
       return;
     }
-    const dmg = (DAMAGE[tool] || 4) * (1 + (S.level('combat') - 1) * 0.08) * this.alchemy.strengthMult() * (1 + this.perk('damage')) * (a.kind === 'foe' ? 1 : this.alchemy.baneMult(false));
+    const dmg = (DAMAGE[this.tool] ?? DAMAGE[tool] ?? 4) * (1 + (S.level('combat') - 1) * 0.08) * this.alchemy.strengthMult() * (1 + this.perk('damage')) * (a.kind === 'foe' ? 1 : this.alchemy.baneMult(false));
     if (a.kind === 'animal') {
       if (this.animals.hit(a.animal, this.combat.onHit(a.animal, dmg))) this.stats.hunted = (this.stats.hunted || 0) + 1;
       else S.add('combat', 1);
@@ -1391,7 +1394,7 @@ class Game {
         readmap: () => { this.places?.readMap(); return null; },
         drink: (id) => { if (!this.inv.take(id)) return null; this.audio.splash(); return this.alchemy.drink(id); },
         taste: (id) => { if (!this.inv.take(id)) return null; this.audio.eat(); return this.alchemy.taste(id); },
-        wear: () => { this.inv.take('leather_pack'); this.gear = { ...(this.gear || {}), pack: true }; this.inv.capacity = 80; this.ui.toast('You can carry much more now.'); return null; },
+        wear: () => { this.inv.take('leather_pack'); this.gear = { ...(this.gear || {}), pack: true }; this.inv.capacity = PACK_CARRY; this.ui.toast('You can carry much more now.'); return null; },
       },
     });
   }
@@ -1441,7 +1444,7 @@ class Game {
     const theirs = p.town && p.owner !== 'player' && p.town !== 'bandits';
     this.ui.open({
       id: 'box', title: p.def.name,
-      sub: theirs ? 'This belongs to someone in town.' : 'Your storage',
+      sub: d.cache ? 'Left out here for you.' : theirs ? 'This belongs to someone in town.' : 'Your storage',
       body: () => `<div class="cols"><div><h3>Inside</h3>${Object.keys(d.items).length ? Object.entries(d.items).map(([id, n]) => `<div class="row"><span class="name">${esc(ITEMS[id].name)} ×${n}</span><span class="btns"><button class="btn" data-act="take" data-arg="${id}">Take</button><button class="btn" data-act="takeall" data-arg="${id}">All</button></span></div>`).join('') : '<p class="note">Empty.</p>'}</div>
         <div><h3>Your pack</h3>${this.inv.list().filter((id) => !ITEMS[id].bulky).map((id) => `<div class="row"><span class="name">${esc(ITEMS[id].name)} ×${this.inv.count(id)}</span><span class="btns"><button class="btn" data-act="put" data-arg="${id}">Put</button><button class="btn" data-act="putall" data-arg="${id}">All</button></span></div>`).join('') || '<p class="note">Nothing to store.</p>'}</div></div>`,
       actions: {
@@ -1836,7 +1839,7 @@ class Game {
       this.guard('law', () => this.law.update(dt));
       this.guard('minds', () => this.minds.update(dt));
       this.guard('alchemy', () => this.alchemy.update(dt));
-      this.inv.capacity = (this.gear?.pack ? 80 : 50) + this.alchemy.carryBonus() + this.perk('carry');
+      this.inv.capacity = (this.gear?.pack ? PACK_CARRY : BASE_CARRY) + this.alchemy.carryBonus() + this.perk('carry');
       this.guard('quests', () => this.quests.update());
       this.guard('skills', () => this.skills.update(dt));
       this.guard('ui', () => this.ui.tracker());

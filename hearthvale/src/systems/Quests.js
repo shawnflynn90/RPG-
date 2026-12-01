@@ -2,8 +2,9 @@
 // Each quest has steps (bring something, hunt something, build or make something, carry a letter) and
 // pays in gold, experience and goodwill. New favours turn up as you finish old ones.
 import * as THREE from 'three';
-import { ITEMS } from '../items/Items.js';
+import { ITEMS, toolKind } from '../items/Items.js';
 import { SKILLS } from './Skills.js';
+import { WEAPONS } from './Combat.js';
 
 const T = {
   firewood: { title: 'Firewood for the Winter', jobs: ['townsfolk', 'labourer', 'farmer'], old: true,
@@ -108,6 +109,63 @@ const T = {
     steps: [{ type: 'carry' }], reward: { gold: 30, xp: { trading: 25 }, rep: 3 } },
 };
 
+// What each favour needs that a newcomer may not have. When you take it on, whoever asked makes sure you can
+// actually do it: the tools you lack (handed down once: lose them and that's your lookout), just enough
+// material for whatever you're asked to make, and coin up front for the dangerous ones. A few keep their
+// spare gear out in the woods instead, and you go and fetch it.
+//   tools: 'weapon' | 'axe' | 'pickaxe' | 'hammer' | 'hoe' | 'fishing_rod' | 'torch'
+const KIT = {
+  firewood: { tools: ['axe'] },
+  flour: { mats: { wheat: 6 }, gold: 15, say: 'Here\'s the last of my grain, six sheaves. Any farmer will sell you the rest, and there\'s coin for it.' },
+  wolves: { tools: ['weapon'], cache: { what: 'my father\'s old dagger', place: 'a chest under the lightning-split oak', step: '{who}\'s father\'s old dagger, in a chest under a lightning-split oak' } },
+  home: { tools: ['hammer'], mats: { log: 3, plank: 10 }, gold: 30, say: 'Planks and logs to make a start, and a little coin. Or save it towards one of the empty houses.' },
+  business: { mats: { counter: 1 }, gold: 20, say: 'Have my old shop counter, it\'s just gathering dust. Set it down anywhere, fill it, and see what sells.' },
+  apprentice: { tools: ['pickaxe'], mats: { iron_ore: 6, firewood: 3, stick: 1 }, say: 'Six lumps of ore, firewood for the furnace and a stick for a handle. That\'s just enough, so don\'t waste any. If you want more, the hills are full of ore.' },
+  feast: { mats: { carrot: 3, potato: 3, flour: 2, firewood: 3 }, gold: 25, say: 'The cook left vegetables and flour, at least. You\'ll want meat for the stews and berries or apples for the pies: the butcher\'s or a hunt, and the hedgerows.' },
+  fish: { tools: ['fishing_rod'] },
+  timber: { tools: ['axe'] },
+  boars: { tools: ['weapon'], gold: 15 },
+  ale: { mats: { wheat: 4 }, gold: 15, say: 'Four sheaves to start a batch, and coin for four more.' },
+  glowcaps: { tools: ['torch'] },
+  remedy: { mats: { herbs: 2, moss: 2 }, say: 'Herbs and hearthmoss, enough for two draughts. Two ingredients a draught at an alchemy table.' },
+  bandits: { tools: ['weapon'], mats: { potion_heal: 1 }, gold: 30 },
+  pelts: { tools: ['weapon'], cache: { what: 'my spare blade', place: 'the chest at my old hunting blind', step: '{who}\'s spare blade, in a chest at an old hunting blind' } },
+  whitewolf: { tools: ['weapon'], mats: { potion_heal: 1 } },
+  smoked: { tools: ['fishing_rod'], mats: { salt: 2, firewood: 5, stone: 5 }, say: 'Salt for the smoking, and stones and firewood: build yourself a campfire, then two more sticks of wood to keep it going. The fish you catch yourself.' },
+  mending: { mats: { honeycomb: 2, sunpetal: 2 }, say: 'Honeycomb and sunpetal, two of each. That\'s two draughts, if your hand\'s steady.' },
+  webs: { tools: ['weapon', 'torch'], mats: { potion_heal: 1 }, gold: 25 },
+  silver: { tools: ['weapon', 'torch'], mats: { firewood: 3 }, cache: { what: 'a pick I took in trade', place: 'a chest I stashed in the woods', step: 'the pick {who} stashed in a chest in the woods', tools: ['pickaxe'] } },
+  treasure: { tools: ['hoe'], mats: { treasure_map: 1 }, say: 'Tell you what: have this one for nothing. If it\'s real, you can tell me where the X was.' },
+  silverblade: { tools: ['pickaxe'], mats: { iron_ingot: 1, leather: 1, firewood: 3 }, say: 'An iron bar, leather for the grip, and fuel. The silver you\'ll have to dig for yourself, down in the Silverdeep.' },
+  greyfell: { tools: ['weapon', 'torch'], mats: { potion_heal: 1 }, gold: 25 },
+  grumm: { tools: ['weapon'], mats: { potion_heal: 2 }, gold: 30 },
+  smugglers: { tools: ['weapon'], mats: { potion_heal: 1 }, gold: 20 },
+  abbot: { tools: ['weapon', 'torch'], mats: { potion_heal: 1 } },
+  echoes: { tools: ['weapon', 'torch'] },
+  silverdeep: { tools: ['weapon', 'pickaxe', 'torch'], mats: { potion_heal: 1 } },
+  pilgrim: { gold: 10, say: 'Here, a few coins for the road, and for the shrine boxes.' },
+  honey: { tools: ['torch'] },
+};
+// what each kind of tool is when it's handed down, and what's said with it
+const HAND_ME_DOWN = {
+  weapon: ['rusty_dagger', 'You\'d go at them with your bare hands? Take this old dagger. It\'s rusty, but it\'ll still find a gap.'],
+  axe: ['old_axe', 'No axe? Take my old hatchet. The edge is worn, but it\'ll get there if you\'re patient.'],
+  pickaxe: ['old_pickaxe', 'Take my old pickaxe. It\'s seen better days, but it still bites rock.'],
+  hammer: ['hammer', 'You\'ll want a hammer. Here, I\'ve a spare.'],
+  hoe: ['hoe', 'You\'ll need something to dig with. Have my old hoe.'],
+  fishing_rod: ['fishing_rod', 'No rod? Have my old one. Mind the line, it tangles.'],
+  torch: ['torch', 'And take a torch. You\'ll want the light.'],
+};
+
+// "3 iron bars", "8 firewood", "2 healing draughts", "a wolf pelt"
+const MASS = /(wood|flour|wheat|salt|moss|herbs|ale|mead|fish|ore|leather|honey)$/;
+export function plural(name, n) {
+  name = name.toLowerCase();
+  if (n === 1) return `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`;
+  if (name === 'wolf') return `${n} wolves`;
+  return `${n} ${MASS.test(name) || name.endsWith('s') ? name : name + 's'}`;
+}
+
 export class Quests {
   constructor(game) {
     this.game = game;
@@ -189,6 +247,7 @@ export class Quests {
       // already done the deed before anyone asked
       if ((st.dead || []).some((id) => id.endsWith('B'))) q.steps.forEach((s) => { if (s.type === 'boss') s.have = 1; });
     }
+    const lines = this.kit(q);
     if (q.key === 'letter') g.inv.add('letter');
     if (q.key === 'locket' && !g.props.list.some((p) => p.type === 'locket')) {
       const y = g.world.height(q.spot.x, q.spot.z);
@@ -198,7 +257,85 @@ export class Quests {
     if (g.trackedSet && g.trackedSet.size < 3) g.trackedSet.add(q.id);
     g.audio.chime();
     this.refresh();
+    return lines;
   }
+
+  // does the player have a tool of this kind (or, for 'weapon', anything to fight with)?
+  hasTool(kind) {
+    const ids = Object.keys(this.game.inv.items);
+    if (kind === 'weapon') return ids.some((id) => { const k = toolKind(id); return WEAPONS[k] > 0 && k !== 'pickaxe'; });
+    return ids.some((id) => toolKind(id) === kind);
+  }
+
+  // set the player up for a favour they've just taken on; returns what the giver says as they hand things over
+  kit(q) {
+    const g = this.game, K = KIT[q.key];
+    if (!K || q.kitted) return [];
+    q.kitted = true;
+    const given = g.stats.kit || (g.stats.kit = {});
+    const lines = [];
+    const due = (kinds) => (kinds || []).filter((k) => !this.hasTool(k) && !given[k]);
+    // spare gear left out in the woods: go and get it
+    const cacheTools = K.cache ? due(K.cache.tools || K.tools) : [];
+    if (cacheTools.length) {
+      const spot = this.cacheSpot(q);
+      const items = {};
+      for (const k of cacheTools) { items[HAND_ME_DOWN[k][0]] = 1; given[k] = true; }
+      const c = g.props.spawn('chest', spot.x, g.world.height(spot.x, spot.z) + 0.05, spot.z, spot.rot, { rest: true, data: { items, cache: q.id } });
+      if (c) c.data = { items, cache: q.id };
+      q.cache = { x: spot.x, z: spot.z, label: K.cache.step.replace('{who}', q.giverName.split(' ')[0]), where: spot.where };
+      q.steps.unshift({ type: 'fetch', have: 0 });
+      lines.push(`Got nothing to do it with? ${K.cache.what[0].toUpperCase() + K.cache.what.slice(1)}'s in ${K.cache.place}, ${spot.where}. Go and fetch it; it's yours. I've marked the spot on your map.`);
+    }
+    lines.push(...this.supply(K, cacheTools));
+    return lines;
+  }
+
+  // hand over whatever of a kit the player lacks (tools once ever; materials topped up; gold if they're short)
+  supply(K, skip = []) {
+    const g = this.game, given = g.stats.kit || (g.stats.kit = {}), lines = [];
+    for (const k of K.tools || []) {
+      if (skip.includes(k) || this.hasTool(k) || given[k]) continue;
+      const [id, line] = HAND_ME_DOWN[k];
+      given[k] = true;
+      g.give(id, 1);
+      lines.push(line);
+    }
+    const mats = Object.entries(K.mats || {}).map(([id, n]) => [id, Math.max(0, n - g.inv.count(id))]).filter(([, n]) => n > 0);
+    for (const [id, n] of mats) g.give(id, n);
+    if (mats.length) lines.push(K.say || `Take ${mats.map(([id, n]) => plural(ITEMS[id].name, n)).join(' and ')}, to get you started.`);
+    if (K.gold && g.gold < 60) {
+      g.gold += K.gold; g.audio.coins();
+      lines.push(`And here's ${K.gold} gold up front. ${K.tools?.includes('weapon') ? 'Buy a healing draught with it, not ale.' : 'Don\'t spend it all at the tavern.'}`);
+      g.ui.toast(`+${K.gold} gold up front`);
+    } else if (!mats.length && K.say && !K.tools) lines.push(K.say);
+    return lines;
+  }
+
+  // somewhere out in the woods near whoever asked
+  cacheSpot(q) {
+    const g = this.game;
+    const giver = g.towns.people.find((p) => p.id === q.giver) || g.places.residents.find((p) => p.id === q.giver);
+    const t = g.world.towns.find((tt) => tt.id === q.town) || g.world.towns[0];
+    const o = giver?.wild ? { x: giver.x, z: giver.z, R: 10 } : { x: t.x, z: t.z, R: t.R || 40 };
+    let best = null;
+    for (let k = 0; k < 240 && !best; k++) {
+      const a = (k * 2.39 + q.id.length) % 6.283, r = o.R + 70 + (k % 9) * 14;
+      const x = o.x + Math.cos(a) * r, z = o.z + Math.sin(a) * r;
+      if (g.world.forestMask(x, z) > 0.35 && g.world.height(x, z) > 2 && !g.world.townAt?.(x, z, 0)) best = { x, z };
+    }
+    if (!best) best = { x: o.x + o.R + 80, z: o.z };
+    const DIRN = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'];
+    const ang = Math.atan2(best.z - o.z, best.x - o.x);
+    best.where = `${Math.round(Math.hypot(best.x - o.x, best.z - o.z) / 10) * 10} paces to the ${DIRN[Math.round(((ang + 6.283) % 6.283) / 0.785) % 8]}${giver?.wild ? ' of here' : ' of town'}`;
+    best.rot = ang;
+    return best;
+  }
+
+  // still to go and get the gear from the woods?
+  fetching(q) { return !!q.cache && q.steps.some((s) => s.type === 'fetch' && !this.stepDone(q, s)); }
+
+  cacheChest(q) { return this.game.props.list.find((p) => p.data?.cache === q.id); }
 
   // ---------- progress ----------
   event(type, data) {
@@ -226,6 +363,7 @@ export class Quests {
       case 'dig': return (g.stats.maps || 0) - (s.start || 0) >= s.n;
       case 'sales': return (g.stats.sales || 0) - (s.start || 0) >= s.n;
       case 'find': return g.inv.count(s.item) > 0;
+      case 'fetch': { if (s.have) return true; const c = this.cacheChest(q); const done = !c || !Object.values(c.data?.items || {}).some((n) => n > 0); if (done) s.have = 1; return done; }
       case 'carry': return false;
       case 'home': return [...g.building.houses.values()].some((h) => h.owner === 'player') || this.builtHome();
       default: return false;
@@ -275,14 +413,15 @@ export class Quests {
 
   progressText(q, s) {
     const g = this.game;
-    const name = (it) => (Array.isArray(it) ? 'pies' : ITEMS[it].name.toLowerCase().replace('draught', 'draughts'));
+    const name = (it, n) => (Array.isArray(it) ? `${n} pies` : plural(ITEMS[it].name, n));
     switch (s.type) {
-      case 'deliver': return `Bring ${s.n} ${name(s.item)} to ${q.giverName} (${Math.min(s.n, this.count(s.item))}/${s.n})`;
-      case 'kill': return `Kill ${s.n} ${s.kind}s (${s.have}/${s.n})`;
-      case 'make': return `Make ${s.n} ${name(s.item)} (${s.have}/${s.n})`;
+      case 'deliver': return `Bring ${name(s.item, s.n)} to ${q.giverName} (${Math.min(s.n, this.count(s.item))}/${s.n})`;
+      case 'kill': return `Kill ${plural(s.kind, s.n)} (${s.have}/${s.n})`;
+      case 'make': return `Make ${name(s.item, s.n)} (${s.have}/${s.n})`;
       case 'craftAt': return `Forge something at an anvil (${s.have}/${s.n})`;
       case 'sales': return `Make ${s.n} sales in your own shop (${Math.min(s.n, (g.stats.sales || 0) - (s.start || 0))}/${s.n})`;
       case 'find': return g.inv.count(s.item) ? `Return the locket to ${q.giverName}` : 'Find the locket in the woods (marked on your map)';
+      case 'fetch': return this.stepDone(q, s) ? `Got ${(q.cache?.label || 'the gear').replace(/,? in a chest.*$/, '')}` : `Fetch ${q.cache?.label || 'the gear'} (marked on your map)`;
       case 'carry': return `Take the letter to ${q.toName} in ${q.toTown}`;
       case 'home': return 'Build a house with walls, a door and a roof, or buy one';
       case 'clear': return s.have ? `Return to ${q.giverName}` : `Clear out ${q.campName} (marked on your map)`;

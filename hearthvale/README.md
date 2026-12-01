@@ -55,6 +55,15 @@ On a phone or tablet, drag the left side of the screen to move and the right sid
   how you got there. Smoke rises over rooftops inland. On the way up, Old Maud in the cottage by the water will call
   you over, ask who you are, and send you on with her late husband's clothes, boots, a little food and a few coins.
   Nobody in the valley knows your face: expect "You're not from around here, are you?" until they get to know you.
+- **Set up for every job.** Nobody sends a castaway off empty-handed. Take on a favour and whoever asked makes sure you
+  can do it: the tools you lack (a rusty dagger before a fight, an old hatchet for firewood, a worn pickaxe and just
+  enough ore, firewood and a handle stick for the smith's test, a spare rod for the fisher), just enough material for
+  anything you're asked to make, and some coin up front for the dangerous ones. Hand-me-down tools come once: sell or
+  lose them and that's your lookout. Some keep their spare gear out in the woods (a father's old dagger in a chest
+  under a lightning-split oak, a hunter's spare blade at an old hunting blind) and you go and fetch it: it's marked ✕
+  on your map. The hand-me-downs work like the real thing, only worse: the worn pickaxe needs five blows to break a
+  rock where a good one needs three.
+- **Carrying.** 120 kg in your pockets and arms (200 kg with a leather pack), so a proper load of timber fits.
 - **The journal (J).** Every quest you have, the story, and the jobs you've heard about, with each step spelled out and
   how to do it: where the thing you need grows or drops, who sells it, what makes it. Have as many quests on the go as
   you like and follow up to three on screen.
