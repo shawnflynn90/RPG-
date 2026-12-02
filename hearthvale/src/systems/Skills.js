@@ -19,6 +19,27 @@ export const SKILLS = {
   combat: { name: 'Combat', how: 'Fight wolves, boars and worse', perks: ['Each level: harder hits and more health'] },
 };
 
+// a mastery at level 10 of every skill: something you can do that you couldn't before
+export const MASTERY_LEVEL = 10;
+export const MASTERIES = {
+  woodcutting: ['Forester', 'An extra log from every tree, and now and then a wild honeycomb from the hollow'],
+  mining: ['Prospector', 'Iron rocks sometimes hold a vein of silver'],
+  farming: ['Green Thumb', 'Every harvest yields one more of the crop'],
+  fishing: ['Angler', 'Pike and golden carp bite twice as often'],
+  hunting: ['Trapper', 'An extra cut of meat and a pelt from every beast'],
+  cooking: ['Hearty Cook', 'Dishes you eat fill you a quarter more'],
+  crafting: ['Fine Hands', 'One in five things you make at a bench comes out as two'],
+  smithing: ['Master Smith', 'One in five forgings saves you an iron bar'],
+  building: ['Master Builder', 'Every building piece costs one less of its main material'],
+  trading: ['Silver Tongue', 'Merchants pay you a tenth more'],
+  alchemy: ['Distiller', 'Brews more often give an extra potion'],
+  stealth: ['Ghost', 'Harder still to notice, and sneak attacks land harder'],
+  athletics: ['Tireless', 'Sprinting tires you a third less'],
+  riding: ['Horse Whisperer', 'Wild horses trust you after two treats, and your horse gallops faster'],
+  speech: ['Well Spoken', 'Favours pay a sixth more gold'],
+  combat: ['Veteran', 'More critical blows, and you shrug off a little of every hit'],
+};
+
 export const MAX_LEVEL = 20;
 // experience needed to go from level L to L+1
 export const xpToNext = (L) => Math.round(30 * Math.pow(L, 1.5));
@@ -56,6 +77,7 @@ export class Skills {
       this.game.audio.chime();
       this.game.ui.levelUp(SKILLS[k].name, after);
       if (k === 'combat') this.game.recalcHealth();
+      if (before < MASTERY_LEVEL && after >= MASTERY_LEVEL && MASTERIES[k]) { const [t, d] = MASTERIES[k]; setTimeout(() => { this.game.ui.levelUp(`Mastery: ${t}`, ''); this.game.ui.toast(`${SKILLS[k].name} mastery, ${t}: ${d}.`); }, 1500); }
       this.game.quests?.event('level', { skill: k, level: after });
       this.game.hints?.show('skills');
       const cl = this.charLevel();
@@ -76,11 +98,13 @@ export class Skills {
   }
 
   // ---------- what the levels do ----------
+  // reached the level-10 mastery of a skill?
+  master(k) { return this.level(k) >= MASTERY_LEVEL; }
   power(k) { return 1 + (this.level(k) - 1) * 0.12; }
   chance(k, per = 0.04) { return Math.min(0.8, (this.level(k) - 1) * per); }
   cookSpeed() { return Math.max(0.45, 1 - (this.level('cooking') - 1) * 0.035); }
   buyMult() { return Math.max(0.85, 1 - (this.level('trading') - 1) * 0.012); }
-  sellMult() { return 1 + (this.level('trading') - 1) * 0.025; }
+  sellMult() { return (1 + (this.level('trading') - 1) * 0.025) * (this.master('trading') ? 1.1 : 1); }
   meets(recipe) { return !recipe.lvl || this.level(recipe.skill) >= recipe.lvl; }
 
   // your overall level grows with every skill

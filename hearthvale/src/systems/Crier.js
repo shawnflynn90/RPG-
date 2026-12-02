@@ -44,8 +44,9 @@ export class Crier {
     const talk = r && ({ help: 'the stranger from the beach, who\'s been lending folk a hand', bandits: 'a Red Hand camp put to flight by a stranger, no less', murder: 'a killing! The guard asks anyone who saw anything to speak up', theft: 'a thief at work in town. Lock your doors', assault: 'a brawl, and a stranger in it', knockout: 'a beating in the streets. For shame', vandalism: 'some lout smashing up a good yard', trespass: 'a break-in. Bar your doors at night', killing: 'someone\'s beast killed, and nobody owning up' }[r.kind]);
     if (talk) lines.push(`And the talk of the town: ${talk}!`);
     else if ((g.law.bounty[t.id] || 0) > 0) lines.push(`The guard seeks a stranger for crimes in ${t.name}. A reward is offered!`);
-    else if (g.story?.ch && g.story.ch !== 'done' && g.story.pro !== 'beach') lines.push(pick(['The Hearth is still cold. The reeve asks anyone with news of the Ember to come forward.', 'Keep your hearths banked tonight, friends. The cold is creeping in.']));
-    else if (g.story?.ch === 'done') lines.push('The Hearth burns again in Hearthvale! Long live the Kindler!');
+    else if (g.story?.ch && !g.story.lit() && g.story.pro !== 'beach') lines.push(pick(['The Hearth is still cold. The reeve asks anyone with news of the Ember to come forward.', 'Keep your hearths banked tonight, friends. The cold is creeping in.']));
+    else if (g.story?.finished()) lines.push(pick(['They\'re still singing about the fall of Redcap Hold! God bless the Kindler!', 'Every hall in the valley warm again, thanks to the Kindler!']));
+    else if (g.story?.lit()) lines.push('The Hearth burns again in Hearthvale! Long live the Kindler!');
     lines.push('God keep the valley!');
     g.audio.ding();
     setTimeout(() => g.audio.ding(), 400);

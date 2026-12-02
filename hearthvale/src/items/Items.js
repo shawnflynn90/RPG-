@@ -231,6 +231,11 @@ export const ITEMS = {
     g.cone(0.03, 0.24, 6, { x: 0.37, y: 0.03, z: 0.16, rx: H + 0.15, color: RUST });
     g.cone(0.03, 0.22, 6, { x: 0.37, y: 0.03, z: -0.15, rx: -H - 0.15, color: RUST });
   }, view: { ry: 0 } },
+  hearth_brand: { name: 'Hearth-brand', w: 0.8, value: 0, cat: 'tool', tool: 'torch', desc: 'A brand lit from the Hearth. It will not go out while the Ember burns, and the dead hate it.', model: (g) => {
+    handle(g, -0.3, 0.22, 0.022, [0.3, 0.2, 0.12]);
+    for (const k of [0, 1, 2]) g.box(0.06, 0.012, 0.08, { x: 0.12 + k * 0.035, y: 0.02, rz: 0.3, color: [0.6, 0.48, 0.25] });
+    g.cyl(0.045, 0.04, 0.14, 8, { x: 0.25, y: 0.045, rz: H, color: [0.55, 0.2, 0.08] });
+  }, view: { ry: 0 } },
   torch: { name: 'Torch', w: 0.6, value: 6, cat: 'tool', tool: 'torch', model: (g) => {
     handle(g, -0.3, 0.2, 0.02, C.bark);
     g.cyl(0.04, 0.035, 0.13, 8, { x: 0.24, y: 0.04, rz: H, color: [0.55, 0.48, 0.35] });

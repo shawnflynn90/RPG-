@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { Geo, C } from '../core/Geo.js';
 import { WATER } from '../world/World.js';
+import { ITEMS } from '../items/Items.js';
+import { esc } from '../ui/UI.js';
 
 export const COATS = [
   { name: 'bay', body: [0.45, 0.28, 0.15], mane: [0.12, 0.08, 0.06] },
@@ -11,7 +13,19 @@ export const COATS = [
   { name: 'grey', body: [0.62, 0.62, 0.64], mane: [0.35, 0.35, 0.37] },
   { name: 'palomino', body: [0.82, 0.66, 0.36], mane: [0.95, 0.92, 0.82] },
   { name: 'white', body: [0.88, 0.86, 0.82], mane: [0.78, 0.76, 0.72] },
+  { name: 'red roan', body: [0.62, 0.24, 0.14], mane: [0.95, 0.55, 0.2] },
 ];
+// what each kind of horse is like
+export const TRAITS = {
+  bay: ['steady', 'Sure-footed: climbs steep ground other horses balk at'],
+  chestnut: ['swift', 'Swift: gallops faster'],
+  black: ['swift', 'Swift: gallops faster'],
+  grey: ['steady', 'Sure-footed: climbs steep ground other horses balk at'],
+  palomino: ['gentle', 'Gentle: wild ones of this coat trust you sooner'],
+  white: ['gentle', 'Gentle: wild ones of this coat trust you sooner'],
+  'red roan': ['fiery', 'Fiery: the fastest thing on four legs, and sure-footed with it'],
+};
+const BAG_CAP = 60;
 const NAMES = ['Bramble', 'Clover', 'Duke', 'Ember', 'Fable', 'Hazel', 'Juniper', 'Maple', 'Nutmeg', 'Oberon', 'Pippin', 'Rowan', 'Sorrel', 'Thistle', 'Willow', 'Biscuit'];
 export const HORSE_PRICE = 260;
 
@@ -51,7 +65,7 @@ export class Horses {
   }
 
   make(o) {
-    const coat = COATS[o.coat ?? Math.floor(Math.random() * COATS.length)];
+    const coat = COATS[o.coat ?? Math.floor(Math.random() * (COATS.length - 1))]; // (the red roan is one of a kind)
     const saddled = !o.wild;
     const key = `${coat.name}${saddled}`;
     let P = this.cache.get(key);
@@ -65,6 +79,7 @@ export class Horses {
       id: o.id || `h${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`, name: o.name || NAMES[Math.floor(Math.random() * NAMES.length)],
       coat: COATS.indexOf(coat), x: o.x, z: o.z, y: this.game.world.height(o.x, o.z), heading: o.heading ?? Math.random() * 6.28,
       speed: 0, vy: 0, owned: !!o.owned, wild: !!o.wild, forSale: o.forSale || null, trust: 0, state: 'idle', t: Math.random() * 4,
+      bond: o.bond || 0, bags: o.bags || {}, brushed: o.brushed ?? -1,
       grp, body, legs, phase: 0, saddled,
     };
     grp.userData.horse = h;
@@ -77,9 +92,72 @@ export class Horses {
 
   // a wild horse that trusts you becomes yours (it gets a saddle)
   tame(h) {
-    const o = { x: h.x, z: h.z, heading: h.heading, coat: h.coat, name: h.name, owned: true };
+    const o = { x: h.x, z: h.z, heading: h.heading, coat: h.coat, name: h.name, owned: true, bond: 2 };
     this.remove(h);
     return this.make(o);
+  }
+
+  trait(h) { return TRAITS[COATS[h.coat]?.name] || ['steady', '']; }
+  sure(h) { const t = this.trait(h)[0]; return t === 'steady' || t === 'fiery'; }
+  // how fast it gallops for you: its kind, how close you are, and how well you ride
+  speedMult(h) {
+    const t = this.trait(h)[0];
+    return (t === 'swift' ? 1.08 : t === 'fiery' ? 1.14 : 1) * (1 + (h.bond || 0) * 0.008) * (this.game.skills.master('riding') ? 1.05 : 1);
+  }
+
+  // looking after your horse: brush it, see what it carries, rename it
+  tend(h) {
+    const g = this.game;
+    const [trait, desc] = this.trait(h);
+    const bagW = () => Object.entries(h.bags).reduce((a, [id, n]) => a + (ITEMS[id]?.w || 0) * n, 0);
+    g.ui.open({
+      id: 'horse', side: true, title: () => h.name, sub: () => `${COATS[h.coat].name} horse · ${trait} · bond ${Math.floor(h.bond || 0)}/10`,
+      body: () => `<p class="note">${esc(desc)}. The closer you are, the faster ${h.name} gallops and the further off ${h.name} hears your whistle.</p>
+        <div class="row"><span class="name">Brush ${esc(h.name)} down<small>${h.brushed === g.sky.day ? 'Already brushed today' : 'Once a day: a little closer each time'}</small></span><span class="btns"><button class="btn primary" data-act="brush" ${h.brushed === g.sky.day ? 'disabled' : ''}>Brush</button></span></div>
+        <h3>Saddlebags <small>${bagW().toFixed(0)}/${BAG_CAP} kg</small></h3>
+        ${Object.keys(h.bags).length ? Object.entries(h.bags).map(([id, n]) => `<div class="row"><span class="name">${esc(ITEMS[id]?.name || id)} ×${n}</span><span class="btns"><button class="btn" data-act="take" data-arg="${id}">Take</button><button class="btn" data-act="takeall" data-arg="${id}">All</button></span></div>`).join('') : '<p class="note">Empty.</p>'}
+        <h3>From your pack</h3>
+        ${g.inv.list().filter((id) => !ITEMS[id].bulky && ITEMS[id].cat !== 'quest').map((id) => `<div class="row"><span class="name">${esc(ITEMS[id].name)} ×${g.inv.count(id)}</span><span class="btns"><button class="btn" data-act="put" data-arg="${id}">Put</button><button class="btn" data-act="putall" data-arg="${id}">All</button></span></div>`).join('') || '<p class="note">Nothing to stow.</p>'}
+        <div class="field"><input id="horse-name" type="text" maxlength="16" value="${esc(h.name)}" /><button class="btn" data-act="rename">Rename</button></div>
+        <div class="dlg-opts"><button class="btn primary" data-act="ride">Ride</button></div>`,
+      after: (body) => { const i = body.querySelector('#horse-name'); if (i) i.onkeydown = (e) => e.stopPropagation(); },
+      actions: {
+        brush: () => { h.brushed = g.sky.day; h.bond = Math.min(10, (h.bond || 0) + 1); g.audio.tone(200, 0.2, 0.06, 'triangle'); g.skills.add('riding', 6); g.ui.toast(`${h.name} leans into the brush and sighs. Bond ${Math.floor(h.bond)}/10.`); },
+        take: (id) => this.bagOut(h, id, 1), takeall: (id) => this.bagOut(h, id, h.bags[id]),
+        put: (id) => this.bagIn(h, id, 1, bagW), putall: (id) => this.bagIn(h, id, g.inv.count(id), bagW),
+        rename: () => { const v = (document.getElementById('horse-name')?.value || '').trim().slice(0, 16); if (v) { h.name = v; g.ui.toast(`Your horse is ${v} now.`); } },
+        ride: () => { g.ui.closePanel(); g.player.mount(h); },
+      },
+    });
+  }
+
+  bagIn(h, id, n, bagW) {
+    const g = this.game;
+    for (let k = 0; k < n; k++) {
+      if (bagW() + (ITEMS[id]?.w || 0) > BAG_CAP + 1e-6) return 'The saddlebags are full';
+      if (!g.inv.take(id, 1)) break;
+      h.bags[id] = (h.bags[id] || 0) + 1;
+    }
+    if (g.tool && !g.inv.count(g.tool)) { g.tool = null; g.player.setTool(null); }
+    return null;
+  }
+
+  bagOut(h, id, n) {
+    const g = this.game;
+    for (let k = 0; k < n; k++) {
+      if (!h.bags[id]) break;
+      if (!g.inv.fits(id)) return 'Your pack is full';
+      g.inv.add(id); h.bags[id]--;
+      if (!h.bags[id]) delete h.bags[id];
+    }
+    return null;
+  }
+
+  // a horse given to you (the story's last gift)
+  gift(o) {
+    const g = this.game, P = g.player.pos;
+    const a = g.player.yaw + Math.PI;
+    return this.make({ x: P.x + Math.sin(a) * 3, z: P.z + Math.cos(a) * 3, heading: g.player.yaw, owned: true, ...o });
   }
 
   // horses for sale in each paddock, and a few wild herds out on the meadows
@@ -96,7 +174,7 @@ export class Horses {
         if (d < 260 && !st.horses) {
           st.horses = [];
           const n = 2 + (info.town.idx % 2);
-          for (let k = 0; k < n; k++) st.horses.push(this.make({ x: st.center.x + (k - 1) * 2, z: st.center.z + (k % 2) * 1.5, coat: (info.town.idx * 3 + k) % COATS.length, forSale: st }));
+          for (let k = 0; k < n; k++) st.horses.push(this.make({ x: st.center.x + (k - 1) * 2, z: st.center.z + (k % 2) * 1.5, coat: (info.town.idx * 3 + k) % (COATS.length - 1), forSale: st }));
         }
         if (d > 340 && st.horses) { for (const h of st.horses) if (this.list.includes(h) && !h.owned) this.remove(h); st.horses = null; }
       }
@@ -149,7 +227,7 @@ export class Horses {
     const g = this.game;
     const nx = h.x + Math.sin(h.heading) * h.speed * dt, nz = h.z + Math.cos(h.heading) * h.speed * dt;
     const nh = g.world.height(nx, nz);
-    if (nh < WATER - 1.0 || nh - h.y > 1.6) { h.speed *= 0.3; if (h !== g.player.riding) h.heading += 1.2; return false; }
+    if (nh < WATER - 1.0 || nh - h.y > (this.sure(h) ? 2.4 : 1.6)) { h.speed *= 0.3; if (h !== g.player.riding) h.heading += 1.2; return false; }
     const tmp = { x: h.x, z: h.z };
     const hit = g.collision.slide(tmp, nx - h.x, nz - h.z, 0.65, h.y + 0.3, h.y + 2.4, h.y + 0.6);
     g.nature.resolve(tmp, 0.65, h.y);
@@ -195,10 +273,11 @@ export class Horses {
     const it = g.held;
     g.held = null; g.props.remove(it); g.player.setTool(g.tool);
     g.audio.eat();
-    if (!h.wild) { g.ui.toast(`${h.name} munches happily.`); return; }
+    if (!h.wild) { h.bond = Math.min(10, (h.bond || 0) + 0.5); g.ui.toast(`${h.name} munches happily. Bond ${Math.floor(h.bond)}/10.`); return; }
     h.trust = (h.trust || 0) + 1; h.state = 'idle'; h.t = 6;
     g.skills.add('hunting', 8);
-    if (h.trust >= 3) {
+    const need = this.trait(h)[0] === 'gentle' || g.skills.master('riding') ? 2 : 3;
+    if (h.trust >= need) {
       const t = this.tame(h);
       g.ui.toast(`The ${COATS[t.coat].name} horse trusts you now. You name it ${t.name}. Press E to ride.`);
       g.audio.chime();
@@ -216,7 +295,7 @@ export class Horses {
     const o = { x: st.gate.x, z: st.gate.z, heading: h.heading, coat: h.coat, name: h.name, owned: true };
     this.remove(h);
     const mine = this.make(o);
-    g.ui.toast(`${mine.name} the ${COATS[mine.coat].name} is yours. Waiting at the paddock gate.`);
+    g.ui.toast(`${mine.name} the ${COATS[mine.coat].name} is yours (${this.trait(mine)[0]}). Waiting at the paddock gate. F to tend to ${mine.name}.`);
     return null;
   }
 
@@ -226,7 +305,7 @@ export class Horses {
     const mine = this.list.filter((h) => h.owned && h !== g.player.riding).sort((a, b) => Math.hypot(a.x - pp.x, a.z - pp.z) - Math.hypot(b.x - pp.x, b.z - pp.z))[0];
     g.audio.tone(1500, 0.15, 0.08, 'sine'); setTimeout(() => g.audio.tone(1900, 0.25, 0.08, 'sine'), 160);
     if (!mine) { g.ui.toast('You whistle, but you have no horse.'); return; }
-    if (Math.hypot(mine.x - pp.x, mine.z - pp.z) > 500) {
+    if (Math.hypot(mine.x - pp.x, mine.z - pp.z) > 500 + (mine.bond || 0) * 60) {
       // too far to hear: it finds its way to you
       const a = Math.random() * 6.28;
       mine.x = pp.x + Math.cos(a) * 60; mine.z = pp.z + Math.sin(a) * 60; mine.y = g.world.height(mine.x, mine.z);
@@ -235,6 +314,6 @@ export class Horses {
     g.ui.toast(`${mine.name} heard you.`);
   }
 
-  serialize() { return this.list.filter((h) => h.owned).map((h) => [h.name, h.coat, +h.x.toFixed(1), +h.z.toFixed(1), +h.heading.toFixed(2)]); }
-  load(arr) { for (const [name, coat, x, z, heading] of arr || []) this.make({ name, coat, x, z, heading, owned: true }); }
+  serialize() { return this.list.filter((h) => h.owned).map((h) => [h.name, h.coat, +h.x.toFixed(1), +h.z.toFixed(1), +h.heading.toFixed(2), +(h.bond || 0).toFixed(1), h.bags || {}, h.brushed ?? -1]); }
+  load(arr) { for (const [name, coat, x, z, heading, bond, bags, brushed] of arr || []) this.make({ name, coat, x, z, heading, owned: true, bond: bond || 0, bags: bags || {}, brushed: brushed ?? -1 }); }
 }

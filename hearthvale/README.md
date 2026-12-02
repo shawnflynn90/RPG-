@@ -99,7 +99,8 @@ On a phone or tablet, drag the left side of the screen to move and the right sid
 - **Crafting.** Make a workbench from three logs, then planks, tools, furniture, chests, shop counters and signs.
   Stoves, ovens, a millstone and a furnace are made of stone.
 - **Building.** With a hammer, place foundations (they level uneven ground), walls, window walls, doors that swing,
-  floors for upper storeys, stairs, roof slopes, gables, stone walls and fences, snapping to a 3 m grid. Doors on high
+  floors for upper storeys (plank, or cool flagstones), stairs, roof slopes, gables, stone walls, open archways,
+  waist-high half walls for railings and garden walls, and fences, snapping to a 3 m grid. Doors on high
   foundations get steps automatically. Build anywhere. Everything you build is yours to remodel.
 - **Farming.** Till ground with a hoe, plant wheat, carrots, potatoes, cabbages or onions, and harvest in two or three days (sooner after rain). Plant
   saplings and pine cones to grow new trees.
@@ -115,7 +116,10 @@ On a phone or tablet, drag the left side of the screen to move and the right sid
 - **Skills that grow.** Every skill levels up by doing it: woodcutting, mining, farming, fishing, hunting, cooking,
   crafting, smithing, building, trading, combat, alchemy, stealth (sneaking near people, unseen thefts, pickpocketing,
   sneak attacks), athletics (running and jumping), riding and speech (talking people down, gifts). Your character level
-  rises with all of them. Higher levels chop and mine faster, harvest and hunt more, cook
+  rises with all of them, and at level 10 each skill gives a mastery (an extra log from every tree, silver in iron
+  rocks, a bigger harvest, more pike and golden carp, a pelt from every beast, dishes that fill you more, double crafts,
+  saved iron bars, cheaper building pieces, better prices, extra potions, ghost-quiet sneaking, tireless sprinting, a
+  faster horse, richer favours, more critical blows). Higher levels chop and mine faster, harvest and hunt more, cook
   quicker, get better prices and unlock recipes (stews at cooking 3, pies at 4, a sword at smithing 5...).
 - **Quests.** People with a "!" over their heads need a hand: firewood for an old neighbour, flour for the baker,
   wolves raiding the flocks, a lost locket in the woods, letters to carry to other towns, a feast for the tavern, an
@@ -129,9 +133,11 @@ On a phone or tablet, drag the left side of the screen to move and the right sid
 - **The Cold Hearth (the story).** The Hearth in Hearthvale's hall has gone cold: the Ember that Aldra the Kindler lit it
   with three hundred years ago has been stolen. The reeve sends you to Old Brannoc the hermit, Brannoc to the Red Hand,
   their chief's letter to the Deepholt Mine, and the mine to the Barrow of Kings, where a traitor means to wake Morvane
-  the Hollow King. Seven chapters, each marked with a gold star on the map, the compass and over the head of whoever you
-  need. Entirely optional.
-- **Caves, mines and barrows.** Ten of them in the hills, each with a name and a legend: Red Hand bandits in the old
+  the Hollow King. Then, once the Hearth burns again, the reeve has more to ask: carry a brand lit from the Hearth to
+  relight the cold hall fires of three other towns, bring down the Red Hand captain who paid the traitor in old coin, and
+  tell Old Brannoc it's over, for one last story and one last gift. Ten chapters, each marked with a gold star on the
+  map, the compass and over the head of whoever you need. Entirely optional.
+- **Caves, mines and barrows.** Twelve of them in the hills, each with a name and a legend: Red Hand bandits in the old
   mines, the restless dead in the barrows, giant spiders in the caves, a wolf den, a troll. Torch-lit rooms and passages
   with ore veins (iron, silver, gems), chests, stone coffins, rare herbs, lore books and a boss at the bottom. Silver
   and fire hurt the dead.
@@ -173,7 +179,10 @@ On a phone or tablet, drag the left side of the screen to move and the right sid
   backup.
 - **Horses.** Buy one from the stablemaster at the paddock outside each town and village, or win over a wild horse out on
   the open meadows by holding out an apple or a carrot and feeding it three times. Ride with E, gallop with Shift, jump
-  with Space, and whistle (V) to call your horse to you. Your horses are saved where you leave them.
+  with Space, and whistle (V) to call your horse to you. Every horse has a nature by its coat (swift, sure-footed on
+  steep ground, or gentle and quick to trust), and a bond with you that grows when you feed it and brush it down each
+  day: the closer you are, the faster it gallops for you and the further off it hears your whistle. F tends to your
+  horse: brush it, rename it, and use its saddlebags for 60 kg more. Your horses, their bags and their bond are saved.
 - **Staff for your shops.** Ask a townsperson "Would you work for me?" and hire them as a shopkeeper (opens up, keeps
   the counter stocked from your chests nearby and brings in more customers), a cook (cooks at your stove, oven or
   campfire with ingredients and firewood from your chests and puts the dishes on the counter) or a farmhand (harvests

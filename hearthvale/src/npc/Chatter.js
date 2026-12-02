@@ -30,7 +30,7 @@ export class Chatter {
     else if (hr > 19) T.push([['Late to be out.', 'Couldn\'t sleep. You?', 'Same. It\'s too quiet tonight.', 'Don\'t say that. Quiet\'s when things happen.']]);
     else T.push([['Busy day?', 'Never stops. You?', 'Same as ever.', 'Well. Mustn\'t grumble.', 'You always grumble.']]);
     // the Hearth
-    if (S.ch === 'done') T.push([['Did you hear? The Hearth\'s lit again!', 'I felt it. Warm right through the house last night.', 'They say the newcomer went down into the barrows for it.', 'Brave or mad. Either way, I\'ll stand them an ale.']]);
+    if (S.lit()) T.push([['Did you hear? The Hearth\'s lit again!', 'I felt it. Warm right through the house last night.', 'They say the newcomer went down into the barrows for it.', 'Brave or mad. Either way, I\'ll stand them an ale.']]);
     else T.push([['Any news from the hall?', 'The reeve\'s beside themselves. The Ember\'s gone, stolen right out of the coals.', 'Stolen! Who steals a coal?', 'Someone who wants us cold, that\'s who.'], ['Colder every night since the Hearth went out.', 'My gran says the winters will come back like the old days.', 'Your gran says a lot of things.', 'She was right about the wolves.']]);
     // work
     const jobs = {

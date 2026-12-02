@@ -58,7 +58,11 @@ export class Stations {
     if (!g.skills.meets(recipe)) return `You need ${recipe.skill} level ${recipe.lvl}`;
     if (!g.inv.has(recipe.in)) return 'Missing materials';
     g.inv.takeAll(recipe.in);
-    for (let k = 0; k < recipe.n; k++) g.give(recipe.out, 1, at, true);
+    // a master's bench now and then turns out two
+    const twice = recipe.skill === 'crafting' && g.skills.master('crafting') && Math.random() < 0.2;
+    for (let k = 0; k < recipe.n * (twice ? 2 : 1); k++) g.give(recipe.out, 1, at, true);
+    if (twice) g.ui.toast('Fine work: you made two.');
+    if (recipe.at === 'anvil' && g.skills.master('smithing') && recipe.in.iron_ingot && Math.random() < 0.2) { g.give('iron_ingot', 1); g.ui.toast('A master\'s hand: you saved an iron bar.'); }
     g.audio.craft();
     const cost = Object.values(recipe.in).reduce((a, b) => a + b, 0);
     g.skills.add(recipe.skill || 'crafting', recipe.skill === 'smithing' ? 15 + cost * 3 : 3 + cost * 2);

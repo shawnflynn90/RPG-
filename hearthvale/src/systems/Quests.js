@@ -481,7 +481,8 @@ export class Quests {
     if (q.key === 'letter') g.inv.take('letter', 1);
     q.state = 'done';
     const r = q.reward;
-    g.gold += r.gold || 0;
+    const goldR = Math.round((r.gold || 0) * (g.skills.master('speech') ? 7 / 6 : 1));
+    g.gold += goldR;
     for (const [k, v] of Object.entries(r.xp || {})) g.skills.add(k, v);
     for (const [k, v] of Object.entries(r.items || {})) g.give(k, v);
     if (r.rep) g.law.addRep(q.town, r.rep);
@@ -490,7 +491,7 @@ export class Quests {
     g.minds.rumor(q.town, 'help', true, 'the help');
     g.stats.quests = (g.stats.quests || 0) + 1;
     g.audio.coins(); g.audio.chime();
-    g.ui.toast(`Quest complete: ${q.title}. +${r.gold || 0} gold${Object.keys(r.xp || {}).length ? ', ' + Object.entries(r.xp).map(([k, v]) => `+${v} ${SKILLS[k].name}`).join(', ') : ''}`);
+    g.ui.toast(`Quest complete: ${q.title}. +${goldR} gold${Object.keys(r.xp || {}).length ? ', ' + Object.entries(r.xp).map(([k, v]) => `+${v} ${SKILLS[k].name}`).join(', ') : ''}`);
     g.goal('quest');
     // somebody else in town will have something new
     const info = g.towns.byTown.get(q.town);

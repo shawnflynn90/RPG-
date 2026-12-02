@@ -16,7 +16,7 @@ import { Towns } from './build/Towns.js';
 import { Farming, CROPS, SEED_TO_CROP } from './systems/Farming.js';
 import { Economy, Business, buyPrice, sellPrice } from './systems/Economy.js';
 import { Stations } from './systems/Stations.js';
-import { Skills, SKILLS, xpToNext, MAX_LEVEL } from './systems/Skills.js';
+import { Skills, SKILLS, xpToNext, MAX_LEVEL, MASTERIES, MASTERY_LEVEL } from './systems/Skills.js';
 import { Law } from './systems/Law.js';
 import { Quests } from './systems/Quests.js';
 import { Detail } from './world/Detail.js';
@@ -57,15 +57,15 @@ import { Crowd } from './systems/Crowd.js';
 const SAVE_KEY = 'hearthvale-save-v1';
 const SET_KEY = 'hearthvale-settings-v1';
 const $ = (s) => document.querySelector(s);
-const TOOLS = ['axe', 'pickaxe', 'hammer', 'hoe', 'fishing_rod', 'sword', 'silver_sword', 'mace', 'emberblade', 'knife', 'torch', 'old_axe', 'old_pickaxe', 'rusty_dagger'];
+const TOOLS = ['axe', 'pickaxe', 'hammer', 'hoe', 'fishing_rod', 'sword', 'silver_sword', 'mace', 'emberblade', 'knife', 'torch', 'old_axe', 'old_pickaxe', 'rusty_dagger', 'hearth_brand'];
 // how hard each tool hits a person or an animal
 // how much you can carry: logs are 12 kg apiece, so enough for a proper load of timber
 const BASE_CARRY = 120, PACK_CARRY = 200;
 // hot things to eat and drink
 const WARM = new Set(['herbal_tea', 'mulled_wine', 'spiced_cider', 'stew', 'cabbage_soup', 'onion_soup', 'eel_stew', 'mushroom_soup', 'fish_chowder', 'hunters_stew', 'porridge']);
-const DAMAGE = { sword: 18, silver_sword: 20, mace: 17, emberblade: 27, axe: 12, pickaxe: 11, knife: 10, rusty_dagger: 7, old_axe: 9, old_pickaxe: 8, hammer: 8, hoe: 7, fishing_rod: 3, torch: 6 };
+const DAMAGE = { sword: 18, silver_sword: 20, mace: 17, emberblade: 27, axe: 12, pickaxe: 11, knife: 10, hearth_brand: 9, rusty_dagger: 7, old_axe: 9, old_pickaxe: 8, hammer: 8, hoe: 7, fishing_rod: 3, torch: 6 };
 // some blades bite the restless dead
-const VS_UNDEAD = { silver_sword: 2, emberblade: 1.8, mace: 1.3, torch: 1.5 };
+const VS_UNDEAD = { silver_sword: 2, emberblade: 1.8, mace: 1.3, torch: 1.5, hearth_brand: 2.2 };
 const GOALS = [
   ['fell', 'Fell a tree with your axe (left click)'],
   ['quest', 'Help someone with a "!" over their head (talk to them)'],
@@ -731,6 +731,7 @@ class Game {
     const c = { ...PIECES[type].cost }, L = this.skills.level('building');
     if (L >= 5 && ['wall', 'window', 'doorway'].includes(type)) c.plank = Math.max(1, c.plank - 1);
     if (L >= 3 && type === 'stonewall') c.stone -= 2;
+    if (this.skills.master('building')) { const k = Object.keys(c)[0]; c[k] = Math.max(1, c[k] - 1); }
     return c;
   }
 
@@ -809,9 +810,9 @@ class Game {
 
   eatEffects(d) {
     if (REAGENTS[d.id]) { const t = this.alchemy.taste(d.id); if (t) setTimeout(() => this.ui.toast(t), 400); }
-    this.player.eat(d.food);
+    this.player.eat(d.food * (d.cat === 'dish' && this.skills.master('cooking') ? 1.25 : 1));
     // hot food and drink warm you through: the rain doesn't wear you down, and you get your breath back faster
-    if (WARM.has(id)) { this.warmT = 300; this.ui.toast('Warm to your toes.'); }
+    if (WARM.has(d.id)) { this.warmT = 300; this.ui.toast('Warm to your toes.'); }
     if (d.heal) this.player.health = Math.min(this.player.maxHealth, this.player.health + d.heal);
     if (d.drink) { this.player.stamina = 100; this.audio.splash(); } else this.audio.eat();
     this.ui.toast(d.drink ? `You drink the ${d.name.toLowerCase()}. Refreshing!` : `You eat the ${d.name.toLowerCase()}.${d.heal ? ' You feel better.' : ''}`);
@@ -1050,9 +1051,9 @@ class Game {
       }
       case 'horse': {
         const h = a.horse;
-        if (h.owned) { add('E', `Ride ${esc(h.name)}`, () => this.player.mount(h)); add('F', 'Pat', () => { this.audio.tone(180, 0.2, 0.06, 'triangle'); this.ui.toast(`${h.name} snorts happily.`); }); }
-        else if (h.wild) add('E', 'A wild horse <small>(hold an apple or carrot to win it over)</small>', () => {});
-        else add('E', `A ${COATS[h.coat].name} horse for sale <small>(ask the stablemaster)</small>`, () => {});
+        if (h.owned) { add('E', `Ride ${esc(h.name)}`, () => this.player.mount(h)); add('F', `Tend to ${esc(h.name)} <small>(brush, saddlebags, rename)</small>`, () => this.horses.tend(h)); }
+        else if (h.wild) add('E', `A wild ${COATS[h.coat].name} horse, ${this.horses.trait(h)[0]} <small>(hold an apple or carrot to win it over)</small>`, () => {});
+        else add('E', `A ${COATS[h.coat].name} horse for sale, ${this.horses.trait(h)[0]} <small>(ask the stablemaster)</small>`, () => {});
         break;
       }
       case 'door': add('E', a.door.target ? 'Close door' : 'Open door', () => this.building.toggleDoor(a.door, this.player.pos.x, this.player.pos.z)); break;
@@ -1185,7 +1186,8 @@ class Game {
         this.nature.fell(o, P.pos.x, P.pos.z, (dir) => {
           if (fell && dir) {
             this.audio.crash();
-            const n = def.drops.find((x) => x[0] === 'log')[1] + (L >= 8 ? 2 : L >= 4 ? 1 : 0);
+            const n = def.drops.find((x) => x[0] === 'log')[1] + (L >= 8 ? 2 : L >= 4 ? 1 : 0) + (S.master('woodcutting') ? 1 : 0);
+            if (S.master('woodcutting') && Math.random() < 0.15) this.props.pop('honeycomb', o.x, o.y + 1, o.z, 1.4);
             for (let k = 0; k < n; k++) {
               const dd = (1.6 + k * 1.8) * o.s;
               const x = o.x + dir.x * dd, z = o.z + dir.z * dd;
@@ -1206,6 +1208,7 @@ class Game {
             if (tool === 'pickaxe') {
               this.audio.crash();
               if (L >= 7 && o.type !== 'iron' && Math.random() < 0.35) this.props.pop('iron_ore', o.x, o.y + 0.8, o.z, 1.6);
+              if (o.type === 'iron' && S.master('mining') && Math.random() < 0.3) { this.props.pop('silver_ore', o.x, o.y + 0.8, o.z, 1.6); this.ui.toast('A vein of silver!'); }
               if (o.y > 75 && Math.random() < 0.3 + L * 0.02) this.props.pop('quartz', o.x, o.y + 0.8, o.z, 1.6);
               S.add('mining', o.type === 'boulder' ? 14 : o.type === 'iron' ? 16 : 6);
             } else S.add('woodcutting', 3);
@@ -1310,7 +1313,7 @@ class Game {
     this.audio.pop();
     if (NATURE[o.type].sting) {
       // a smoky torch keeps the bees calm
-      if (this.tool === 'torch') this.ui.toast('The smoke from your torch keeps the bees drowsy.');
+      if (toolKind(this.tool) === 'torch') this.ui.toast('The smoke from your torch keeps the bees drowsy.');
       else { this.player.hurt(4, 'bees'); this.ui.toast('The bees don\'t like that! (A lit torch would calm them.)'); }
     }
   }
@@ -1333,7 +1336,7 @@ class Game {
   harvest(pl) {
     if (pl.owner === 'town') this.law.crime('theft', { x: pl.x, z: pl.z, value: 6 });
     const out = this.farming.harvest(pl);
-    const bonus = Math.random() < this.skills.chance('farming', 0.05) ? 1 : 0;
+    const bonus = (Math.random() < this.skills.chance('farming', 0.05) ? 1 : 0) + (this.skills.master('farming') ? 1 : 0);
     for (const [it, n] of out) for (let k = 0; k < n + (it === out[0][0] ? bonus : 0); k++) this.props.pop(it, pl.x, pl.y + 0.4, pl.z, 1.2);
     this.skills.add('farming', 8);
     this.audio.pop();
@@ -1352,8 +1355,9 @@ class Game {
         const L = this.skills.level('fishing'), r = Math.random(), night = this.sky.night > 0.5, wet = this.weather?.raining;
         const sea = this.world.height(f.pt.x + 30, f.pt.z) < -3 && this.world.height(f.pt.x - 30, f.pt.z) < -3;
         let kind = 'raw_fish';
-        if (wet && r < 0.012 + L * 0.003) kind = 'golden_carp';
-        else if (r < 0.05 + L * 0.006) kind = 'pike';
+        const ang = this.skills.master('fishing') ? 2 : 1;
+        if (wet && r < (0.012 + L * 0.003) * ang) kind = 'golden_carp';
+        else if (r < (0.05 + L * 0.006) * ang) kind = 'pike';
         else if (night && r < 0.35) kind = 'eel';
         else if (!night && !sea && r < 0.3) kind = 'trout';
         const two = kind === 'raw_fish' && L >= 5 && Math.random() < 0.25;
@@ -1771,7 +1775,7 @@ class Game {
         return `<div class="skill"><div class="skill-top"><b>${esc(d.name)}</b><span class="lvl">${L}${L >= MAX_LEVEL ? ' (max)' : ''}</span></div>
           <div class="progress"><i style="width:${Math.round(pr * 100)}%"></i></div>
           <small>${esc(d.how)}${L < MAX_LEVEL ? ` · ${Math.round(pr * xpToNext(L))}/${xpToNext(L)} to level ${L + 1}` : ''}</small>
-          <small class="perk">${d.perks.map(esc).join(' · ')}</small></div>`;
+          <small class="perk">${d.perks.map(esc).join(' · ')}</small>${MASTERIES[k] ? `<small class="perk ${L >= MASTERY_LEVEL ? 'mastered' : ''}">${L >= MASTERY_LEVEL ? '★' : '☆'} Level ${MASTERY_LEVEL} mastery, ${esc(MASTERIES[k][0])}: ${esc(MASTERIES[k][1])}</small>` : ''}</div>`;
       }).join('')}</div>`,
       actions: {},
     });
@@ -1788,7 +1792,7 @@ class Game {
         return `<div class="skill"><div class="skill-top"><b>${esc(d.name)}</b><span class="lvl">${L}${L >= MAX_LEVEL ? ' (max)' : ''}</span></div>
           <div class="progress"><i style="width:${Math.round(pr * 100)}%"></i></div>
           <small>${esc(d.how)}${L < MAX_LEVEL ? ` · ${Math.round(pr * xpToNext(L))}/${xpToNext(L)} to level ${L + 1}` : ''}</small>
-          <small class="perk">${d.perks.map(esc).join(' · ')}</small></div>`;
+          <small class="perk">${d.perks.map(esc).join(' · ')}</small>${MASTERIES[k] ? `<small class="perk ${L >= MASTERY_LEVEL ? 'mastered' : ''}">${L >= MASTERY_LEVEL ? '★' : '☆'} Level ${MASTERY_LEVEL} mastery, ${esc(MASTERIES[k][0])}: ${esc(MASTERIES[k][1])}</small>` : ''}</div>`;
       }).join('')}</div>`,
       actions: {},
     });
@@ -1803,7 +1807,7 @@ class Game {
         const offered = Q.list.filter((q) => q.state === 'offered' && this.visited.has(q.town));
         const tname = (id) => this.world.towns.find((t) => t.id === id)?.name || '';
         const sc = this.story.chapter();
-        const story = `<h3>The Cold Hearth</h3><div class="row"><span class="name"><b>★ ${esc(sc.title)}</b><small>${esc(sc.goal)}</small><small>${this.story.ch === 'done' ? 'Complete.' : `Chapter ${this.story.step() + 1} of 7. Marked on your map with a gold star.`}</small></span><span class="btns">${this.story.ch !== 'done' ? `<button class="btn" data-act="track" data-arg="story">${this.tracked === 'story' ? 'Tracking' : 'Track'}</button>` : ''}</span></div>`;
+        const story = `<h3>The Cold Hearth</h3><div class="row"><span class="name"><b>★ ${esc(sc.title)}</b><small>${esc(sc.goal)}</small><small>${this.story.finished() ? 'Complete.' : `${this.story.chapterLabel()} Marked on your map with a gold star.`}</small></span><span class="btns">${!this.story.finished() ? `<button class="btn" data-act="track" data-arg="story">${this.tracked === 'story' ? 'Tracking' : 'Track'}</button>` : ''}</span></div>`;
         return `${story}<h3>Active</h3>${act.length ? act.map((q) => `<div class="row"><span class="name"><b>${esc(q.title)}</b>${Q.ready(q) ? ' <span class="have">ready to hand in</span>' : ''}<small>${esc(q.giverName)}, ${esc(tname(q.town))}</small>${q.steps.map((st) => `<small>${Q.stepDone(q, st) ? '✓' : '•'} ${esc(Q.progressText(q, st))}</small>`).join('')}<small>Reward: ${q.reward.gold} gold${Object.keys(q.reward.xp || {}).length ? ', ' + Object.entries(q.reward.xp).map(([k, v]) => `${v} ${SKILLS[k].name}`).join(', ') : ''}</small></span><span class="btns"><button class="btn" data-act="track" data-arg="${q.id}">${this.tracked === q.id ? 'Tracking' : 'Track'}</button></span></div>`).join('') : '<p class="note">None yet. Talk to people with a "!" over their heads.</p>'}
           ${offered.length ? `<h3>Heard about</h3>${offered.map((q) => `<div class="row"><span class="name">${esc(q.title)}<small>Ask ${esc(q.giverName)} in ${esc(tname(q.town))}</small></span></div>`).join('')}` : ''}
           ${done.length ? `<h3>Done</h3>${done.map((q) => `<div class="row"><span class="name">${esc(q.title)}<small>${esc(q.giverName)}, ${esc(tname(q.town))}</small></span></div>`).join('')}` : ''}`;
@@ -1934,7 +1938,7 @@ class Game {
     let found = false;
     this.building.near(pos.x, pos.z, 2, (p, c) => {
       if (found) return;
-      if ((p.type === 'roof' || p.type === 'floor') && p.y > pos.y + 1 && Math.abs(c.x - pos.x) < 1.5 && Math.abs(c.z - pos.z) < 1.5) found = true;
+      if ((p.type === 'roof' || p.type === 'floor' || p.type === 'stonefloor') && p.y > pos.y + 1 && Math.abs(c.x - pos.x) < 1.5 && Math.abs(c.z - pos.z) < 1.5) found = true;
     });
     return found;
   }

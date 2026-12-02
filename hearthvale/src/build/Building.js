@@ -21,8 +21,14 @@ export const PIECES = {
   gable: { name: 'Gable', kind: 'edge', cost: { plank: 2 }, rot: true, desc: 'Fills the triangle under a roof' },
   stairs: { name: 'Stairs', kind: 'cell', cost: { plank: 4 }, rot: true },
   fence: { name: 'Fence', kind: 'edge', cost: { plank: 1 } },
+  archway: { name: 'Archway', kind: 'edge', cost: { plank: 4 }, desc: 'An open way through, with no door to close' },
+  halfwall: { name: 'Half wall', kind: 'edge', cost: { plank: 2 }, desc: 'Waist-high: a railing for an upper floor, or a garden wall' },
+  stonefloor: { name: 'Flagstone floor', kind: 'cell', cost: { stone: 4 }, desc: 'Cool stone flags, for a kitchen, a forge or a yard' },
 };
-export const BUILD_ORDER = ['foundation', 'floor', 'wall', 'window', 'doorway', 'stonewall', 'roof', 'gable', 'stairs', 'fence'];
+export const BUILD_ORDER = ['foundation', 'floor', 'stonefloor', 'wall', 'window', 'doorway', 'archway', 'stonewall', 'halfwall', 'roof', 'gable', 'stairs', 'fence'];
+// floors of either kind, and the walls a floor or roof can sit on
+const isFloor = (t) => t === 'floor' || t === 'stonefloor';
+const isWall = (t) => t === 'wall' || t === 'window' || t === 'doorway' || t === 'stonewall' || t === 'archway';
 
 const STYLE = {
   plank: { wall: C.plank, frame: C.darkWood, roof: [0.5, 0.36, 0.22] },
@@ -158,6 +164,25 @@ function floorGeo(g) {
   for (const z of [-1, 1]) g.box(G, 0.18, 0.16, { y: -0.19, z, color: C.darkWood });
 }
 
+// an open arch: the doorway's hole with a curved head and no door
+function archGeo(g, st) {
+  wallGeo(g, 'doorway', st);
+  const fr = st === 'stone' ? C.stone : STYLE[st].frame;
+  for (let k = 0; k < 7; k++) { const a = Math.PI * (k + 0.5) / 7; g.box(0.2, 0.12, T + 0.08, { x: Math.cos(a) * 0.62, y: 1.95 + Math.sin(a) * 0.32, rz: a - Math.PI / 2, color: fr }); }
+}
+
+function halfWallGeo(g, st) {
+  fillRect(g, st, -1.5, 1.5, 0, 1.0);
+  const fr = st === 'stone' ? C.stone : STYLE[st].frame;
+  g.box(3.06, 0.12, T + 0.12, { y: 1.06, color: fr, vary: 0.06 }); // top rail
+  for (const x of [-1.5, 0, 1.5]) g.box(0.2, 1.12, T + 0.06, { x, y: 0.56, color: fr });
+}
+
+function stoneFloorGeo(g) {
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) g.box(G / 4 - 0.05, 0.12, G / 4 - 0.05, { x: -G / 2 + (i + 0.5) * G / 4, y: -0.06, z: -G / 2 + (j + 0.5) * G / 4, color: [0.58, 0.56, 0.52], vary: 0.12 });
+  for (const z of [-1, 1]) g.box(G, 0.18, 0.16, { y: -0.2, z, color: [0.45, 0.43, 0.4] });
+}
+
 function fenceGeo(g) {
   for (const x of [-1.45, 0, 1.45]) g.box(0.12, 1.15, 0.12, { x, y: 0.575, color: C.darkWood });
   for (const y of [0.45, 0.9]) g.box(3.0, 0.1, 0.06, { y, color: C.wood });
@@ -276,6 +301,9 @@ export class Building {
       case 'gable': gableGeo(g, st, p.rot === 0); break;
       case 'stairs': stairsGeo(g, st); break;
       case 'fence': fenceGeo(g); break;
+      case 'archway': archGeo(g, st); break;
+      case 'halfwall': halfWallGeo(g, st); break;
+      case 'stonefloor': stoneFloorGeo(g); break;
       default: decorGeo(g, p.type);
     }
     return g;
@@ -322,7 +350,7 @@ export class Building {
     const nx = Math.sin(f.ry), nz = Math.cos(f.ry);
     const floorAt = (x, z) => {
       let hit = false;
-      this.near(x, z, 2, (q, c) => { if ((q.type === 'foundation' || q.type === 'floor') && Math.abs(c.x - x) < 1.4 && Math.abs(c.z - z) < 1.4 && Math.abs(q.y - p.y) < 0.3) hit = true; });
+      this.near(x, z, 2, (q, c) => { if ((q.type === 'foundation' || isFloor(q.type)) && Math.abs(c.x - x) < 1.4 && Math.abs(c.z - z) < 1.4 && Math.abs(q.y - p.y) < 0.3) hit = true; });
       return hit;
     };
     const a = floorAt(f.x + nx * 1.5, f.z + nz * 1.5), b = floorAt(f.x - nx * 1.5, f.z - nz * 1.5);
@@ -376,7 +404,13 @@ export class Building {
     const y = p.y;
     switch (p.type) {
       case 'foundation': box(0, 0, G / 2, G / 2, y - p.depth, y); break;
-      case 'floor': box(0, 0, G / 2, G / 2, y - 0.14, y); break;
+      case 'floor': case 'stonefloor': box(0, 0, G / 2, G / 2, y - 0.14, y); break;
+      case 'archway':
+        box(-1.06, 0, 0.44, T / 2 + 0.02, y, y + WALL_H, { noStand: true });
+        box(1.06, 0, 0.44, T / 2 + 0.02, y, y + WALL_H, { noStand: true });
+        box(0, 0, 0.62, T / 2 + 0.02, y + 2.1, y + WALL_H, { noStand: true });
+        break;
+      case 'halfwall': box(0, 0, G / 2 + 0.05, T / 2 + 0.06, y, y + 1.12, { noStand: true }); break;
       case 'wall': case 'window': case 'stonewall': box(0, 0, G / 2 + 0.05, T / 2 + 0.02, y, y + WALL_H, { noStand: true }); break;
       case 'doorway':
         if (p.stoop) {
@@ -534,8 +568,8 @@ export class Building {
     const i = Math.floor(P.x / G), j = Math.floor(P.z / G);
     const levels = [];
     this.near(P.x, P.z, 7, (p) => {
-      if (p.type === 'foundation' || p.type === 'floor') levels.push({ y: p.y, p, top: false });
-      if (['wall', 'window', 'doorway', 'stonewall'].includes(p.type)) levels.push({ y: p.y + WALL_H, p, top: true });
+      if (p.type === 'foundation' || isFloor(p.type)) levels.push({ y: p.y, p, top: false });
+      if (isWall(p.type)) levels.push({ y: p.y + WALL_H, p, top: true });
     });
     const spec = { type, i, j, y: 0, rot: 0, e: 0, style: 'plank' };
     // default facing from where the player looks: rises away from the player
@@ -559,9 +593,9 @@ export class Building {
       else if (this.byKeyFind(`c:${i}:${j}:`, 'f', 'foundation').some((q) => Math.abs(q.y - y) < 2.9)) { spec.ok = false; spec.why = 'There is already a foundation here'; }
     } else if (def.kind === 'cell') {
       const inCell = (p) => { const c = Building.center(p); return Math.abs(c.x - (i + 0.5) * G) < 3.1 && Math.abs(c.z - (j + 0.5) * G) < 3.1; };
-      if (type === 'floor' || type === 'roof') {
+      if (isFloor(type) || type === 'roof') {
         const cand = levels.filter((l) => l.top && inCell(l.p));
-        if (type === 'floor') this.near((i + 0.5) * G, (j + 0.5) * G, 3.2, (p) => { if (p.type === 'floor' || p.type === 'foundation') cand.push({ y: p.y }); });
+        if (isFloor(type)) this.near((i + 0.5) * G, (j + 0.5) * G, 3.2, (p) => { if (isFloor(p.type) || p.type === 'foundation') cand.push({ y: p.y }); });
         if (!cand.length) { spec.ok = false; spec.why = type === 'roof' ? 'Roofs go on top of walls' : 'Floors need walls or another floor beside them'; spec.y = P.y; }
         else {
           cand.sort((a, b) => Math.abs(a.y - P.y) - Math.abs(b.y - P.y));
@@ -571,7 +605,7 @@ export class Building {
         spec.rot = faceRot;
       } else if (type === 'stairs') {
         const sup = [];
-        this.near((i + 0.5) * G, (j + 0.5) * G, 1.6, (p) => { if ((p.type === 'floor' || p.type === 'foundation') && p.y <= P.y + 0.3) sup.push(p.y); });
+        this.near((i + 0.5) * G, (j + 0.5) * G, 1.6, (p) => { if ((isFloor(p.type) || p.type === 'foundation') && p.y <= P.y + 0.3) sup.push(p.y); });
         spec.y = sup.length ? Math.max(...sup) : w.height((i + 0.5) * G, (j + 0.5) * G);
         spec.rot = faceRot; spec.ok = true;
       }

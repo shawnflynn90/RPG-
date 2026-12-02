@@ -148,7 +148,7 @@ export class Player {
     if (this.swimming) speed = sprinting ? 3.6 : 2.4;
     if (depth > 0.6 && !this.swimming) speed *= 0.65;
     if (sprinting && (ax.x || ax.y)) {
-      this.stamina -= dt * (this.swimming ? 10 : 6.5) * Math.max(0.5, 1 - (g.skills.level('athletics') - 1) * 0.025);
+      this.stamina -= dt * (this.swimming ? 10 : 6.5) * Math.max(0.5, 1 - (g.skills.level('athletics') - 1) * 0.025) * (g.skills.master('athletics') ? 0.67 : 1);
       this.runXp = (this.runXp || 0) + dt * Math.hypot(this.vel.x, this.vel.z);
       if (this.runXp > 40) { this.runXp = 0; g.skills.add('athletics', 2); }
       if (this.stamina <= 0) { this.stamina = 0; this.exhausted = true; }
@@ -268,7 +268,7 @@ export class Player {
   ride(dt, input, ax) {
     const g = this.game, h = this.riding;
     const gallop = input.down('ShiftLeft') || input.down('ShiftRight') || input.down('Sprint');
-    const target = ax.y > 0.2 ? (gallop ? 19 * g.alchemy.speedMult() * (1 + (g.skills.level('riding') - 1) * 0.015) : 8) : ax.y < -0.2 ? -2 : 0;
+    const target = ax.y > 0.2 ? (gallop ? 19 * g.alchemy.speedMult() * (1 + (g.skills.level('riding') - 1) * 0.015) * g.horses.speedMult(h) : 8) : ax.y < -0.2 ? -2 : 0;
     this.rideXp = (this.rideXp || 0) + dt * Math.abs(h.speed);
     if (this.rideXp > 60) { this.rideXp = 0; g.skills.add('riding', 2); }
     h.speed += (target - h.speed) * Math.min(1, dt * (Math.abs(target) > Math.abs(h.speed) ? 1.4 : 3));
@@ -336,6 +336,7 @@ export class Player {
     const armor = (g.gearStat ? g.gearStat('armor') : 0) + g.alchemy.armorBonus();
     n *= 40 / (40 + armor);
     if (from?.undead) n *= 1 - Math.min(0.5, g.gearStat('ward'));
+    if (g.skills.master('combat')) n *= 0.92;
     this.health -= n;
     this.lastHurt = this.game.time;
     this.game.audio.hit();
@@ -534,7 +535,7 @@ export class Player {
     this.hand.rotation.set(rx, ry, rz);
     this.placeArms();
     // a lit torch
-    const torch = this.toolId === 'torch' && this.hand.visible;
+    const torch = toolKind(this.toolId) === 'torch' && this.hand.visible;
     this.flame.visible = torch;
     if (torch) {
       this.flame.position.set(this.toolMesh.position.x, this.toolMesh.position.y + this.toolTop - 0.02, this.toolMesh.position.z);

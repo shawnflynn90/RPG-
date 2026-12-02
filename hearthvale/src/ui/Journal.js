@@ -83,7 +83,7 @@ export class Journal {
     if (pro) out.push({ id: 'prologue', group: 'Story', title: pro.title, who: 'Your own story', steps: pro.steps, text: pro.text, story: true });
     if (!pro && (S.step() >= 1 || S.ch === 'start')) {
       const c = S.chapter();
-      out.push({ id: 'story', group: 'Story', title: `${c.title}${S.ch === 'done' ? ' (complete)' : ''}`, who: 'The Cold Hearth', text: `Chapter ${S.step() + 1} of 7.`, steps: [{ text: c.goal, done: S.ch === 'done', how: S.ch === 'done' ? '' : 'Follow the gold star on your map and compass.' }], story: true, done: S.ch === 'done' });
+      out.push({ id: 'story', group: 'Story', title: `${c.title}${S.finished() ? ' (complete)' : ''}`, who: 'The Cold Hearth', text: S.chapterLabel(), steps: [{ text: c.goal, done: S.finished(), how: S.finished() ? '' : 'Follow the gold star on your map and compass.' }], story: true, done: S.finished() });
     }
     for (const q of Q.active()) {
       out.push({ id: q.id, group: 'Active', title: q.title, ready: Q.ready(q), who: `${q.giverName}${tname(q.town) ? `, ${tname(q.town)}` : ''}`, text: q.text,

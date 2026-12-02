@@ -90,7 +90,7 @@ export class Alchemy {
     for (const p of shared) for (const it of items) if (REAGENTS[it].props.includes(p)) this.learn(it, p);
     const main = shared[0];
     const L = g.skills.level('alchemy');
-    const n = 1 + (Math.random() < Math.min(0.5, (L - 1) * 0.05) ? 1 : 0) + (items.length === 3 && shared.length >= 2 ? 1 : 0);
+    const n = 1 + (Math.random() < Math.min(0.5, (L - 1) * 0.05) + (L >= 10 ? 0.2 : 0) ? 1 : 0) + (items.length === 3 && shared.length >= 2 ? 1 : 0);
     g.skills.add('alchemy', 12 + shared.length * 6);
     g.quests.event('make', { item: EFFECTS[main].potion, n });
     g.audio.ding();

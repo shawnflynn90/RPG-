@@ -2,6 +2,7 @@
 // in daylight, out to a distance) and by sound (close by, or when you run or clank about in armour).
 // Crimes only count if someone notices; getting away with things, sneaking past people and striking the
 // unaware all train the stealth skill, and a better sneak is harder to spot.
+import { toolKind } from '../items/Items.js';
 import * as THREE from 'three';
 
 export class Stealth {
@@ -21,12 +22,13 @@ export class Stealth {
     const sp = Math.hypot(P.vel.x, P.vel.z);
     v *= sp > 6 ? 1.45 : sp > 2.5 ? 1.0 : sp > 0.5 ? 0.85 : 0.7;
     v *= 1 - g.sky.night * 0.5 * (1 - g.sky.inside * 0.6);
-    if (g.tool === 'torch' && !g.held) v *= 1.5;
+    if (toolKind(g.tool) === 'torch' && !g.held) v *= 1.5;
+    if (g.skills.master('stealth')) v *= 0.85;
     if (!g.underground && g.weather) v *= 1 - (1 - g.weather.hide) * (1 - g.sky.inside); // rain and mist hide you
     v *= 1 + g.gearStat('noise') - g.gearStat('stealth');
     v *= Math.max(0.4, 1 - (g.skills.level('stealth') - 1) * 0.035);
     v *= g.alchemy.stealthMult() * (1 - g.perk('stealth'));
-    if (g.underground && !(g.tool === 'torch' && !g.held)) v *= 0.75; // the dark down there
+    if (g.underground && !(toolKind(g.tool) === 'torch' && !g.held)) v *= 0.75; // the dark down there
     return Math.max(0.08, v);
   }
 
@@ -81,7 +83,7 @@ export class Stealth {
   sneakMult(target) {
     const g = this.game;
     if (!g.player.crouch || (target.aware || 0) >= 0.6 || target.hostile || target.state === 'attack') return 1;
-    return 2.5 + g.skills.level('stealth') * 0.12;
+    return 2.5 + g.skills.level('stealth') * 0.12 + (g.skills.master('stealth') ? 0.75 : 0);
   }
 
   // lift a purse or a trinket off someone who isn't looking

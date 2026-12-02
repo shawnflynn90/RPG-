@@ -5,6 +5,8 @@
 // the head of whoever you need to talk to. None of it is required: the rest of the valley works without it.
 import { esc } from '../ui/UI.js';
 
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+
 const CH = {
   start: { title: 'The Cold Hearth', goal: 'Speak to the reeve in the town hall of Hearthvale.' },
   hermit: { title: 'The Hermit at the Crossroads', goal: 'Find Old Brannoc at his shack by the road and ask about the Ember.' },
@@ -13,9 +15,15 @@ const CH = {
   mine: { title: 'Into the Deepholt', goal: 'Go down into the Deepholt Mine and find the Warden\'s man.' },
   barrow: { title: 'The Barrow of Kings', goal: 'Take the key up to the Barrow of Kings in the high mountains, stop the Warden, and take back the Ember.' },
   ret: { title: 'Rekindling', goal: 'Bring the Ember home to the reeve of Hearthvale.' },
-  done: { title: 'Kindler', goal: 'The Hearth burns again. The valley is yours to wander.' },
+  done: { title: 'Kindler', goal: 'The Hearth burns again. When you\'re ready, the reeve has one more thing to ask of you.' },
+  // after the Hearth: the rest of the valley is cold too, and someone paid the Warden
+  kindle: { title: 'Carry the Flame', goal: 'Carry the Hearth-brand to the halls of {towns} and relight their hearths ({n}/3).' },
+  captain: { title: 'The Man Who Paid in Old Coin', goal: 'Vane\'s paymaster was Captain Redcap of the Red Hand. Go into Redcap Hold and end it.' },
+  tale: { title: 'The Hermit\'s Last Story', goal: 'Tell Old Brannoc it is over.' },
+  legend: { title: 'Legend of the Valley', goal: 'They sing about you in every tavern now. The valley is yours to wander.' },
 };
-const ORDER = ['start', 'hermit', 'proof', 'camp', 'mine', 'barrow', 'ret', 'done'];
+const ORDER = ['start', 'hermit', 'proof', 'camp', 'mine', 'barrow', 'ret', 'done', 'kindle', 'captain', 'tale', 'legend'];
+export const STORY_CHAPTERS = ORDER.length - 1;
 
 export class Story {
   constructor(game) {
@@ -23,6 +31,7 @@ export class Story {
     this.ch = 'start';
     this.camp = null;
     this.pro = null; // the prologue: 'beach' -> 'met' -> 'done' (older saves never had one)
+    this.kindle = null; // the towns to carry the flame to, and which are lit: { towns: [ids], lit: [ids] }
   }
 
   // ---------- washed ashore ----------
@@ -99,7 +108,28 @@ export class Story {
   dungeon(id) { return this.game.dungeons.list.find((d) => d.id === id); }
   campDef() { return this.game.bandits.camps.find((c) => c.id === this.camp); }
 
-  chapter() { const c = CH[this.ch]; return { ...c, goal: c.goal.replace('{camp}', this.campDef()?.name || 'the Red Hand camp') }; }
+  chapter() {
+    const c = CH[this.ch], K = this.kindle;
+    const names = K ? K.towns.map((id) => this.game.world.towns.find((t) => t.id === id)?.name).filter(Boolean) : [];
+    return { ...c, goal: c.goal.replace('{camp}', this.campDef()?.name || 'the Red Hand camp').replace('{towns}', names.join(', ').replace(/, ([^,]*)$/, ' and $1') || 'three towns').replace('{n}', K ? K.lit.length : 0) };
+  }
+  // the Hearth is lit (the original tale is told), and the whole story is done
+  lit() { return this.step() >= ORDER.indexOf('done'); }
+  finished() { return this.ch === 'legend'; }
+  // 'Chapter 3 of 10', or 'Between chapters' once the Hearth is lit and before the reeve's next favour
+  chapterLabel() {
+    const i = this.step(), d = ORDER.indexOf('done');
+    if (this.finished()) return 'The story is complete.';
+    if (i === d) return `Chapter ${d} of ${ORDER.length - 2} complete. There's more, when you're ready.`;
+    return `Chapter ${i < d ? i + 1 : i} of ${ORDER.length - 2}.`;
+  }
+  reeveOf(townId) { return this.game.towns.byTown.get(townId)?.people.find((n) => n.job === 'reeve' && !n.dead); }
+  // the three towns nearest Hearthvale that have a hall and a reeve
+  kindleTowns() {
+    const g = this.game, cap = g.world.towns[0];
+    return g.world.towns.filter((t) => t !== cap && this.reeveOf(t.id) && g.towns.byTown.get(t.id)?.houses.some((h) => h.kind === 'hall'))
+      .sort((a, b) => Math.hypot(a.x - cap.x, a.z - cap.z) - Math.hypot(b.x - cap.x, b.z - cap.z)).slice(0, 3).map((t) => t.id);
+  }
   step() { return ORDER.indexOf(this.ch); }
 
   // where to go next (for the map and the compass)
@@ -107,21 +137,31 @@ export class Story {
     const g = this.game;
     if (this.prologue()) { const t = g.world.towns[0]; return { x: t.x, z: t.z, label: t.name }; }
     switch (this.ch) {
-      case 'start': case 'ret': { const r = this.reeve(); const h = r?.home || r?.work; return h ? { x: h.center.x, z: h.center.z, label: 'The reeve' } : null; }
+      case 'start': case 'ret': case 'done': { const r = this.reeve(); const h = r?.home || r?.work; return h ? { x: h.center.x, z: h.center.z, label: 'The reeve' } : null; }
       case 'hermit': case 'proof': { const b = this.brannoc(); const pl = g.places.list.find((p) => p.id === b?.place); return pl ? { x: pl.x, z: pl.z, label: 'Old Brannoc' } : null; }
       case 'camp': { const c = this.campDef(); return c ? { x: c.x, z: c.z, label: c.name } : null; }
       case 'mine': { const d = this.dungeon('deepholt'); return d ? { x: d.x, z: d.z, label: d.name } : null; }
       case 'barrow': { const d = this.dungeon('barrow'); return d ? { x: d.x, z: d.z, label: d.name } : null; }
+      case 'kindle': {
+        const P = g.player.pos, left = (this.kindle?.towns || []).filter((id) => !this.kindle.lit.includes(id)).map((id) => g.world.towns.find((t) => t.id === id)).filter(Boolean);
+        const t = left.sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))[0];
+        const h = t && g.towns.byTown.get(t.id)?.houses.find((x) => x.kind === 'hall');
+        return h ? { x: h.center.x, z: h.center.z, label: `${t.name}'s hall` } : null;
+      }
+      case 'captain': { const d = this.dungeon('redcap'); return d ? { x: d.x, z: d.z, label: d.name } : null; }
+      case 'tale': { const b = this.brannoc(); const pl = g.places.list.find((p) => p.id === b?.place); return pl ? { x: pl.x, z: pl.z, label: 'Old Brannoc' } : null; }
       default: return null;
     }
   }
 
-  reveals(id) { return (id === 'deepholt' && this.step() >= 4) || (id === 'barrow' && this.step() >= 5); }
+  reveals(id) { return (id === 'deepholt' && this.step() >= 4) || (id === 'barrow' && this.step() >= 5) || (id === 'redcap' && this.step() >= ORDER.indexOf('captain')); }
 
   // the person who has something to say to you next
   wants(n) {
     if (this.ch === 'start' || this.ch === 'ret') return n === this.reeve();
-    if (this.ch === 'hermit' || this.ch === 'proof') return n === this.brannoc();
+    if (this.ch === 'hermit' || this.ch === 'proof' || this.ch === 'tale') return n === this.brannoc();
+    if (this.ch === 'done') return n === this.reeve();
+    if (this.ch === 'kindle') return !!this.kindle && this.kindle.towns.includes(n.town) && !this.kindle.lit.includes(n.town) && n === this.reeveOf(n.town);
     return false;
   }
 
@@ -130,7 +170,7 @@ export class Story {
     this.ch = to;
     const c = this.chapter();
     g.audio.chime();
-    g.ui.toast(to === 'done' ? 'The story is complete.' : `Story: ${c.title}. ${c.goal}`);
+    g.ui.toast(to === 'legend' ? 'The story is complete.' : `Story: ${c.title}. ${c.goal}`);
     g.quests.refresh();
   }
 
@@ -142,7 +182,10 @@ export class Story {
     if (this.ch === 'hermit' && n === this.brannoc()) return '<button class="btn primary" data-act="story" data-arg="ask">★ The reeve sent me. The Hearth has gone cold.</button>';
     if (this.ch === 'proof' && n === this.brannoc()) return g.inv.count('glowcap') >= 2 && g.inv.count('wolf_fang') >= 1 ? '<button class="btn primary" data-act="story" data-arg="give">★ I\'ve brought what you asked for.</button>' : '<button class="btn" data-act="story" data-arg="remind">★ What did you need again?</button>';
     if (this.ch === 'ret' && n === this.reeve() && g.inv.count('ember')) return '<button class="btn primary" data-act="story" data-arg="ember">★ I\'ve brought the Ember home.</button>';
-    if (this.step() >= 2 && n === this.brannoc() && this.ch !== 'done') return '<button class="btn" data-act="story" data-arg="advice">★ Any advice, old man?</button>';
+    if (this.ch === 'done' && n === this.reeve()) return '<button class="btn primary" data-act="story" data-arg="more">★ Is there anything more I can do?</button>';
+    if (this.ch === 'kindle' && this.wants(n)) return g.inv.count('hearth_brand') ? '<button class="btn primary" data-act="story" data-arg="kindle">★ I\'ve brought fire from the Hearth.</button>' : '<button class="btn" data-act="story" data-arg="nobrand">★ The reeve of Hearthvale sent me with fire, but I\'ve lost the brand.</button>';
+    if (this.ch === 'tale' && n === this.brannoc()) return '<button class="btn primary" data-act="story" data-arg="tale">★ It\'s done. Redcap is dead.</button>';
+    if (this.step() >= 2 && n === this.brannoc() && !this.lit()) return '<button class="btn" data-act="story" data-arg="advice">★ Any advice, old man?</button>';
     return '';
   }
 
@@ -191,6 +234,45 @@ export class Story {
       const need = { camp: { tools: ['weapon'], mats: { potion_heal: 1 } }, mine: { tools: ['weapon', 'torch'], mats: { potion_heal: 1 } }, barrow: { tools: ['weapon', 'torch'], mats: { potion_heal: 2 } } }[this.ch];
       return [me('Any advice, old man?'), say(tips), ...(need ? g.quests.supply(need).map(say) : [])];
     }
+    if (this.ch === 'done' && k === 'more') {
+      this.kindle = { towns: this.kindleTowns(), lit: [] };
+      g.give('hearth_brand');
+      this.advance('kindle');
+      const names = this.chapter().goal.match(/halls of (.*) and relight/)?.[1] || 'the nearest towns';
+      return [me('Is there anything more I can do?'),
+        say('Since you ask. Every town fire in the valley was lit from the Hearth, and when it went out, so did theirs. Not all at once. One by one, over these weeks, every hall hearth from here to the coast has gone cold.'),
+        say(`Take this brand. It was lit from the Hearth this morning and it will not go out while the Ember burns. Carry it to the halls of ${names}. Their reeves will know what it means.`)];
+    }
+    if (this.ch === 'kindle' && k === 'nobrand') { g.give('hearth_brand'); return [me('I\'ve lost the brand from the Hearth.'), say('Lost it? Fire from the Hearth finds its way home. Look: it\'s here, by my own fire. Take it, and mind it this time.')]; }
+    if (this.ch === 'kindle' && k === 'kindle') {
+      const t = g.world.towns.find((x) => x.id === n.town);
+      this.kindle.lit.push(n.town);
+      this.light(n);
+      g.law.addRep(n.town, 12); g.minds.rumor(n.town, 'help', true, 'the hall fire relit');
+      g.gold += 60; g.audio.coins(); g.skills.add('speech', 40);
+      const left = this.kindle.towns.length - this.kindle.lit.length;
+      const lines = [me('I\'ve brought fire from the Hearth.'),
+        say(`From the Hearth? ...Light it. Here, light it here. ${pick(['Gods, I\'d forgotten what a warm hall feels like.', 'Look at them, every one of them crowding in to see it catch.', 'My grandmother lit this fire from Hearthvale\'s, when she was a girl.'])}`),
+        say(`${t?.name || 'The town'} won't forget this. Sixty crowns from the hall chest, and the town's thanks.`)];
+      if (left > 0) { g.ui.toast(`The hall fire of ${t?.name} burns again. ${left} to go.`); g.quests.refresh(); return lines; }
+      g.give('book_wardenjournal');
+      this.advance('captain');
+      lines.push(say('One more thing. A rider came from Hearthvale: the reeve has been reading Steward Vane\'s journal. Vane didn\'t do it alone. He was paid, in barrow-crowns, by the captain of the Red Hand: Redcap, who holds the old quarry. The reeve says you\'ll know what to do. He\'s sent the journal for you.'));
+      return lines;
+    }
+    if (this.ch === 'tale' && k === 'tale') {
+      g.gold += 300; g.audio.coins();
+      for (const t of g.world.towns) g.law.addRep(t.id, 10);
+      g.skills.add('speech', 100);
+      const horse = g.horses.gift({ name: 'Ember', coat: 6, bond: 6 });
+      this.advance('legend');
+      g.ui.levelUp('Legend of the Valley', '');
+      return [me('It\'s done. Redcap is dead, and the Hold is empty.'),
+        say('Is it now. Sit down. I\'ll put the kettle on.'),
+        say('Three hundred years the Ember burned and nobody thought on it. Then a stranger washes up on the beach with nothing, and puts the whole valley right. The old stories have a shape like that. I never thought I\'d live to see one.'),
+        say('Here\'s the last of it, then. When Aldra came down from the hills with the Ember, she rode a red mare, a horse the colour of a coal. They say there\'s always one, somewhere in the valley. I\'ve kept her these ten years, waiting for whoever needed her. Her name is Ember. She\'s yours.'),
+        say(horse ? 'Go on. She\'s waiting outside. And come and see an old man now and then.' : 'Go on. And come and see an old man now and then.')];
+    }
     if (this.ch === 'ret' && k === 'ember') {
       g.inv.take('ember', 1);
       g.gold += 500;
@@ -211,8 +293,8 @@ export class Story {
   }
 
   // the Hearth burns again: a real fire in the hall
-  light() {
-    const g = this.game, r = this.reeve();
+  light(who) {
+    const g = this.game, r = who || this.reeve();
     const h = r?.work || r?.home;
     if (!h) return;
     const p = h.center;
@@ -221,15 +303,18 @@ export class Story {
   }
 
   persona(n) {
+    const g = this.game;
     const known = 'Valley lore everyone knows: long ago Aldra the Kindler lit the Hearth in Hearthvale\'s hall with the Ember, a star-fallen coal; every town fire was lit from it. The Barrow Folk\'s last king, Morvane the Hollow King, was sealed in the Barrow of Kings. The Red Hand are bandits on the roads. Old mines, caves and barrows in the hills are dangerous.';
-    const now = this.ch === 'done'
-      ? 'The newcomer recovered the stolen Ember and relit the Hearth: everyone in the valley knows and is grateful; call them Kindler.'
+    const now = this.finished()
+      ? 'The newcomer relit the Hearth, carried its fire to the other towns, and brought down Captain Redcap of the Red Hand: they are a living legend in the valley; call them Kindler, with awe.'
+      : this.lit()
+      ? `The newcomer recovered the stolen Ember and relit the Hearth: everyone in the valley knows and is grateful; call them Kindler.${this.kindle?.towns.includes(n.town) ? (this.kindle.lit.includes(n.town) ? ' They brought fire from the Hearth to relight your own town\'s hall hearth, too.' : ' Your own town\'s hall hearth is still cold; folk hope the Kindler will bring fire from the Hearth.') : ''}`
       : this.step() >= 1 ? 'The Hearth in Hearthvale\'s hall has gone cold; the Ember was stolen. Folk are uneasy: colder nights, bolder wolves, lights at the old barrows. The reeve has asked the newcomer to help.' : 'The Hearth in Hearthvale\'s hall has gone cold, the Ember stolen; folk are uneasy.';
     let mine = '';
     const stranger = g.law.repOf(n.town) < 8 && !(n.memory || []).length;
     const castaway = this.pro ? 'The newcomer washed up on the beach below Hearthvale with nothing and no memory of how they got there; ' : 'The newcomer is ';
     if (stranger) mine += `${castaway}nobody here knows them. You've never met them: treat them as an outsider, a little curious and a little wary, and let it show (things like "You're not from around here, are you?"). Warm up only if they're decent to you.\n`;
-    if (n === this.reeve()) mine = this.ch === 'start' ? 'You are worried sick about the Hearth and want to ask the newcomer for help (they can ask what troubles you).' : this.ch === 'done' ? '' : 'You sent the newcomer to find the Ember. Your steward, Edric Vane, has not been seen for days.';
+    if (n === this.reeve()) mine = this.ch === 'start' ? 'You are worried sick about the Hearth and want to ask the newcomer for help (they can ask what troubles you).' : this.lit() ? '' : 'You sent the newcomer to find the Ember. Your steward, Edric Vane, has not been seen for days.';
     if (n === this.brannoc()) mine = 'You are Old Brannoc, a hermit who lives at the crossroads shack, very old, knows the old stories of the Ember and the Barrow Kings, gruff but kind, likes herbs and tea.';
     return `${known}\n${now}\n${mine}`;
   }
@@ -250,6 +335,10 @@ export class Story {
     if (this.ch === 'camp' && g.inv.count('book_wardenletter')) { g.ui.toast('A sealed letter from the chief\'s purse, signed only "W". Read it in your pack.'); this.advance('mine'); this.mineKit(); }
     if (this.ch === 'mine' && g.inv.count('barrow_key')) this.advance('barrow');
     if (this.ch === 'barrow' && g.inv.count('ember')) { g.ui.toast('The Ember. Warm in your hand, like something alive.'); this.advance('ret'); }
+    if (this.ch === 'captain') {
+      const st = g.dungeons.state.redcap;
+      if ((st?.dead || []).some((id) => String(id).endsWith('B')) || g.inv.count('book_redcap')) { g.ui.toast('Captain Redcap is dead. Old Brannoc will want to hear it.'); this.advance('tale'); }
+    }
   }
 
   // the chief of the marked camp carries the Warden's letter
@@ -268,6 +357,6 @@ export class Story {
     if (key === 'wardenletter' && this.ch === 'camp') { this.advance('mine'); this.mineKit(); }
   }
 
-  serialize() { return { ch: this.ch, camp: this.camp, pro: this.pro }; }
-  load(s) { if (s) { this.ch = s.ch || 'start'; this.camp = s.camp || null; this.pro = s.pro || null; } }
+  serialize() { return { ch: this.ch, camp: this.camp, pro: this.pro, kindle: this.kindle }; }
+  load(s) { if (s) { this.ch = CH[s.ch] ? s.ch : 'start'; this.camp = s.camp || null; this.pro = s.pro || null; this.kindle = s.kindle || null; } }
 }
