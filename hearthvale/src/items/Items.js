@@ -415,6 +415,7 @@ Object.assign(ITEMS, {
   // story
   ember: { name: 'The Ember', w: 0.5, value: 0, cat: 'quest', model: (g) => { g.dodec(0.07, { y: 0.06, color: [1.0, 0.35, 0.08], vary: 0.15 }); g.dodec(0.045, { y: 0.075, x: 0.02, color: [1.0, 0.75, 0.3] }); } },
   barrow_key: { name: 'Barrow key', w: 0.2, value: 0, cat: 'quest', model: (g) => { g.torus(0.035, 0.008, { y: 0.008, rx: H, x: -0.08, color: [0.35, 0.33, 0.3] }); g.box(0.16, 0.014, 0.014, { x: 0.02, y: 0.008, color: [0.35, 0.33, 0.3] }); g.box(0.02, 0.014, 0.05, { x: 0.09, y: 0.008, z: 0.02, color: [0.35, 0.33, 0.3] }); } },
+  writ_passage: { name: 'Writ of passage', w: 0.05, value: 60, cat: 'quest', desc: 'Sealed by a reeve. The gate wardens of the walled towns let you through on it.', model: (g) => { g.block(0.22, 0.012, 0.15, { color: [0.95, 0.9, 0.76] }); g.cyl(0.03, 0.03, 0.01, 10, { y: 0.014, x: 0.06, color: [0.75, 0.12, 0.1] }); g.box(0.05, 0.002, 0.11, { y: 0.013, x: 0.06, z: 0.04, color: [0.7, 0.15, 0.12] }); } },
   warden_letter: { name: 'Sealed letter', w: 0.05, value: 0, cat: 'quest', model: (g) => { g.block(0.18, 0.006, 0.12, { color: [0.88, 0.84, 0.72] }); g.cyl(0.02, 0.02, 0.008, 10, { y: 0.008, color: [0.2, 0.2, 0.22] }); } },
   treasure_map: { name: 'Treasure map', w: 0.05, value: 30, cat: 'goods', map: true, model: (g) => { g.block(0.24, 0.006, 0.18, { color: [0.85, 0.75, 0.5] }); g.box(0.04, 0.002, 0.008, { y: 0.007, ry: 0.78, color: [0.7, 0.1, 0.1] }); g.box(0.04, 0.002, 0.008, { y: 0.007, ry: -0.78, color: [0.7, 0.1, 0.1] }); } },
   // dungeon finds

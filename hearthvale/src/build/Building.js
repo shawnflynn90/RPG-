@@ -35,6 +35,14 @@ const STYLE = {
   timber: { wall: C.plaster, frame: [0.3, 0.2, 0.12], roof: C.thatch },
   tile: { wall: C.plaster, frame: [0.3, 0.2, 0.12], roof: C.tile },
   stone: { wall: C.stone, frame: [0.45, 0.43, 0.4], roof: [0.42, 0.42, 0.46] },
+  // town palettes: each town has its own look (see build/Identity.js)
+  whitewash: { wall: [0.95, 0.93, 0.88], frame: [0.22, 0.16, 0.11], roof: C.thatch },
+  ochre: { wall: [0.88, 0.7, 0.44], frame: [0.34, 0.21, 0.12], roof: C.thatch },
+  grey: { wall: [0.72, 0.71, 0.68], frame: [0.2, 0.19, 0.2], roof: [0.3, 0.32, 0.37] },
+  soot: { wall: [0.62, 0.57, 0.5], frame: [0.16, 0.13, 0.11], roof: [0.3, 0.32, 0.37] },
+  blue: { wall: [0.95, 0.94, 0.9], frame: [0.2, 0.3, 0.44], roof: [0.36, 0.46, 0.58] },
+  slate: { wall: C.plaster, frame: [0.22, 0.18, 0.15], roof: [0.3, 0.32, 0.38] },
+  shingle: { wall: C.plank, frame: C.darkWood, roof: [0.44, 0.31, 0.2] },
 };
 
 // ---------------- piece geometry (local frame, base at y=0) ----------------
@@ -240,10 +248,78 @@ function decorGeo(g, type) {
     g.box(0.4, 0.5, 0.35, { y: 0.25, color: C.darkWood });
     g.box(0.6, 0.18, 0.24, { y: 0.6, color: C.iron });
     g.cone(0.12, 0.25, 4, { x: 0.4, y: 0.62, rz: -Math.PI / 2, color: C.iron });
+  } else if (type === 'boat') {
+    // an upturned rowing boat on trestles, being tarred
+    for (const x of [-0.9, 0.9]) { g.box(0.1, 0.7, 1.2, { x, y: 0.35, color: C.darkWood }); }
+    g.box(3.0, 0.5, 1.2, { y: 0.95, color: [0.28, 0.22, 0.17], vary: 0.06 });
+    g.box(2.6, 0.18, 0.7, { y: 1.28, color: [0.24, 0.19, 0.15] });
+    g.prism([-0.6, 0, 0.6, 0, 0, 0.5], 0.5, { x: 1.62, y: 0.7, ry: Math.PI / 2, rz: Math.PI, color: [0.28, 0.22, 0.17] });
+    g.box(0.06, 0.06, 2.6, { x: 0.4, y: 0.75, z: 0.2, ry: 1.3, color: C.wood });
+  } else if (type === 'netrack') {
+    for (const x of [-1.4, 1.4]) g.box(0.12, 2.0, 0.12, { x, y: 1.0, color: C.darkWood });
+    g.box(3.0, 0.08, 0.08, { y: 1.95, color: C.darkWood });
+    for (let k = 0; k < 7; k++) g.box(0.02, 1.5, 0.02, { x: -1.2 + k * 0.4, y: 1.2, color: [0.55, 0.5, 0.38] });
+    for (let k = 0; k < 5; k++) g.box(2.7, 0.02, 0.02, { y: 0.6 + k * 0.3, color: [0.55, 0.5, 0.38] });
+    for (const x of [-0.8, 0.5]) g.box(0.5, 0.12, 0.04, { x, y: 1.7, z: 0.05, color: [0.7, 0.72, 0.75] });
+  } else if (type === 'orecart') {
+    g.box(1.4, 0.6, 0.9, { y: 0.65, color: C.darkWood, vary: 0.08 });
+    for (const x of [-0.45, 0.45]) for (const z of [-0.5, 0.5]) g.cyl(0.24, 0.24, 0.1, 8, { x, y: 0.26, z, rx: Math.PI / 2, color: C.iron });
+    for (let k = 0; k < 6; k++) g.ico(0.2, { x: -0.45 + (k % 3) * 0.45, y: 1.0 + (k > 2 ? 0.08 : 0), z: k > 2 ? 0.18 : -0.18, color: k % 2 ? [0.55, 0.38, 0.3] : [0.42, 0.4, 0.4] });
+    g.box(0.08, 0.08, 1.0, { x: -0.85, y: 0.85, color: C.darkWood });
+  } else if (type === 'orepile') {
+    for (let k = 0; k < 9; k++) { const a = k * 2.4, r = (k % 4) * 0.25; g.ico(0.3 + (k % 3) * 0.08, { x: Math.cos(a) * r, y: 0.2 + (k > 5 ? 0.3 : 0), z: Math.sin(a) * r, color: k % 3 ? [0.45, 0.43, 0.42] : [0.6, 0.4, 0.3] }); }
+  } else if (type === 'logstack') {
+    for (let row = 0; row < 3; row++) for (let k = 0; k < 4 - row; k++) g.cyl(0.24, 0.24, 3.0, 7, { x: -0.72 + k * 0.48 + row * 0.24, y: 0.24 + row * 0.42, rx: Math.PI / 2, ry: Math.PI / 2, color: C.bark, vary: 0.08 });
+    for (const x of [-1.2, 1.2]) g.box(0.1, 0.9, 0.1, { x, y: 0.45, z: 0.6, color: C.darkWood });
+  } else if (type === 'haystack') {
+    g.cyl(1.1, 1.2, 1.2, 9, { y: 0.6, color: [0.82, 0.7, 0.38], vary: 0.06 });
+    g.cone(1.15, 1.0, 9, { y: 1.7, color: [0.78, 0.66, 0.36], vary: 0.06 });
+  } else if (type === 'scarecrow') {
+    g.box(0.08, 2.0, 0.08, { y: 1.0, color: C.darkWood });
+    g.box(1.4, 0.07, 0.07, { y: 1.5, color: C.darkWood });
+    g.box(0.5, 0.6, 0.25, { y: 1.35, color: [0.55, 0.32, 0.22] });
+    g.ico(0.18, { y: 1.85, color: [0.85, 0.75, 0.45] });
+    g.cone(0.3, 0.25, 7, { y: 2.05, color: [0.4, 0.3, 0.18] });
+  } else if (type === 'shrine') {
+    g.box(1.2, 0.3, 1.2, { y: 0.15, color: C.stone, vary: 0.08 });
+    g.box(0.7, 1.1, 0.7, { y: 0.85, color: [0.75, 0.74, 0.7], vary: 0.06 });
+    g.box(0.9, 0.12, 0.9, { y: 1.46, color: C.stone });
+    g.box(0.12, 0.6, 0.12, { y: 1.8, color: [0.9, 0.78, 0.35] }); g.box(0.4, 0.1, 0.1, { y: 1.95, color: [0.9, 0.78, 0.35] });
+    for (const [x, z] of [[-0.3, 0.5], [0.3, 0.5], [0, 0.55]]) { g.box(0.07, 0.18, 0.07, { x, y: 0.4, z, color: [0.95, 0.92, 0.82] }); g.block(0.04, 0.06, 0.04, { x, y: 0.49, z, color: [1, 0.85, 0.4], vary: 0 }); }
+  } else if (type === 'banner') {
+    g.cyl(0.06, 0.07, 4.2, 6, { y: 2.1, color: C.darkWood });
+    g.box(0.9, 0.06, 0.06, { y: 4.0, x: 0.45, color: C.darkWood });
+    g.box(0.8, 1.6, 0.03, { x: 0.45, y: 3.15, color: [0.62, 0.14, 0.12], vary: 0.03 });
+    g.prism([-0.4, 0, 0.4, 0, 0, 0.35], 0.03, { x: 0.45, y: 2.35, rz: Math.PI, color: [0.62, 0.14, 0.12] });
+    g.box(0.3, 0.3, 0.04, { x: 0.45, y: 3.3, color: [0.92, 0.76, 0.3] });
+  } else if (type === 'target') {
+    for (const x of [-0.35, 0.35]) g.box(0.08, 1.4, 0.08, { x, y: 0.7, z: 0.15, rx: -0.2, color: C.darkWood });
+    g.cyl(0.55, 0.55, 0.15, 12, { y: 1.15, rx: Math.PI / 2 - 0.2, color: [0.82, 0.74, 0.5] });
+    g.cyl(0.36, 0.36, 0.17, 12, { y: 1.15, rx: Math.PI / 2 - 0.2, color: [0.7, 0.2, 0.18] });
+    g.cyl(0.15, 0.15, 0.19, 10, { y: 1.15, rx: Math.PI / 2 - 0.2, color: [0.92, 0.82, 0.4] });
+  } else if (type === 'weaponrack') {
+    for (const x of [-0.85, 0.85]) g.box(0.1, 1.3, 0.1, { x, y: 0.65, color: C.darkWood });
+    g.box(1.8, 0.08, 0.12, { y: 1.15, color: C.darkWood }); g.box(1.8, 0.08, 0.3, { y: 0.15, color: C.darkWood });
+    for (let k = 0; k < 5; k++) { g.box(0.04, 1.6, 0.04, { x: -0.6 + k * 0.3, y: 0.95, rz: 0.08, color: C.wood }); g.cone(0.05, 0.18, 4, { x: -0.6 + k * 0.3 - 0.06, y: 1.82, color: C.iron }); }
+  } else if (type === 'statue') {
+    g.box(1.6, 0.5, 1.6, { y: 0.25, color: C.stone, vary: 0.06 });
+    g.box(1.1, 1.0, 1.1, { y: 1.0, color: [0.66, 0.65, 0.62], vary: 0.04 });
+    const B = [0.6, 0.62, 0.6];
+    g.box(0.5, 0.9, 0.3, { y: 2.0, color: B }); g.box(0.2, 0.7, 0.2, { x: -0.13, y: 1.7, color: B }); g.box(0.2, 0.7, 0.2, { x: 0.13, y: 1.7, color: B });
+    g.ico(0.16, { y: 2.6, color: B }); g.box(0.12, 0.6, 0.12, { x: 0.33, y: 2.55, rz: -0.3, color: B });
+    g.box(0.1, 0.16, 0.1, { x: 0.45, y: 2.95, color: [0.95, 0.6, 0.2] }); g.cone(0.1, 0.22, 5, { x: 0.45, y: 3.13, color: [1, 0.8, 0.35] });
+  } else if (type === 'lectern') {
+    g.box(0.12, 1.0, 0.12, { y: 0.5, color: C.darkWood });
+    g.box(0.5, 0.06, 0.4, { y: 0.06, color: C.darkWood });
+    g.box(0.55, 0.05, 0.42, { y: 1.08, rx: -0.35, color: C.wood });
+    g.box(0.4, 0.04, 0.3, { y: 1.13, rx: -0.35, color: [0.95, 0.92, 0.82] });
   }
 }
 
-export const DECOR = { tent: { box: [1.3, 1.4], h: 1.8 }, stakes: { box: [1.5, 0.12], h: 1.9 }, trough: { box: [0.9, 0.3], h: 0.5 }, picket: { box: [1.5, 0.08], h: 1.0 }, flowerbed: { none: true }, well: { r: 1.05, h: 0.9 }, stall: { box: [1.3, 0.6], h: 0.94 }, lamppost: { r: 0.12, h: 3, light: [0.42, 2.6] }, board: { box: [0.95, 0.1], h: 2.2 }, anvil: { box: [0.3, 0.17], h: 0.69 } };
+export const DECOR = { tent: { box: [1.3, 1.4], h: 1.8 }, stakes: { box: [1.5, 0.12], h: 1.9 }, trough: { box: [0.9, 0.3], h: 0.5 }, picket: { box: [1.5, 0.08], h: 1.0 }, flowerbed: { none: true }, well: { r: 1.05, h: 0.9 }, stall: { box: [1.3, 0.6], h: 0.94 }, lamppost: { r: 0.12, h: 3, light: [0.42, 2.6] }, board: { box: [0.95, 0.1], h: 2.2 }, anvil: { box: [0.3, 0.17], h: 0.69 },
+  boat: { box: [1.55, 0.65], h: 1.4 }, netrack: { box: [1.45, 0.1], h: 2.0 }, orecart: { box: [0.75, 0.6], h: 1.2 }, orepile: { r: 0.8, h: 0.8 }, logstack: { box: [1.6, 0.7], h: 1.3 },
+  haystack: { r: 1.2, h: 2.2 }, scarecrow: { r: 0.15, h: 2.1 }, shrine: { box: [0.6, 0.6], h: 1.6 }, banner: { r: 0.1, h: 4.2 }, target: { box: [0.55, 0.3], h: 1.6 },
+  weaponrack: { box: [0.9, 0.2], h: 1.4 }, statue: { box: [0.8, 0.8], h: 3.2 }, lectern: { r: 0.25, h: 1.1 } };
 
 // ---------------- the building manager ----------------
 export class Building {

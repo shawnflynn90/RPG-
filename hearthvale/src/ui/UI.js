@@ -1,5 +1,6 @@
 // HUD and panels. Panels are plain HTML rebuilt from a render function; buttons carry data-act and
 // data-arg attributes that are dispatched to the panel's action handlers.
+import { identityOf } from '../build/Identity.js';
 import { ITEMS } from '../items/Items.js';
 import { GROUND_COLORS, HALF, WORLD } from '../world/World.js';
 
@@ -328,7 +329,11 @@ export class UI {
       ctx.fillStyle = g.visited.has(t.id) ? '#3a2412' : 'rgba(58,36,18,0.55)';
       const s = (t.kind === 'city' ? 7 : t.kind === 'town' ? 6 : 4.5) * dpr;
       if (V.zoom < 4) ctx.fillRect(a - s, b - s, s * 2, s * 2);
+      // the walls of a fortress town
+      if (t.walled) { const [w0, w1] = P(t.x - t.walled, t.z - t.walled), [w2, w3] = P(t.x + t.walled, t.z + t.walled); ctx.strokeStyle = '#5b5650'; ctx.lineWidth = 2.5 * dpr; ctx.strokeRect(w0, w1, w2 - w0, w3 - w1); }
       label(t.name, a, b - 11 * dpr, t.kind === 'city' ? 15 : 13);
+      const id = g.visited.has(t.id) && V.zoom >= 1.5 ? identityOf(g, t.id) : null;
+      if (id) label(id.title, a, b + 16 * dpr, 10, '#5a4128');
     }
     // bandit camps you've found
     for (const c of g.bandits.camps) if (c.found) {

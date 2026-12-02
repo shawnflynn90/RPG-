@@ -6,6 +6,7 @@ import { RNG } from '../core/math.js';
 
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 import { genderOf } from '../npc/Lives.js';
+import { assignIdentities, PALETTE } from './Identity.js';
 
 export const FIRST = ['Ada', 'Bram', 'Cora', 'Dunstan', 'Edda', 'Finn', 'Greta', 'Hugh', 'Ida', 'Jory', 'Kit', 'Lena', 'Mabel', 'Ned', 'Osric', 'Pip', 'Quinn', 'Rosa', 'Silas', 'Tilda', 'Ulric', 'Vera', 'Wat', 'Yara', 'Alder', 'Bess', 'Cedric', 'Dora', 'Elric', 'Fay', 'Gil', 'Hattie', 'Isolde', 'Jasper', 'Kate', 'Lorne', 'Maud', 'Nell', 'Oswin', 'Peg', 'Rowan', 'Sybil', 'Tam', 'Una', 'Walt', 'Wren', 'Agnes', 'Basil', 'Clem', 'Della'];
 export const LAST = ['Miller', 'Thatcher', 'Cooper', 'Fletcher', 'Ashdown', 'Brook', 'Hale', 'Marsh', 'Reed', 'Stone', 'Tanner', 'Wood', 'Barley', 'Fenn', 'Holt', 'Quill', 'Rook', 'Shaw', 'Thorne', 'Wick'];
@@ -19,6 +20,9 @@ const SHOPS = {
   carpenter: { title: 'Carpenter', job: 'carpenter', w: 3 },
   hall: { title: 'Town Hall', job: 'reeve', w: 3 },
   apothecary: { title: 'Apothecary', job: 'herbalist', w: 2 },
+  // the landmarks some towns have (built in systems/Civic.js)
+  college: { title: 'College of the Trades', job: 'master', w: 4, floors: 2 },
+  chapel: { title: 'Chapel', job: 'priest', w: 3 },
 };
 
 // what ends up on the shelves in each kind of building
@@ -41,6 +45,8 @@ export class Towns {
 
   // pieces are deterministic and rebuilt every session; furniture is only spawned on a fresh world
   build() {
+    // what each town is (the capital, a fortress, a port...) decides how it looks
+    this.identity = assignIdentities(this.game.world);
     for (const t of this.game.world.towns) this.buildTown(t);
   }
 
@@ -55,6 +61,7 @@ export class Towns {
     this.byTown.set(t.id, info);
     const y0 = t.level;
     const roofStyle = t.kind === 'city' || t.kind === 'town' ? 'tile' : 'timber';
+    const pal = PALETTE[this.identity?.get(t.id)] || { wall: roofStyle, roof: roofStyle };
     const decor = (type, x, z, rot = 0) => B.add({ type, decor: true, x, z, y: y0, rot, i: Math.floor(x / G), j: Math.floor(z / G) }, { owner: t.id, town: t.id, quiet: true });
 
     // ---- square ----
@@ -94,7 +101,7 @@ export class Towns {
           const w = kind === 'home' ? (rng.next() < 0.5 ? 2 : 3) : SHOPS[kind].w;
           if (A + w * G > end + 0.1) break;
           const floors = kind === 'home' ? (rng.next() < 0.3 ? 2 : 1) : SHOPS[kind].floors || 1;
-          const h = this.house(t, info, { u, v, s, A, w, floors, kind, roofStyle, y0, id: `${t.id}h${hn++}`, rng });
+          const h = this.house(t, info, { u, v, s, A, w, floors, kind, pal, y0, id: `${t.id}h${hn++}`, rng });
           info.houses.push(h);
           this.houses.push(h);
           this.yard(h, decorAt, first);
@@ -134,7 +141,7 @@ export class Towns {
             const w = r2.next() < 0.55 ? 2 : 3;
             if (A + w * G > end + 0.1) break;
             const floors = r2.next() < 0.35 ? 2 : 1;
-            const h = this.house(t, info, { u, v, s, A, w, floors, kind: 'home', roofStyle, y0, id: `${t.id}h${hn++}`, off: 6 * G, extra: true });
+            const h = this.house(t, info, { u, v, s, A, w, floors, kind: 'home', pal, y0, id: `${t.id}h${hn++}`, off: 6 * G, extra: true });
             info.houses.push(h);
             this.houses.push(h);
             this.yard(h, decorAt, A === 10 * G);
@@ -176,7 +183,7 @@ export class Towns {
   house(t, info, o) {
     const B = this.game.building;
     const { u, v, s, A, w, floors, kind, y0, id } = o;
-    const style = o.roofStyle;
+    const pal = o.pal || { wall: 'timber', roof: 'timber' };
     const L = (a, c) => ({ x: t.x + u[0] * a + v[0] * c, z: t.z + u[1] * a + v[1] * c });
     // house-local: hu along the street from the plot start, hv from the front wall inward
     const off = o.off ?? 2 * G; // how far the front wall stands from the middle of the street
@@ -203,7 +210,7 @@ export class Towns {
         else if (!(floors > 1 && a === stairCell && r === 1)) add({ type: 'floor', i, j, y: yb });
       }
       // walls round the outside
-      const wstyle = f === 0 && (kind === 'smithy' || kind === 'hall') ? 'stone' : style === 'tile' ? 'tile' : 'timber';
+      const wstyle = f === 0 && (kind === 'smithy' || kind === 'hall' || pal.ground === 'stone') ? 'stone' : pal.wall;
       for (let a = 0; a < w; a++) {
         const front = edgeAt(H((a + 0.5) * G, 0));
         const back = edgeAt(H((a + 0.5) * G, 2 * G));
@@ -229,7 +236,7 @@ export class Towns {
       for (let r = 0; r < 2; r++) {
         const [i, j] = cellAt((a + 0.5) * G, (r + 0.5) * G);
         const up = r === 0 ? inward : [-inward[0], -inward[1]];
-        add({ type: 'roof', i, j, y: yr, rot: dirIndex(up[0], up[1]), style: style === 'tile' ? 'tile' : 'timber' });
+        add({ type: 'roof', i, j, y: yr, rot: dirIndex(up[0], up[1]), style: pal.roof });
       }
     }
     for (const hu of [0, w * G]) for (let r = 0; r < 2; r++) {
@@ -237,7 +244,7 @@ export class Towns {
       // which way along this edge is the ridge (the middle of the house)?
       const mid = H(hu, G), here = H(hu, (r + 0.5) * G);
       const toMid = e.e === 0 ? mid.x - here.x : mid.z - here.z;
-      add({ type: 'gable', ...e, y: yr, rot: toMid > 0 ? 0 : 1, style: style === 'tile' ? 'tile' : 'timber' });
+      add({ type: 'gable', ...e, y: yr, rot: toMid > 0 ? 0 : 1, style: pal.wall });
     }
 
     const doorOut = H((doorCell + 0.5) * G, -1.4);

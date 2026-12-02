@@ -5,7 +5,8 @@ const CELL = 8;
 
 // people walking their usual routes step past furniture (they sit on it, sleep in it) and open doors as they go:
 // only the building itself stops them
-export const WALK_IGNORE = (c) => c.tag === 'prop' || c.tag === 'door';
+// (and the portcullis of a walled town goes up for them: see systems/Civic.js)
+export const WALK_IGNORE = (c) => c.tag === 'prop' || c.tag === 'door' || c.tag === 'gate';
 
 export class Collision {
   constructor() {

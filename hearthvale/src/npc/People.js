@@ -286,6 +286,8 @@ export class People {
     const h = n.home, t = info.town;
     const r = (k) => ((n.id.length * 31 + n.name.charCodeAt(0) * 7 + n.name.charCodeAt(2) * 3 + k * 13) % 100) / 100;
     if (n.job === 'guard') return this.guardPlan(n, hour, info, r);
+    // the College masters at their benches, the priest at the altar, in the day
+    if (n.spot && hour >= 8 && hour < 18.5 && !(hour >= 12.5 && hour < 13.2)) return { key: 'teach', house: n.home, x: n.spot.x, z: n.spot.z, y: n.spot.y, pose: 'shop', face: n.spot.face };
     // working for the player
     if (n.workplace && hour >= 8 && hour < 19) {
       const w = this.game.business.workSpot(n, hour);
@@ -465,6 +467,8 @@ export class People {
   // guards walk a beat round the square and out to the ends of the streets, in day and night shifts
   guardPlan(n, hour, info, r) {
     const t = info.town;
+    // a gate warden keeps the gate, day and night
+    if (n.post) return { key: 'post', x: n.post.x, z: n.post.z, pose: 'stand', face: n.post.face };
     const nightShift = r(9) < 0.4;
     const onDuty = nightShift ? hour >= 20 || hour < 8 : hour >= 7 && hour < 21;
     if (!onDuty) {
@@ -504,8 +508,12 @@ export class People {
   route(n, t, from, fromHouse, to, toHouse) {
     const fy = n?.y ?? from.y;
     const upstairs = (h, y) => !!h && y !== undefined && y > h.y + 1.5;
+    // a walled town: in and out by the gates
+    const E = t.walled;
+    const outside = (p) => !!E && Math.max(Math.abs(p.x - t.x), Math.abs(p.z - t.z)) > E - 1;
+    const fromOut = !fromHouse && outside(from), toOut = !toHouse && outside(to);
     // a few steps across a field or the square: straight there
-    if (!fromHouse && !toHouse && Math.hypot(to.x - from.x, to.z - from.z) < 30) return [{ x: to.x, z: to.z, y: to.y }];
+    if (!fromHouse && !toHouse && fromOut === toOut && Math.hypot(to.x - from.x, to.z - from.z) < 30) return [{ x: to.x, z: to.z, y: to.y }];
     // from one room to another in the same house: no need to go out into the street (but up or down by the stairs)
     if (fromHouse && fromHouse === toHouse) {
       const a = upstairs(fromHouse, fy), b = upstairs(toHouse, to.y);
@@ -520,6 +528,7 @@ export class People {
     const Bp = toHouse ? (viaTo.length ? viaTo[0] : toHouse.door.street) : to;
     const sa = this.armOf(t, A.x, A.z), sb = this.armOf(t, Bp.x, Bp.z);
     if (fromHouse) pts.push(fromHouse.door.street, ...viaFrom);
+    if (fromOut && sa.arm >= 0) { const gw = this.game.civic?.gateway(t, sa.arm); if (gw) pts.push(gw[1], gw[0]); }
     if (sa.arm >= 0) pts.push(sa.pt);
     if (sa.arm !== sb.arm) {
       // step round the well
@@ -530,6 +539,7 @@ export class People {
       pts.push({ x: t.x + ox / l * 4, z: t.z + oz / l * 4 });
     }
     if (sb.arm >= 0) pts.push(sb.pt);
+    if (toOut && sb.arm >= 0) { const gw = this.game.civic?.gateway(t, sb.arm); if (gw) pts.push(gw[0], gw[1]); }
     if (toHouse) pts.push(...viaTo, toHouse.door.street, { ...toHouse.door.out, door: toHouse }, { ...toHouse.door.in, door: toHouse, y: toHouse.y });
     if (upstairs(toHouse, to.y)) pts.push(...this.stairPath(toHouse, true));
     pts.push({ x: to.x, z: to.z, y: to.y });

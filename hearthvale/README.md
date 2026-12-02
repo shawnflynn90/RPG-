@@ -212,6 +212,39 @@ On a phone or tablet, drag the left side of the screen to move and the right sid
 - **Homes worth looking in.** Houses and shops are full of things: plates, bowls, mugs, pots, candles, books, food on
   the table, and wares that suit the trade on every shelf. Chests and barrels hold their own mix. Every item sits on
   the shelf by itself, so you can take one without disturbing the rest.
+- **No two towns alike.** Every town has its own character, its own look, its own trade and its own landmark:
+  - **Hearthvale, the old capital.** Red tile roofs, the Hearth-hall, and a statue of Aldra the Kindler.
+  - **Two walled frontier fortresses** (the big towns furthest out). Grey stone and slate behind a curtain wall with
+    corner towers and a gatehouse on every road, and a gate warden outside each gate. The portcullis stays down for
+    strangers. To get in you can:
+    - name your business (a quest or a letter for someone inside, or fire from the Hearth for the reeve);
+    - pay the 15 gold toll for a day;
+    - try to talk your way in, once a day, which goes better with trading skill and a good name in the town;
+    - slip the warden 25 gold. A proud or stern warden fines you for trying.
+    - Or wait until the gate goes up for a farmer or a traveller and slip in behind them. Do it at night, crouched
+      and out of the warden's sight, or be fined.
+
+    A writ of passage from any other reeve (60 gold) opens both fortresses for good. So does being well liked there,
+    owning a house inside, or being the Kindler who relit its hearth. A fine owing keeps the gate shut until it's paid.
+    Townsfolk come and go through the gates to their fields, and fast travel to a fortress that won't have you leaves
+    you outside the gate.
+  - **The College of the Trades** (the big town nearest the capital). Whitewashed, with masters of smithing,
+    joinery, cookery, alchemy, masonry and trade at their own forge, bench, stove, alchemy table and counter. Each
+    teaches one lesson a day for a fee that rises with your level: more than half a level of skill per lesson, up to
+    level 12.
+  - **A cathedral or pilgrim town** with a stone chapel and shrine. Its priest blesses you for 5 gold in the alms box,
+    which heals you and warms you through.
+  - **Fishing ports, mining towns, timber towns, a market town and farming villages,** chosen by the land around each
+    one:
+    - ports have blue-and-white cottages, boats on trestles and nets drying;
+    - mining towns have dark stone, ore carts and ore heaps;
+    - timber towns have plank houses and log stacks;
+    - the market town has ochre plaster and extra stalls;
+    - farming villages have thatch, haystacks and a scarecrow.
+  - **What each town lives by is always cheap there,** and what it lacks is always dear: fish at the ports, iron at
+    the mines, timber in the woods. The market town gives better prices all round.
+  - **Townsfolk know it all.** They know what their town is known for, criers call its news, and the map labels each
+    town you've visited with what it is.
 - **Towns and people.** 13 towns, villages and hamlets of timber-framed houses along main streets and back lanes, with
   shops, taverns, apothecaries, stables and market squares, home to over 600 people (families with children included) with homes, jobs and daily routines, each on their own hours: farmers hoe their fields and eat lunch out there, woodcutters chop in the woods, others do housework, tend the garden, shop, haggle at the market, sit on the porch or chat in the square, then supper at home or a seat at the tavern, and bed. People are solid: they step aside for each other and for you, and nobody passes through a wall, however hard they're hit (knockback, crowds and horses all move in small swept steps). They go in and out by the doors, use the stairs to reach the upper floor, and anyone chasing you indoors comes in through the door after you. Every building can
   be entered and everything inside can be moved (people notice if you walk off with their things). Talk to anyone: everyone has a life of their own (an age, where they were born, the real family under
@@ -257,6 +290,8 @@ hearthvale/
     build/
       Building.js          Building pieces, snapping, merged rendering, doors
       Towns.js             Town layouts built from the same pieces, furniture, who lives and works where
+      Identity.js          What each town is (capital, fortress, College town, port...), its look and its trade
+      Signs.js             The painted trade signs by the shop doors
     systems/
       Farming.js           Tilled soil and crops
       Stations.js          Fires, cooking timers, crafting, lights
@@ -269,6 +304,7 @@ hearthvale/
       Combat.js            Combos, power attacks, parries, dodges, staggering
       Crime.js             Unseen crimes found out, suspicion, questioning, stolen goods
       Story.js             The Cold Hearth, the main story
+      Civic.js             Fortress walls, gates and wardens; the College of the Trades; the chapel; trade yards
     npc/
       People.js            Townsfolk routines, walking routes, customers
       Animals.js           Deer, rabbits, foxes, goats, hens, boars, wolves and bears

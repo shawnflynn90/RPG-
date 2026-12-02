@@ -38,6 +38,8 @@ import { Weather } from './world/Weather.js';
 import { Ambience } from './world/Ambience.js';
 import { FX } from './world/FX.js';
 import { Crier } from './systems/Crier.js';
+import { Civic } from './systems/Civic.js';
+import { identityOf } from './build/Identity.js';
 import { Player } from './player/Player.js';
 import { Audio } from './audio/Audio.js';
 import { UI, esc } from './ui/UI.js';
@@ -186,6 +188,8 @@ class Game {
     this.places.shore();
     this.dungeons.placeLate();
     this.places.apiaries();
+    // what makes each town itself: fortress walls and gate wardens, the College, the chapel, the trade yards
+    this.civic = new Civic(this);
     // painted trade signs by every shop door
     this.signs = new Signs(this);
     this.signs.build();
@@ -267,6 +271,7 @@ class Game {
         setTimeout(() => this.character.openCreator(() => this.wakeOnBeach()), 300);
       }
     } else this.applySave(save);
+    this.civic.furnish();
     if (!this.quests.list.length) this.quests.assign();
     this.quests.assignWild();
     this.business.syncStaff();
@@ -305,7 +310,7 @@ class Game {
       skills: this.skills.serialize(), law: this.law.serialize(), quests: this.quests.serialize(), gear: this.gear || {},
       alchemy: this.alchemy.serialize(), rumors: this.minds.rumors, horses: this.horses.serialize(),
       look: this.look, bandits: this.bandits.serialize(), tracked: [...this.trackedSet],
-      crime: this.crime.serialize(), explore: { dungeons: this.dungeons.serialize(), perks: this.perks, read: [...this.read], places: this.places?.serialize(), story: this.story?.serialize() },
+      crime: this.crime.serialize(), explore: { dungeons: this.dungeons.serialize(), perks: this.perks, read: [...this.read], places: this.places?.serialize(), story: this.story?.serialize(), civic: this.civic?.serialize() },
     };
     const ok = store.set(SAVE_KEY, JSON.stringify(data));
     if (!ok) this.ui.toast('Could not save (browser storage is unavailable or full).');
@@ -329,7 +334,7 @@ class Game {
     this.trackedSet = new Set(s.tracked || []);
     const ex = s.explore || {};
     this.dungeons.load(ex.dungeons); this.perks = ex.perks || {}; this.read = new Set(ex.read || []);
-    this.places?.load(ex.places); this.story?.load(ex.story);
+    this.places?.load(ex.places); this.story?.load(ex.story); this.civic?.load(ex.civic);
     this.places.furnishMissing(); this.places.ensureFields();
     this.crime.load(s.crime);
     this.towns.furnishMissing();
@@ -497,6 +502,7 @@ class Game {
         <p class="note"><b>Bandits:</b> camps hide out in the wilds, far from towns and roads, with loot chests. Bandits notice you like anyone else, then the whole camp attacks. A cleared camp gets a new band after a week.</p>
         <p class="note"><b>Gear:</b> wear armour, cloaks, boots and shields from the character screen (P). Armour soaks blows; a shield blocks better than a sword (hold right click); heavy metal is noisy, hoods and cloaks are quiet.</p>
         <p class="note"><b>Wild animals:</b> deer and rabbits run; boars fight back; wolves hunt in packs in the forests at night. Hold right click with a sword to block. A torch lights your way.</p>
+        <p class="note"><b>Towns:</b> every town is its own place. The two walled fortresses keep their gates shut to strangers: tell the gate warden your business, pay the toll, talk your way in, bribe them, or buy a writ of passage from a reeve. The College of the Trades teaches a lesson a day in six trades, for a fee.</p>
         <p class="note"><b>Horses:</b> buy one from the stablemaster at the paddock outside town, or win over a wild horse on the open meadows by holding an apple or carrot and feeding it three times. E to ride, Shift to gallop, Space to jump, V to whistle it over.</p>
         <p class="note"><b>Staff:</b> ask townsfolk "Would you work for me?" to hire a shopkeeper (opens up, restocks your counter from nearby chests, draws more customers), a cook (cooks at your stove or oven with ingredients and firewood from nearby chests) or a farmhand (harvests and replants your crops nearby). Wages are paid each morning from the till, then your purse.</p>
         <p class="note"><b>Sleep</b> in a bed to skip the night and to make it your home.</p>`,
@@ -1666,12 +1672,15 @@ class Game {
       this.passTime(hours);
       const arm = t.arms[0];
       const D = [[1, 0], [0, 1], [-1, 0], [0, -1]][arm];
-      this.player.place(t.x + D[0] * 12 - D[1] * 1.5, t.z + D[1] * 12 + D[0] * 1.5, Math.atan2(D[0], D[1]) + Math.PI);
+      // a walled town that won't have you: you arrive outside the gate
+      const shut = t.walled && !this.civic.admitted(t);
+      const r = shut ? t.walled + 9 : 12;
+      this.player.place(t.x + D[0] * r - D[1] * 1.5, t.z + D[1] * r + D[0] * 1.5, Math.atan2(D[0], D[1]) + Math.PI);
       if (horse && horse.x !== undefined) { horse.x = this.player.pos.x + 2; horse.z = this.player.pos.z + 1; horse.y = this.world.height(horse.x, horse.z); }
       for (let k = 0; k < 40; k++) this.terrain.update(this.player.pos, 6);
       this.nature.dirty = true;
       $('#fade').classList.remove('on');
-      this.ui.toast(`You arrive in ${t.name}.`);
+      this.ui.toast(shut ? `You arrive at the gates of ${t.name}. They're shut; the warden will want your business.` : `You arrive in ${t.name}.`);
     }, 700);
   }
 
@@ -1872,6 +1881,7 @@ class Game {
       this.guard('ambience', () => this.ambience.update(dt));
       this.guard('fx', () => this.fx.update(dt));
       this.guard('crier', () => this.crier.update(dt));
+      this.guard('civic', () => this.civic.update(dt));
       if (this.warmT > 0) this.warmT -= dt;
       // how far you've walked
       if (!P.riding && !this.underground) { const sp = Math.hypot(P.vel.x, P.vel.z); if (sp > 0.5 && sp < 30) this.stats.dist = (this.stats.dist || 0) + sp * dt; }
@@ -1895,7 +1905,7 @@ class Game {
       this.guard('updateChips', () => this.updateChips(dt));
       // visiting towns
       const tw = this.world.townAt(P.pos.x, P.pos.z, 0);
-      if (tw && !this.visited.has(tw.id)) { this.visited.add(tw.id); this.ui.toast(`${tw.name}, a ${tw.label.toLowerCase()}.`); if (this.visited.size > 1) this.hints.show('town'); }
+      if (tw && !this.visited.has(tw.id)) { this.visited.add(tw.id); this.ui.toast(`${tw.name}, ${(() => { const id = identityOf(this, tw.id); const w = id ? id.title : tw.label.toLowerCase(); return id?.id === 'capital' ? 'the old capital' : `${/^[aeiou]/.test(w) ? 'an' : 'a'} ${w}`; })()}.`); if (this.visited.size > 1) this.hints.show('town'); }
       // indoors: dim the sky light
       const roof = this.collision.ceilingAt(P.pos.x, P.pos.z, 0.2, P.pos.y) < P.pos.y + 6 || this.building.byKey.size && this.underRoof(P.pos);
       this.sky.inside += ((roof ? 1 : 0) - this.sky.inside) * Math.min(1, dt * 3);

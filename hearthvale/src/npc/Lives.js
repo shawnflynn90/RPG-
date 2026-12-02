@@ -4,6 +4,7 @@
 // up at night, what they hope for, what they like, the people they get on with and the ones they don't, a
 // secret they'd only tell a friend, and the thing that happened that they still talk about. Conversation (with
 // Claude writing the replies, or the scripted answers when it can't) draws on this.
+import { identityOf } from '../build/Identity.js';
 import { RNG } from '../core/math.js';
 
 export const FEMALE = new Set(['Ada', 'Cora', 'Edda', 'Greta', 'Ida', 'Lena', 'Mabel', 'Rosa', 'Tilda', 'Vera', 'Yara', 'Bess', 'Dora', 'Fay', 'Hattie', 'Isolde', 'Kate', 'Maud', 'Nell', 'Peg', 'Sybil', 'Una', 'Wren', 'Agnes', 'Della', 'Hilde', 'Wenna', 'Agathe', 'Marigold', 'Edith', 'Joan', 'Alys', 'Matilda', 'Gwen', 'Elsa']);
@@ -48,6 +49,8 @@ const WORRIES = {
   stablemaster: ['the horses. One of the mares is lame and I can\'t find why'],
   carpenter: ['timber. Good oak is getting hard to find close by'],
   labourer: ['finding work. Some weeks there\'s plenty, some weeks nothing'],
+  master: ['the apprentices. Half of them want the title without the years', 'the College roof. It leaks over the library and nobody will pay to mend it'],
+  priest: ['the pilgrims. Fewer every year, and the alms box with them', 'the old shrine-bell. It cracked in the frost and I can\'t afford the founder'],
 };
 const HOPES = {
   any: ['to see the sea from the deck of a proper ship, just once', 'to put enough by that I needn\'t work through the winter', 'to see the Hearth lit again before I\'m old', 'to have a little house of my own, with a garden', 'to go to the great fair in the south one year', 'to learn my letters properly', 'to make my parents proud, wherever they are now'],
@@ -61,6 +64,8 @@ const HOPES = {
   herbalist: ['to find the old monks\' herbal they say was buried with them'],
   vendor: ['a shop with a roof on it, instead of a stall in the rain'],
   labourer: ['to learn a trade, a proper one. Carpentry, maybe'],
+  master: ['to write it all down, every trick of the trade, before I forget it', 'one apprentice who\'s better than me. Just one'],
+  priest: ['to see the chapel full again, the way it was when I was a boy', 'a new bell, cast in the College forge'],
   child: ['to be a knight', 'to have a puppy', 'to see a dragon (they\'re real, Pip said so)'],
 };
 const JOB_STORY = {
@@ -79,10 +84,12 @@ const JOB_STORY = {
   vendor: ['My mother had this stall before me, and the same pitch by the well.', 'I grow most of it myself and sell the rest for neighbours.'],
   stablemaster: ['Horses have always made more sense to me than people.', 'I came up as a groom for a lord\'s stables down south.'],
   labourer: ['I go where the work is. Digging, carrying, roofing.', 'I lost my farm in a bad year. Now I work other people\'s.'],
+  master: ['Forty years at my trade, and the College asked me to teach it. I said yes before they\'d finished asking.', 'I was the worst apprentice my master ever had. That\'s why I\'m patient with mine.'],
+  priest: ['I came to the chapel as a novice at fourteen and never left.', 'I was a soldier once. I\'ve seen enough to want to mend things now.'],
   townsfolk: ['I keep the house and do whatever needs doing.', 'A bit of everything: spinning, mending, minding other folks\' children.'],
 };
-const LIKES_JOB = { farmer: 'the smell of turned earth in spring', woodcutter: 'the woods first thing, before anyone else is up', fisher: 'the lake at dawn, flat as glass', smith: 'the ring of the hammer when the iron\'s just right', baker: 'the town waking up to the smell of my bread', innkeeper: 'a full room and a good song', guard: 'knowing everyone sleeps easier because I\'m up', herbalist: 'knowing every plant in the valley by name', vendor: 'the chatter of market day', carpenter: 'a joint that fits without a nail', reeve: 'a quarrel settled fair', shopkeeper: 'a full shelf and a fair price', labourer: 'a day\'s pay at the end of a day\'s work', stablemaster: 'a horse that trusts me', server: 'the regulars; they\'re like family', townsfolk: 'a quiet evening and a full pot' };
-const GRIPES_JOB = { farmer: 'the weather never asks you first', woodcutter: 'splinters and the cold', fisher: 'the stink never washes out', smith: 'the burns', baker: 'the hours', innkeeper: 'drunks who don\'t pay', guard: 'the night watch', herbalist: 'people who wait till they\'re dying to come to me', vendor: 'haggling over a ha\'penny', carpenter: 'customers who change their minds after I\'ve cut the wood', reeve: 'everyone thinks it\'s my fault', shopkeeper: 'credit', labourer: 'my back', stablemaster: 'the muck', server: 'hands that wander', townsfolk: 'the washing' };
+const LIKES_JOB = { farmer: 'the smell of turned earth in spring', woodcutter: 'the woods first thing, before anyone else is up', fisher: 'the lake at dawn, flat as glass', smith: 'the ring of the hammer when the iron\'s just right', baker: 'the town waking up to the smell of my bread', innkeeper: 'a full room and a good song', guard: 'knowing everyone sleeps easier because I\'m up', herbalist: 'knowing every plant in the valley by name', vendor: 'the chatter of market day', carpenter: 'a joint that fits without a nail', reeve: 'a quarrel settled fair', shopkeeper: 'a full shelf and a fair price', labourer: 'a day\'s pay at the end of a day\'s work', stablemaster: 'a horse that trusts me', master: 'the moment an apprentice finally gets it', priest: 'the bell at evensong', server: 'the regulars; they\'re like family', townsfolk: 'a quiet evening and a full pot' };
+const GRIPES_JOB = { farmer: 'the weather never asks you first', woodcutter: 'splinters and the cold', fisher: 'the stink never washes out', smith: 'the burns', baker: 'the hours', innkeeper: 'drunks who don\'t pay', guard: 'the night watch', herbalist: 'people who wait till they\'re dying to come to me', vendor: 'haggling over a ha\'penny', carpenter: 'customers who change their minds after I\'ve cut the wood', reeve: 'everyone thinks it\'s my fault', shopkeeper: 'credit', labourer: 'my back', stablemaster: 'the muck', master: 'pupils who think they know it all already', priest: 'the cold in the chapel in winter', server: 'hands that wander', townsfolk: 'the washing' };
 const SECRETS = ['I owe the shopkeeper more than I\'ll ever pay', 'I\'ve been sweet on {crush} for years and never said a word', 'I\'m terrified of the dark. Always have been', 'I can\'t read. I just pretend to', 'I once saw a light up at the barrows myself, and ran all the way home', 'I took a coin from the shrine box once, when I was hungry. I\'ve put back ten since', 'I wanted to be a minstrel. I still sing when nobody\'s about', 'I don\'t believe in the Hollow King at all. Bedtime stories', 'I keep a bit of silver buried under the hearthstone, in case'];
 const OPINIONS = {
   friend: ['{name}? A good soul. We\'ve known each other since we were small.', '{name}\'s the best friend I have. Would give you the shirt off their back.', 'I\'d trust {name} with my life. Have done, once.'],
@@ -109,8 +116,11 @@ export class Lives {
     const w = this.game.world;
     let coast = false, hills = false;
     for (let k = 0; k < 8; k++) { const a = k * 0.785, h = w.height(t.x + Math.cos(a) * 350, t.z + Math.sin(a) * 350); if (h < 0) coast = true; if (h > 55) hills = true; }
-    const known = coast ? 'its fishing' : hills ? r.pick(['its sheep', 'the iron in the hills', 'its timber']) : r.pick(TOWN_KNOWN);
+    let known = coast ? 'its fishing' : hills ? r.pick(['its sheep', 'the iron in the hills', 'its timber']) : r.pick(TOWN_KNOWN);
     const L = { known, event: r.pick(TOWN_EVENT), coast, hills };
+    // what the town really is (a fortress, the College's town, a port...) is what it's known for
+    const id = identityOf(this.game, t.id);
+    if (id) { known = id.known; L.known = known; L.what = id.title; }
     this.towns.set(t.id, L);
     return L;
   }
@@ -192,7 +202,7 @@ export class Lives {
     if (v) return fill(r.pick(OPINIONS[v.kind]));
     const k = L.kin.find((x) => x.p === p);
     if (k) return `${first(p.name)}? That's my ${k.rel}${k.rel === 'lodger' ? '. Pays on time, mostly' : ''}.`;
-    const J = { farmer: 'farms out past the houses', woodcutter: 'cuts wood out in the forest', fisher: 'fishes', smith: 'keeps the forge', baker: 'bakes our bread', innkeeper: 'runs the tavern', server: 'serves at the tavern', guard: 'is one of the guards', herbalist: 'keeps the apothecary', shopkeeper: 'keeps the store', carpenter: 'is our carpenter', reeve: 'is the reeve', vendor: 'has a stall at the market', labourer: 'takes work where it comes', stablemaster: 'keeps the stables', child: 'is one of the little ones', townsfolk: 'lives down the street' }[p.job] || 'lives here';
+    const J = { farmer: 'farms out past the houses', woodcutter: 'cuts wood out in the forest', fisher: 'fishes', smith: 'keeps the forge', baker: 'bakes our bread', innkeeper: 'runs the tavern', server: 'serves at the tavern', guard: 'is one of the guards', herbalist: 'keeps the apothecary', shopkeeper: 'keeps the store', carpenter: 'is our carpenter', reeve: 'is the reeve', vendor: 'has a stall at the market', labourer: 'takes work where it comes', stablemaster: 'keeps the stables', master: 'teaches at the College', priest: 'keeps the chapel', child: 'is one of the little ones', townsfolk: 'lives down the street' }[p.job] || 'lives here';
     return `${first(p.name)}? ${p.female ? 'She' : 'He'} ${J}. ${r.pick(['Decent enough.', 'I don\'t know them well.', 'Nods good morning, that\'s about all.', 'Keeps to their own business, which I respect.'])}`;
   }
 

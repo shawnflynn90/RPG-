@@ -157,6 +157,7 @@ export class Journal {
       ['Work', [['Trees felled', n('trees')], ['Crops harvested', n('harvested')], ['Fish caught', n('fish') + (fishLine ? ` (${fishLine})` : '')], ['Dishes cooked', n('cooked')], ['Things crafted', n('crafted')], ['Potions brewed', n('brewed')], ['Sales in your shops', n('sales')]]],
     ];
     if (n('murders')) rows[2][1].push(['Murders', n('murders')]);
+    if (n('lessons')) rows[3][1].push(['Lessons at the College', n('lessons')]);
     g.ui.open({
       id: 'stats', title: 'Journal', sub: 'Your life in the valley, so far.',
       tabs: this.tabs('stats'),

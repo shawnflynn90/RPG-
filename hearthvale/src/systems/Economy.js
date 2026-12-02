@@ -1,5 +1,6 @@
 // Money: what the merchants sell and buy, the jobs posted on town notice boards, and the shops you run
 // yourself (put a counter somewhere, stock it, open up, and customers come).
+import { identityOf } from '../build/Identity.js';
 import { ITEMS, recipesAt } from '../items/Items.js';
 
 // people you can hire for your shops
@@ -155,9 +156,15 @@ export class Economy {
   marketMult(townId, id, buying) {
     const m = townId && this.market(townId);
     if (!m) return 1;
-    if (m.short.items.includes(id)) return buying ? 1.3 : 1.5;
-    if (m.glut.items.includes(id)) return buying ? 0.75 : 0.65;
-    return 1;
+    // what the town lives by is always cheap there; what it lacks is always dear; the market town haggles kindest
+    const who = identityOf(this.game, townId);
+    let k = 1;
+    if (who?.cheap && MARKET.find((x) => x.name === who.cheap)?.items.includes(id)) k *= buying ? 0.82 : 0.8;
+    if (who?.dear && MARKET.find((x) => x.name === who.dear)?.items.includes(id)) k *= buying ? 1.15 : 1.25;
+    if (who?.id === 'market') k *= buying ? 0.95 : 1.05;
+    if (m.short.items.includes(id)) return k * (buying ? 1.3 : 1.5);
+    if (m.glut.items.includes(id)) return k * (buying ? 0.75 : 0.65);
+    return k;
   }
 
   buy(n, id) {
@@ -239,7 +246,7 @@ export class Business {
   }
 
   canHire(n) {
-    return !n.visitor && !n.workplace && n.age !== 'child' && !['guard', 'reeve', 'innkeeper', 'server', 'smith', 'baker', 'carpenter', 'shopkeeper', 'herbalist', 'vendor', 'stablemaster'].includes(n.job);
+    return !n.visitor && !n.workplace && n.age !== 'child' && !['guard', 'reeve', 'innkeeper', 'server', 'smith', 'baker', 'carpenter', 'shopkeeper', 'herbalist', 'vendor', 'stablemaster', 'master', 'priest'].includes(n.job) && !n.post;
   }
 
   hire(n, counter, role) {

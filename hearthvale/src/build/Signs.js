@@ -9,6 +9,7 @@ const EMBLEM = {
   store: 'sack', smithy: 'anvil', bakery: 'loaf', tavern: 'mug', carpenter: 'saw', hall: 'flame', apothecary: 'flask',
   stables: 'horseshoe', hermit: 'flask', hunter: 'antlers', fisher: 'fish', waystation: 'mug', farm: 'wheat',
   brewery: 'barrel', spa: 'steam', apiary: 'hive', windmill: 'wheat', lumber: 'axe', peddler: 'sack',
+  college: 'book', chapel: 'bell',
 };
 const TAVERNS = ['The Gilded Goose', 'The Plough and Star', 'The Drowned Rat', 'The Old Oak', 'The Hearthstone', 'The Merry Miller', 'The Black Ewe', 'The Lantern', 'The Salt and Barrel', 'The Three Crows', 'The Fiddler\'s Rest', 'The Copper Kettle', 'The Sleeping Fox'];
 
@@ -26,6 +27,8 @@ function draw(kind, title) {
   const cx = W / 2, cy = 74;
   const P = (pts) => { x.beginPath(); x.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) x.lineTo(pts[i], pts[i + 1]); x.closePath(); x.fill(); };
   switch (EMBLEM[kind]) {
+    case 'book': x.fillStyle = '#7a2a22'; P([cx - 54, cy - 26, cx, cy - 16, cx, cy + 34, cx - 54, cy + 24]); x.fillStyle = '#8a3428'; P([cx + 54, cy - 26, cx, cy - 16, cx, cy + 34, cx + 54, cy + 24]); x.fillStyle = '#fff8e8'; P([cx - 46, cy - 22, cx - 4, cy - 13, cx - 4, cy + 26, cx - 46, cy + 18]); P([cx + 46, cy - 22, cx + 4, cy - 13, cx + 4, cy + 26, cx + 46, cy + 18]); x.fillStyle = gold; x.fillRect(cx - 3, cy - 44, 6, 22); x.beginPath(); x.arc(cx, cy - 46, 7, 0, 7); x.fill(); break;
+    case 'bell': x.beginPath(); x.moveTo(cx - 40, cy + 26); x.quadraticCurveTo(cx - 30, cy + 18, cx - 26, cy - 10); x.quadraticCurveTo(cx - 22, cy - 38, cx, cy - 38); x.quadraticCurveTo(cx + 22, cy - 38, cx + 26, cy - 10); x.quadraticCurveTo(cx + 30, cy + 18, cx + 40, cy + 26); x.closePath(); x.fill(); x.beginPath(); x.arc(cx, cy + 32, 8, 0, 7); x.fill(); x.fillStyle = '#5a3a22'; x.fillRect(cx - 4, cy - 50, 8, 14); break;
     case 'mug': x.fillRect(cx - 26, cy - 26, 44, 56); x.beginPath(); x.arc(cx + 24, cy + 2, 15, -1.3, 1.3); x.stroke(); x.fillStyle = '#fff8e8'; x.beginPath(); x.arc(cx - 16, cy - 28, 11, 0, 7); x.arc(cx, cy - 31, 12, 0, 7); x.arc(cx + 13, cy - 27, 9, 0, 7); x.fill(); break;
     case 'anvil': P([cx - 50, cy - 18, cx + 44, cy - 18, cx + 34, cy - 4, cx + 14, cy - 2, cx + 18, cy + 18, cx + 32, cy + 30, cx - 34, cy + 30, cx - 20, cy + 18, cx - 16, cy - 2, cx - 34, cy - 6]); x.fillStyle = gold; x.fillRect(cx - 8, cy - 50, 44, 12); x.fillRect(cx + 10, cy - 48, 6, 30); break;
     case 'loaf': x.beginPath(); x.ellipse(cx, cy + 4, 52, 28, 0, 0, 7); x.fill(); x.strokeStyle = '#5a3a22'; x.lineWidth = 5; for (const o of [-24, 0, 24]) { x.beginPath(); x.moveTo(cx + o - 8, cy - 12); x.lineTo(cx + o + 8, cy + 18); x.stroke(); } break;

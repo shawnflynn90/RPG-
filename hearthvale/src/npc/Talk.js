@@ -7,7 +7,7 @@ import { ITEMS } from '../items/Items.js';
 import { ROLES } from '../systems/Economy.js';
 import { HORSE_PRICE } from './Horses.js';
 
-const JOB = { stablemaster: 'stablemaster who keeps the town\'s horses (sells them for 260 gold)', child: 'child', herbalist: 'herbalist who runs the apothecary', guard: 'town guard', shopkeeper: 'shopkeeper of the general store', smith: 'blacksmith', baker: 'baker', carpenter: 'carpenter', innkeeper: 'innkeeper of the tavern', server: 'server at the tavern', reeve: 'reeve (the town official who keeps the records and sells empty houses)', hermit: 'old hermit', hunter: 'hunter', peddler: 'travelling peddler', brewer: 'brewer who runs a brewery', beekeeper: 'beekeeper who keeps hives by the road and sells honey and mead', netmender: 'old woman who mends nets in a cottage by the shore', merchant: 'travelling merchant pushing a handcart of goods', pilgrim: 'pilgrim walking the wayside shrines', minstrel: 'wandering minstrel', courier: 'courier carrying letters between the towns', bathkeeper: 'keeper of the hot springs bathhouse', miller: 'miller who keeps the windmill', farmer: 'farmer', woodcutter: 'woodcutter', fisher: 'fisher', labourer: 'labourer', townsfolk: 'townsperson', vendor: 'market vendor', customer: 'customer' };
+const JOB = { stablemaster: 'stablemaster who keeps the town\'s horses (sells them for 260 gold)', child: 'child', herbalist: 'herbalist who runs the apothecary', guard: 'town guard', shopkeeper: 'shopkeeper of the general store', smith: 'blacksmith', baker: 'baker', carpenter: 'carpenter', innkeeper: 'innkeeper of the tavern', server: 'server at the tavern', reeve: 'reeve (the town official who keeps the records and sells empty houses)', hermit: 'old hermit', hunter: 'hunter', peddler: 'travelling peddler', brewer: 'brewer who runs a brewery', beekeeper: 'beekeeper who keeps hives by the road and sells honey and mead', netmender: 'old woman who mends nets in a cottage by the shore', merchant: 'travelling merchant pushing a handcart of goods', pilgrim: 'pilgrim walking the wayside shrines', minstrel: 'wandering minstrel', courier: 'courier carrying letters between the towns', bathkeeper: 'keeper of the hot springs bathhouse', miller: 'miller who keeps the windmill', master: 'master at the College of the Trades', priest: 'priest who keeps the chapel', farmer: 'farmer', woodcutter: 'woodcutter', fisher: 'fisher', labourer: 'labourer', townsfolk: 'townsperson', vendor: 'market vendor', customer: 'customer' };
 const DIRS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 const dirTo = (fx, fz, tx, tz) => DIRS[Math.round(((Math.atan2(tx - fx, -(tz - fz)) * 180 / Math.PI + 360) % 360) / 45) % 8];
 
@@ -56,7 +56,7 @@ Empty houses the reeve is selling: ${f.sale.join('; ') || 'none'}.
 Nearby places (only mention if asked for directions): ${f.near.join('; ')}.
 How life works here (only mention if relevant): anyone may fell trees, mine rocks, farm, build a house anywhere, cook, and open a shop by setting up a counter and stocking it; merchants buy and sell goods.
 ${g.lives.sheet(n)}
-${g.story.persona(n)}${n.traveller ? `\nYou are on the road, travelling between towns; you are not from here. You met the newcomer on the road.` : ''}${n.wild ? `\nYou don't live in a town: you live at ${g.places.list.find((p) => p.id === n.place)?.name || 'a place by the road'}, out on the road near ${f.t.name}. ${n.lore || ''}` : ''}
+${g.story.persona(n)}${g.civic && !n.traveller && !n.wild ? '\n' + g.civic.persona(n) : ''}${n.traveller ? `\nYou are on the road, travelling between towns; you are not from here. You met the newcomer on the road.` : ''}${n.wild ? `\nYou don't live in a town: you live at ${g.places.list.find((p) => p.id === n.place)?.name || 'a place by the road'}, out on the road near ${f.t.name}. ${n.lore || ''}` : ''}
 ${this.questLine(n)}The newcomer is ${g.law.repWord(n.town)} in ${f.t.name}${(g.law.bounty[n.town] || 0) > 0 ? ' and is wanted by the guard for crimes here' : ''}.
 The newcomer ${f.owned ? `owns ${f.owned} house(s) in the valley` : 'owns no house yet'}${f.mine.length ? ` and runs these shops: ${f.mine.join(', ')}` : ''}. They have ${g.gold} gold.
 What you remember of the newcomer:
@@ -106,8 +106,9 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
     g.minds.init(n);
     // someone squaring up to you, or cowering, isn't up for small talk
     if (!n.visitor && (n.hostile || n.fear >= 6 || n.fleeT > 0)) { this.confront(n); return; }
-    const hello = n.visitor ? this.greeting(n) : g.minds.greeting(n);
-    const recall = n.visitor || n.plan?.pose === 'sleep' ? '' : g.voice.begin(n);
+    const civic = n.visitor ? null : g.civic?.greeting(n);
+    const hello = n.visitor ? this.greeting(n) : civic || g.minds.greeting(n);
+    const recall = n.visitor || civic || n.plan?.pose === 'sleep' ? '' : g.voice.begin(n);
     this.log = [{ who: n.name, text: recall ? `${recall}` : hello }];
     this.pendingOffer = null;
     this.options = n.age === 'child' ? this.followUps(n) : ['Tell me about yourself.', ...this.followUps(n).filter((o) => o !== 'Tell me about yourself.').slice(0, 1), 'Any work going?'];
@@ -116,12 +117,12 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
     g.ui.open({
       side: true, id: 'talk',
       title: n.name,
-      sub: `${(JOB[n.job] || n.job).replace(/ \(.*/, '')}${n.visitor ? '' : ' · ' + (this.town(n)?.name || '')}${this.ai ? ' · replies written by Claude' : ''}`,
+      sub: `${n.warden ? 'gate warden' : n.title || (JOB[n.job] || n.job).replace(/ \(.*/, '')}${n.visitor ? '' : ' · ' + (this.town(n)?.name || '')}${this.ai ? ' · replies written by Claude' : ''}`,
       body: () => `
         <div class="dlg-log" id="dlg-log">${this.log.map((l) => (l.me ? `<p class="me">“${esc(l.text)}”</p>` : `<p><b>${esc(l.who)}:</b> ${esc(l.text)}</p>`)).join('')}${this.busy ? '<p class="me">…</p>' : ''}</div>
         <div class="dlg-opts">${this.options.map((o, i) => `<button class="btn" data-act="opt" data-arg="${i}" ${this.busy ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div>
         <div class="field"><input id="dlg-input" type="text" maxlength="200" placeholder="Say anything…" autocomplete="off" /><button class="btn primary" data-act="say">Say</button></div>
-        <div class="dlg-opts">${g.story.buttons(n)}${this.questButtons(n)}${trader ? '<button class="btn" data-act="trade">Trade</button>' : ''}${n.job === 'reeve' ? '<button class="btn" data-act="houses">Houses for sale</button>' : ''}${n.job === 'innkeeper' ? '<button class="btn" data-act="room">Rent a bed (10g)</button>' : ''}${n.job === 'stablemaster' ? `<button class="btn primary" data-act="horse">Buy a horse (${HORSE_PRICE}g)</button>` : ''}${g.business.canHire(n) && g.business.shops().length ? '<button class="btn" data-act="hire">Would you work for me?</button>' : ''}${n.workplace ? '<button class="btn" data-act="fire">You\'re let go</button>' : ''}${n.visitor ? '' : '<button class="btn" data-act="gift">Give a gift</button>'}<button class="btn" data-act="board">Jobs board</button><button class="btn" data-act="bye">Goodbye</button></div>`,
+        <div class="dlg-opts">${g.story.buttons(n)}${g.civic?.buttons(n) || ''}${this.questButtons(n)}${trader ? '<button class="btn" data-act="trade">Trade</button>' : ''}${n.job === 'reeve' ? '<button class="btn" data-act="houses">Houses for sale</button>' : ''}${n.job === 'innkeeper' ? '<button class="btn" data-act="room">Rent a bed (10g)</button>' : ''}${n.job === 'stablemaster' ? `<button class="btn primary" data-act="horse">Buy a horse (${HORSE_PRICE}g)</button>` : ''}${g.business.canHire(n) && g.business.shops().length ? '<button class="btn" data-act="hire">Would you work for me?</button>' : ''}${n.workplace ? '<button class="btn" data-act="fire">You\'re let go</button>' : ''}${n.visitor ? '' : '<button class="btn" data-act="gift">Give a gift</button>'}<button class="btn" data-act="board">Jobs board</button><button class="btn" data-act="bye">Goodbye</button></div>`,
       after: (body) => {
         const inp = body.querySelector('#dlg-input');
         if (this.draft) inp.value = this.draft;
@@ -151,6 +152,7 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
         hire: () => { g.ui.closePanel(); this.hirePanel(n); },
         fire: () => { g.business.dismiss(n); this.log.push({ me: true, text: 'I won\'t need you at the shop any more.' }, { who: n.name, text: ['Oh. Right. Well, thanks for the work.', 'Hmph. Fine. Your loss.'][Math.floor(Math.random() * 2)] }); },
         story: (k) => { const lines = g.story.act(n, k); if (lines) this.log.push(...lines); },
+        civic: (k) => { const lines = g.civic.act(n, k); if (lines) this.log.push(...lines); },
         qhear: (id) => { const q = g.quests.list.find((x) => x.id === id); if (!q) return; this.log.push({ who: n.name, text: q.text }); this.pendingOffer = q; },
         qaccept: (id) => { const q = g.quests.list.find((x) => x.id === id); if (!q || q.state !== 'offered') { this.pendingOffer = null; return; } const kit = g.quests.accept(q) || []; this.log.push({ me: true, text: 'I\'ll do it.' }, { who: n.name, text: 'Thank you! Come back when it\'s done.' }, ...kit.map((t) => ({ who: n.name, text: t }))); n.disposition = (n.disposition || 0) + 0.5; this.pendingOffer = null; },
         qdecline: () => { this.log.push({ me: true, text: 'Sorry, not right now.' }, { who: n.name, text: 'Ah well. If you change your mind, you know where to find me.' }); this.pendingOffer = null; },

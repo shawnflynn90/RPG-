@@ -135,7 +135,7 @@ export class Travellers {
     if (e < 0.8) { T.idx = next; return; }
     const m = Math.min(e, T.speed * dt);
     const tmp = { x: n.x, z: n.z };
-    if (g.collision.slide(tmp, ex / e * m, ez / e * m, 0.3, n.y + 0.1, n.y + 1.7, n.y + 0.5, (c) => c.tag === 'prop')) {
+    if (g.collision.slide(tmp, ex / e * m, ez / e * m, 0.3, n.y + 0.1, n.y + 1.7, n.y + 0.5, (c) => c.tag === 'prop' || c.tag === 'gate')) {
       // something across the road (a cart, a fence someone built): step round it to the right
       T.blocked = (T.blocked || 0) + dt;
       if (T.blocked > 1.5) { T.side = (T.side || 1.5) + 0.8 * Math.sign(T.side || 1); T.blocked = 0; if (Math.abs(T.side) > 6) { T.idx = next; T.side = Math.sign(T.side) * 1.5; } }
