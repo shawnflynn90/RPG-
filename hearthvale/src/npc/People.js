@@ -745,7 +745,14 @@ export class People {
       this.pose(n, dt);
       return;
     }
-    if (n === this.talking) { n.moving = false; n.pose = n.plan?.seat ? 'sit' : n.plan?.pose === 'sitGround' ? 'sitGround' : 'talk'; this.pose(n, dt); return; }
+    if (n === this.talking) { n._talked = true; n.moving = false; n.pose = n.plan?.seat ? 'sit' : n.plan?.pose === 'sitGround' ? 'sitGround' : 'talk'; this.pose(n, dt); return; }
+    // the conversation's over: back to what they were doing (not stuck mid-gesture), and no turning straight to
+    // gossip with a neighbour while you're still standing there
+    if (n._talked) {
+      n._talked = false;
+      if (n.plan && !n.path?.length) n.pose = n.plan.pose || 'stand';
+      n.chatCD = Math.max(n.chatCD || 0, this.game.time + 30);
+    }
     if (n.hostile || n.pursue) { this.fight(n, dt); this.pose(n, dt); return; }
     if (n.fleeT > 0) {
       n.fleeT -= dt;
@@ -899,7 +906,9 @@ export class People {
       this.say(n, pick(['Careful where you point that!', 'Whoa, easy with the sword!', 'Put that away, you\'re scaring folk.']));
       return;
     }
-    if (d < 3.5 && n.pose !== 'sit' && n.pose !== 'sitGround' && n.pose !== 'work') {
+    // (someone deep in conversation with a neighbour looks at them, not at you: turning both ways at once
+    // made them shudder on the spot)
+    if (d < 3.5 && !n.chatting && n.pose !== 'sit' && n.pose !== 'sitGround' && n.pose !== 'work') {
       const want = Math.atan2(P.x - n.x, P.z - n.z);
       let diff = ((want - n.face + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
       n.face += diff * Math.min(1, dt * 4);

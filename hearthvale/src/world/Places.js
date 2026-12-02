@@ -499,7 +499,7 @@ export class Places {
         st.seen = true;
         if (pl.type === 'stone') g.ui.toast('A ring of old standing stones. The tall one in the middle is carved.');
         else if (pl.type === 'shrine') g.ui.toast(`A wayside shrine: ${pl.name}.`);
-        else { g.ui.toast(`${pl.name}.`); if (pl.resident) g.hints.show('shack'); }
+        else { g.ui.toast(`${pl.name}.`); if (pl.resident) { g.hints.show('shack'); g.quests.release(); } }
       }
     }
   }

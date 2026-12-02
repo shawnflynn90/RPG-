@@ -67,7 +67,8 @@ export class Chatter {
   // ---------- running the conversations ----------
   idle(n) {
     return n.body && !n.traveller && !n.hidden && !n.moving && !n.chatting && !n.down && !n.hostile && !n.pursue && !(n.fleeT > 0) && !n.visitor && !n.wild
-      && n !== this.game.people.talking && ['stand', 'talk', 'sit', 'chore'].includes(n.pose) && (n.chatCD || 0) <= this.game.time;
+      && n !== this.game.people.talking && ['stand', 'talk', 'sit', 'chore'].includes(n.pose) && (n.chatCD || 0) <= this.game.time
+      && Math.hypot(n.x - this.game.player.pos.x, n.z - this.game.player.pos.z) > 2.5; // not with you right at their elbow
   }
 
   start(a, b) {

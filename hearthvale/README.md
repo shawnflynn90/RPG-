@@ -121,9 +121,43 @@ On a phone or tablet, drag the left side of the screen to move and the right sid
   saved iron bars, cheaper building pieces, better prices, extra potions, ghost-quiet sneaking, tireless sprinting, a
   faster horse, richer favours, more critical blows). Higher levels chop and mine faster, harvest and hunt more, cook
   quicker, get better prices and unlock recipes (stews at cooking 3, pies at 4, a sword at smithing 5...).
-- **Quests.** People with a "!" over their heads need a hand: firewood for an old neighbour, flour for the baker,
-  wolves raiding the flocks, a lost locket in the woods, letters to carry to other towns, a feast for the tavern, an
-  apprenticeship with the smith. Rewards are gold, experience and goodwill; new favours turn up as you finish old ones.
+- **Quests that unfold.** People with a "!" over their heads need a hand, but not everyone at once.
+  - **They turn up a few at a time.**
+    - Your first day in Hearthvale brings the reeve's offer to help you settle, the smith's apprenticeship and an
+      old neighbour's firewood.
+    - The guard captain has a bandit camp for you the next day, then the baker, the herbalist, a lost locket,
+      letters to carry...
+    - Each town you visit opens up the same way: its own questline straight away, then odd jobs over the following
+      days.
+    - Roadside folk ask once you've found their place.
+  - **Most are questlines: a trade you work your way up.** The smith starts you smelting and forging a tool. Then:
+    1. hoes and a hammer for the farmers, from ore you dig yourself;
+    2. a dozen ore from the hills and Smithing 3;
+    3. helms for the watch;
+    4. a sword and shield for the captain;
+    5. a silver blade for the barrows;
+    6. a masterwork of chainmail and a silver amulet.
+
+    The other questlines work the same way:
+    - the reeve (a home, then furniture you make, a shop, a name in the market);
+    - the baker (flour, bread, honey, the harvest festival);
+    - the herbalist (glowcaps, remedies, tea, mending draughts, the haunted crypt);
+    - the guard captain (bandits, wolves, the barrow dead, Redcap Hold);
+    - a farmer in the farming village;
+    - the joiner;
+    - a fisher at the port;
+    - the miners;
+    - the market town's innkeeper;
+    - the pilgrim town;
+    - each fortress's garrison;
+    - and the hunters, peddlers and shore fishers on the roads.
+  - **The next job comes the day after the last,** and the harder ones wait until your skill is up to them: "I'll have
+    more for you when you've got your smithing up to 5". The journal's Coming up list shows what's next and when.
+    Each quest shows which part of its line it is.
+  - **A few odd jobs are one-offs,** and new letters to carry turn up every couple of days.
+  - **Rewards** are gold, experience and goodwill.
+  - **Older saves:** they keep every quest you'd taken on or finished, and their questlines carry on from there.
+    The favours you'd never taken up come round again, a few at a time.
 - **Alchemy.** Ingredients grow in their own places: chamomile in sunny meadows, bloodroot at forest edges, glowcaps
   deep in dark woods (they glow at night), hearthmoss on the forest floor, river mint on shores, mountain sage on rocky
   slopes, snowbells up by the snow line; wolves give fangs, hens feathers, high rocks quartz. Each ingredient hides two

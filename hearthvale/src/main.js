@@ -272,18 +272,10 @@ class Game {
       }
     } else this.applySave(save);
     this.civic.furnish();
-    if (!this.quests.list.length) this.quests.assign();
-    this.quests.assignWild();
+    // favours turn up a few at a time: the capital's first, then more each day and in each town you visit
+    this.quests.release();
     this.business.syncStaff();
     this.applyLook();
-    for (const info of this.towns.byTown.values()) {
-      const guard = info.people.find((n) => n.job === 'guard');
-      if (guard && !this.quests.list.some((q) => q.key === 'bandits' && q.town === info.town.id) && (info.town.idx === 0 || info.town.kind === 'town')) this.quests.offer('bandits', info);
-    }
-    for (const info of this.towns.byTown.values()) {
-      const herb = info.people.find((n) => n.job === 'herbalist');
-      if (herb && !this.quests.list.some((q) => q.giver === herb.id)) this.quests.offer(info.town.idx === 0 ? 'glowcaps' : 'remedy', info);
-    }
     this.player.setTool(this.tool);
     this.economy.day = this.sky.day;
     this.playing = true;
@@ -1691,6 +1683,7 @@ class Game {
     this.nature.newDay(this.sky.day);
     this.farming.newDay(this.now());
     this.economy.newDay(this.sky.day);
+    this.quests.release();
   }
 
   onDeath(cause) {
@@ -1905,7 +1898,7 @@ class Game {
       this.guard('updateChips', () => this.updateChips(dt));
       // visiting towns
       const tw = this.world.townAt(P.pos.x, P.pos.z, 0);
-      if (tw && !this.visited.has(tw.id)) { this.visited.add(tw.id); this.ui.toast(`${tw.name}, ${(() => { const id = identityOf(this, tw.id); const w = id ? id.title : tw.label.toLowerCase(); return id?.id === 'capital' ? 'the old capital' : `${/^[aeiou]/.test(w) ? 'an' : 'a'} ${w}`; })()}.`); if (this.visited.size > 1) this.hints.show('town'); }
+      if (tw && !this.visited.has(tw.id)) { this.visited.add(tw.id); this.ui.toast(`${tw.name}, ${(() => { const id = identityOf(this, tw.id); const w = id ? id.title : tw.label.toLowerCase(); return id?.id === 'capital' ? 'the old capital' : `${/^[aeiou]/.test(w) ? 'an' : 'a'} ${w}`; })()}.`); if (this.visited.size > 1) this.hints.show('town'); this.quests.release(); }
       // indoors: dim the sky light
       const roof = this.collision.ceilingAt(P.pos.x, P.pos.z, 0.2, P.pos.y) < P.pos.y + 6 || this.building.byKey.size && this.underRoof(P.pos);
       this.sky.inside += ((roof ? 1 : 0) - this.sky.inside) * Math.min(1, dt * 3);

@@ -70,6 +70,8 @@ export class Journal {
       case 'pray': return 'Wayside shrines stand by the roads between towns. Press E at one to pray.';
       case 'stones': return 'The standing stones stand in rings out in the wilds, away from the roads. Lay a hand on the tall carved stone.';
       case 'dig': return 'Buy a treasure map from a peddler or find one, read it in your pack, then dig at the X with a hoe.';
+      case 'level': return `${SKILLS[s.skill]?.how || 'Practise'}: every one you do teaches you a little. The masters at the College of the Trades give lessons too.`;
+      case 'rep': return 'Help people in town, finish their favours, trade fairly and keep out of trouble.';
       default: return '';
     }
   }
@@ -86,14 +88,18 @@ export class Journal {
       out.push({ id: 'story', group: 'Story', title: `${c.title}${S.finished() ? ' (complete)' : ''}`, who: 'The Cold Hearth', text: S.chapterLabel(), steps: [{ text: c.goal, done: S.finished(), how: S.finished() ? '' : 'Follow the gold star on your map and compass.' }], story: true, done: S.finished() });
     }
     for (const q of Q.active()) {
-      out.push({ id: q.id, group: 'Active', title: q.title, ready: Q.ready(q), who: `${q.giverName}${tname(q.town) ? `, ${tname(q.town)}` : ''}`, text: q.text,
+      out.push({ id: q.id, group: 'Active', title: q.title, ready: Q.ready(q), who: `${q.giverName}${tname(q.town) ? `, ${tname(q.town)}` : ''}${q.chain ? ` · ${Q.partLabel(q)}` : ''}`, text: q.text,
         steps: q.steps.map((s) => ({ text: Q.progressText(q, s), done: Q.stepDone(q, s), how: Q.stepDone(q, s) ? '' : this.stepHow(q, s) })).concat(Q.ready(q) ? [{ text: `Go back to ${q.giverName} for your reward`, done: false, how: 'They\'re marked on your map.' }] : []),
         reward: q.reward, q });
     }
     // favours you've heard of: in towns you've been to, and from roadside folk whose places you've found
     const found = (q) => { const n = g.places.residents.find((p) => p.id === q.giver); return !!n && !!g.places.state[n.place]?.seen; };
     for (const q of Q.list.filter((x) => x.state === 'offered' && (x.giver.startsWith('wild_') ? found(x) : g.visited.has(x.town)))) {
-      out.push({ id: q.id, group: 'Heard about', title: q.title, who: `${q.giverName}${tname(q.town) ? `, ${tname(q.town)}` : ''}`, text: q.text, steps: [{ text: `Talk to ${q.giverName} to take it on`, done: false, how: `Look for the "!" over their head in ${tname(q.town) || 'the wilds'}.` }], reward: q.reward, q, offered: true });
+      out.push({ id: q.id, group: 'Heard about', title: q.title, who: `${q.giverName}${tname(q.town) ? `, ${tname(q.town)}` : ''}${q.chain ? ` · ${Q.partLabel(q)}` : ''}`, text: q.text, steps: [{ text: `Talk to ${q.giverName} to take it on`, done: false, how: `Look for the "!" over their head in ${tname(q.town) || 'the wilds'}.` }], reward: q.reward, q, offered: true });
+    }
+    // questlines with more to come
+    for (const u of Q.upcoming()) {
+      out.push({ id: 'up:' + u.id, group: 'Coming up', title: u.title, who: `${u.giver.name}${tname(u.giver.town) ? `, ${tname(u.giver.town)}` : ''}`, text: `You've done ${u.stage} of ${u.of} jobs in this line of work. ${u.giver.name.split(' ')[0]} will have the next one ${u.why}.`, steps: [{ text: `Next: ${u.next}`, done: false, how: u.why === 'tomorrow' ? 'Come back after a night\'s sleep.' : `Practise, or take a lesson at the College of the Trades.` }], offered: true });
     }
     for (const q of Q.list.filter((x) => x.state === 'done')) out.push({ id: q.id, group: 'Done', title: q.title, who: q.giverName, text: q.text, steps: [], done: true, q });
     for (const q of Q.list.filter((x) => x.state === 'failed')) out.push({ id: q.id, group: 'Failed', title: q.title, who: q.giverName, text: `${q.giverName} is dead. This one can never be finished.`, steps: [], done: true, q });

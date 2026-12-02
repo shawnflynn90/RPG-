@@ -156,7 +156,7 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
         qhear: (id) => { const q = g.quests.list.find((x) => x.id === id); if (!q) return; this.log.push({ who: n.name, text: q.text }); this.pendingOffer = q; },
         qaccept: (id) => { const q = g.quests.list.find((x) => x.id === id); if (!q || q.state !== 'offered') { this.pendingOffer = null; return; } const kit = g.quests.accept(q) || []; this.log.push({ me: true, text: 'I\'ll do it.' }, { who: n.name, text: 'Thank you! Come back when it\'s done.' }, ...kit.map((t) => ({ who: n.name, text: t }))); n.disposition = (n.disposition || 0) + 0.5; this.pendingOffer = null; },
         qdecline: () => { this.log.push({ me: true, text: 'Sorry, not right now.' }, { who: n.name, text: 'Ah well. If you change your mind, you know where to find me.' }); this.pendingOffer = null; },
-        qturn: (id) => { const q = g.quests.list.find((x) => x.id === id); if (!q || !g.quests.ready(q)) return; this.log.push({ me: true, text: 'It\'s done.' }, { who: n.name, text: ['Wonderful! Here, take this, you\'ve earned it.', 'Bless you! As promised.', 'You\'re a marvel. Thank you!'][Math.floor(Math.random() * 3)] }); g.quests.complete(q); },
+        qturn: (id) => { const q = g.quests.list.find((x) => x.id === id); if (!q || !g.quests.ready(q)) return; this.log.push({ me: true, text: 'It\'s done.' }, { who: n.name, text: ['Wonderful! Here, take this, you\'ve earned it.', 'Bless you! As promised.', 'You\'re a marvel. Thank you!'][Math.floor(Math.random() * 3)] }); const more = g.quests.complete(q); if (more) this.log.push({ who: n.name, text: more }); },
         qletter: () => { const q = g.quests.deliverTo(n); if (!q) return; this.log.push({ me: true, text: `A letter for you, from ${q.giverName}.` }, { who: n.name, text: 'For me? How kind of you to bring it all this way. Here, for your trouble.' }); g.quests.complete(q); },
       },
       onClose: () => { if (g.people.talking === n) g.people.talking = null; this.npc = null; this.draft = ''; },
@@ -253,6 +253,9 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
       if (q.state === 'active' && Q.ready(q)) h += `<button class="btn primary" data-act="qturn" data-arg="${q.id}">Hand in: ${esc(q.title)}</button>`;
     }
     if (Q.deliverTo(n)) h += '<button class="btn primary" data-act="qletter">Give the letter</button>';
+    // a questline's next job, not ready yet
+    const wait = !h && Q.waitingFor(n);
+    if (wait) h += `<button class="btn" disabled>${esc(wait)}</button>`;
     return h;
   }
 

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { ITEMS, toolKind } from '../items/Items.js';
 import { SKILLS } from './Skills.js';
 import { WEAPONS } from './Combat.js';
+import { identityOf } from '../build/Identity.js';
 
 const T = {
   firewood: { title: 'Firewood for the Winter', jobs: ['townsfolk', 'labourer', 'farmer'], old: true,
@@ -74,7 +75,7 @@ const T = {
   treasure: { title: 'X Marks the Spot', jobs: ['peddler'], wild: true,
     text: () => 'I sell maps, but between you and me, I\'ve never dug one up. Buy one, read it, find the X and dig. Come back and tell me it\'s true.',
     steps: [{ type: 'dig', n: 1 }], reward: { gold: 60, xp: { stealth: 40 }, items: { treasure_map: 1 }, rep: 3 } },
-  silverblade: { title: 'A Blade for the Dead', jobs: ['smith'],
+  silverblade: { title: 'A Blade for the Dead', jobs: ['smith'], lvl: { smithing: 6 },
     text: () => 'Folk say the dead are stirring in the barrows, and iron barely scratches them. Silver bites. Forge a silver sword: three silver bars, an iron bar and leather, at an anvil. You\'ll need a steady hand.',
     steps: [{ type: 'make', item: 'silver_sword', n: 1 }], reward: { gold: 150, xp: { smithing: 150 }, rep: 5 } },
   greyfell: { title: 'The Restless Dead of Greyfell', jobs: ['guard'], dungeon: 'greyfell',
@@ -129,6 +130,55 @@ const T = {
   bear: { title: 'The Bear of the Deep Wood', jobs: ['hunter'], wild: true,
     text: () => 'A bear\'s been at my traps and my smokehouse, a big old male. Bears are no game for a fool: keep your guard up and hit it when it rears. Kill it and its claws are yours.',
     steps: [{ type: 'kill', kind: 'bear', n: 1 }], reward: { gold: 120, xp: { hunting: 90, combat: 90 }, items: { hunter_cloak: 1 }, rep: 4 } },
+  // ----- questlines: the next job in each trade -----
+  smith_tools: { title: 'Tools for the Fields', jobs: ['smith'],
+    text: () => 'Planting time, and every farmer in the valley wants a new hoe at once. Forge me two hoes and a hammer: an iron bar and a stick or two each. The ore\'s in the hills; dig it yourself this time.',
+    steps: [{ type: 'deliver', item: 'hoe', n: 2 }, { type: 'deliver', item: 'hammer', n: 1 }], reward: { gold: 75, xp: { smithing: 100, mining: 30 }, rep: 4 } },
+  smith_ore: { title: 'Ore from the Hills', jobs: ['smith'],
+    text: () => 'The carters won\'t go up to the diggings since the wolves got bold, and my bins are empty. Dig me a dozen lumps of iron ore and smelt them: six bars. And keep at the anvil; I want to see you reach Smithing 3 before I give you real work.',
+    steps: [{ type: 'deliver', item: 'iron_ingot', n: 6 }, { type: 'level', skill: 'smithing', n: 3 }], reward: { gold: 110, xp: { mining: 80, smithing: 60 }, items: { leather: 2 }, rep: 4 } },
+  smith_helms: { title: 'Helms for the Watch', jobs: ['smith'], lvl: { smithing: 3 },
+    text: () => 'The guard captain came to me for helms, and I\'ve a mind to let you make them. Two iron helms: three bars and a bit of leather each. Tan your own hides or buy the leather.',
+    steps: [{ type: 'deliver', item: 'iron_helm', n: 2 }], reward: { gold: 160, xp: { smithing: 160 }, rep: 5 } },
+  smith_blade: { title: 'Steel for the Captain', jobs: ['smith'], lvl: { smithing: 5 },
+    text: () => 'Word\'s got round that the newcomer can work iron. The captain wants a proper sword and a shield to go with it, and he asked for you by name. Don\'t make me look a fool.',
+    steps: [{ type: 'deliver', item: 'sword', n: 1 }, { type: 'deliver', item: 'iron_shield', n: 1 }], reward: { gold: 240, xp: { smithing: 220, combat: 40 }, items: { iron_boots: 1 }, rep: 6 } },
+  smith_master: { title: 'The Masterwork', jobs: ['smith'], lvl: { smithing: 7 },
+    text: () => 'There\'s nothing more I can teach you at the anvil. One thing left: a masterwork, to show the valley. A coat of chainmail and a silver amulet, your best work. Do that and you\'re a master smith, and you\'ll hear no argument from me.',
+    steps: [{ type: 'deliver', item: 'chainmail', n: 1 }, { type: 'deliver', item: 'silver_amulet', n: 1 }], reward: { gold: 350, xp: { smithing: 400 }, items: { book_smithsecret: 1 }, rep: 10 } },
+  bake_bread: { title: 'Daily Bread', jobs: ['baker'],
+    text: () => 'You brought the flour; now let\'s see if you can bake. Eight loaves, from my own oven if you like: two sacks of flour make two loaves. Get your hand in at the stove first if the oven beats you.',
+    steps: [{ type: 'level', skill: 'cooking', n: 2 }, { type: 'deliver', item: 'bread', n: 8 }], reward: { gold: 80, xp: { cooking: 90 }, rep: 4 } },
+  festival: { title: 'The Harvest Festival', jobs: ['baker'], lvl: { cooking: 4 },
+    text: () => 'The festival\'s upon us and the whole town will want feeding. Two apple pies, four honey cakes, and six tankards of ale or cider for the toasts. My oven\'s yours.',
+    steps: [{ type: 'deliver', item: 'apple_pie', n: 2 }, { type: 'deliver', item: 'honey_cake', n: 4 }, { type: 'deliver', item: ['ale', 'cider'], n: 6 }], reward: { gold: 220, xp: { cooking: 220 }, items: { berry_wine: 2 }, rep: 8 } },
+  herb_mend: { title: 'Mending Draughts', jobs: ['herbalist'],
+    text: () => 'A healing draught closes a wound; a mending draught keeps on closing it. The guard go through them like water. Brew me three: honeycomb and sunpetal both have the mending in them.',
+    steps: [{ type: 'deliver', item: 'potion_regen', n: 3 }], reward: { gold: 140, xp: { alchemy: 150 }, items: { potion_swift: 1 }, rep: 5 } },
+  furnish: { title: 'Make It a Home', jobs: ['reeve'],
+    text: () => 'A house isn\'t a home with nothing in it. Make yourself a table, two chairs and a rug at a workbench. Your own hands, mind: the town notices who builds and who buys.',
+    steps: [{ type: 'level', skill: 'crafting', n: 2 }, { type: 'make', item: 'table', n: 1 }, { type: 'make', item: 'chair', n: 2 }, { type: 'make', item: 'rug', n: 1 }], reward: { gold: 90, xp: { crafting: 100 }, items: { candle: 4 }, rep: 5 } },
+  trade_wares: { title: 'A Name in the Market', jobs: ['reeve', 'shopkeeper'],
+    text: () => 'Your shop\'s doing well, they tell me. Do better: thirty sales, and get yourself well thought of in town. Then I\'ll put your name in the town book as a merchant of standing.',
+    steps: [{ type: 'sales', n: 30 }, { type: 'rep', n: 10 }], reward: { gold: 250, xp: { trading: 200 }, rep: 8 } },
+  harvest: { title: 'Hands for the Harvest', jobs: ['farmer'],
+    text: () => 'My lad\'s broken his arm and the wheat won\'t wait. Sow and bring in twelve sheaves for me? Till the ground with a hoe, sow the seed, and it\'s ready in a few days, sooner with rain.',
+    steps: [{ type: 'deliver', item: 'wheat', n: 12 }], reward: { gold: 70, xp: { farming: 90 }, items: { carrot_seeds: 3 }, rep: 4 } },
+  joinery: { title: 'Benches for the Hall', jobs: ['carpenter'], lvl: { crafting: 2 },
+    text: () => 'The reeve wants benches for the hall and I\'ve three orders ahead of it. Make two benches and a table and I\'ll pay my own rate. Four planks a bench, five the table.',
+    steps: [{ type: 'deliver', item: 'bench', n: 2 }, { type: 'deliver', item: 'table', n: 1 }], reward: { gold: 120, xp: { crafting: 140 }, rep: 5 } },
+  barrels: { title: 'Barrels for the Brewers', jobs: ['carpenter'], lvl: { crafting: 3 },
+    text: () => 'The breweries along the roads want barrels faster than I can make them. Three barrels and an iron-bound chest: planks, rope, and an iron bar for the chest.',
+    steps: [{ type: 'deliver', item: 'barrel', n: 3 }, { type: 'deliver', item: 'chest', n: 1 }], reward: { gold: 170, xp: { crafting: 180, woodcutting: 40 }, items: { lantern: 1 }, rep: 6 } },
+  ore_carts: { title: 'Ore for the Smelters', jobs: ['smith', 'labourer', 'shopkeeper'],
+    text: () => 'The smelters are cold for want of ore. Dig a dozen lumps of iron ore and ten of stone from the hills and haul them down here.',
+    steps: [{ type: 'deliver', item: 'iron_ore', n: 12 }, { type: 'deliver', item: 'stone', n: 10 }], reward: { gold: 100, xp: { mining: 120 }, rep: 5 } },
+  gems: { title: 'Gems from the Deep', jobs: ['smith', 'labourer', 'shopkeeper'], lvl: { mining: 7 },
+    text: () => 'Deep rock throws up a gem now and then, if you know how to strike it: garnets, amethysts. Bring me two and I\'ll set one in silver for you.',
+    steps: [{ type: 'deliver', item: ['gem', 'amethyst'], n: 2 }], reward: { gold: 220, xp: { mining: 200 }, items: { garnet_amulet: 1 }, rep: 6 } },
+  inn_cellar: { title: 'A Cellar to Be Proud Of', jobs: ['innkeeper'], lvl: { cooking: 4 },
+    text: () => 'Folk come from three towns for my ale now, thanks to you. Let\'s give them something better: three ciders and three meads for the cellar. A brewing keg does both.',
+    steps: [{ type: 'deliver', item: 'cider', n: 3 }, { type: 'deliver', item: 'mead', n: 3 }], reward: { gold: 180, xp: { cooking: 180 }, items: { mulled_wine: 1 }, rep: 6 } },
   letter: { title: 'A Letter to Deliver', jobs: ['reeve', 'townsfolk', 'shopkeeper', 'farmer'], courier: true,
     text: (n, q) => `Would you carry this letter to ${q.toName} in ${q.toTown}? It's important, and the roads are long. They'll pay you on delivery.`,
     steps: [{ type: 'carry' }], reward: { gold: 30, xp: { trading: 25 }, rep: 3 } },
@@ -178,7 +228,46 @@ const KIT = {
   redcap: { tools: ['weapon'], mats: { potion_heal: 2 }, gold: 35 },
   eels: { tools: ['fishing_rod', 'torch'] },
   bear: { tools: ['weapon'], mats: { potion_heal: 2 } },
+  smith_tools: { tools: ['pickaxe'], mats: { stick: 5, firewood: 3 }, say: 'Sticks for the handles and wood for the fire. The ore you dig yourself.' },
+  smith_ore: { tools: ['pickaxe', 'weapon'], mats: { firewood: 6 }, say: 'Fuel for the furnace. Mind the wolves up at the diggings.' },
+  smith_helms: { mats: { leather: 2 }, say: 'Leather for the linings. The iron\'s up to you.' },
+  smith_blade: { mats: { leather: 1, plank: 2 }, say: 'Leather for the grip and planks for the shield\'s back. The rest is iron, and your arm.' },
+  bake_bread: { mats: { flour: 4, firewood: 4 }, say: 'Four sacks to start, and wood for the oven. Grind the rest yourself.' },
+  festival: { mats: { flour: 2, honeycomb: 2 }, gold: 20, say: 'Flour and a couple of combs to start you, and coin for the rest.' },
+  herb_mend: { mats: { honeycomb: 1, sunpetal: 1 }, say: 'A comb and a sunpetal to start you. There\'s more at the forest edge and in the sunny meadows.' },
+  furnish: { mats: { plank: 11, wheat: 6 }, say: 'Planks and straw to start you: a table\'s five planks, a chair three, a rug six sheaves.' },
+  harvest: { tools: ['hoe'], mats: { wheat_seeds: 6 }, say: 'Six packets of seed. Sow them in tilled ground and wait for the rain.' },
+  joinery: { tools: ['axe'], mats: { plank: 4 }, say: 'Four planks to start you; saw the rest from logs at a workbench.' },
+  barrels: { mats: { rope: 1 }, say: 'A coil of rope. Twist more from straw at the bench.' },
+  ore_carts: { tools: ['pickaxe'] },
+  gems: { tools: ['pickaxe', 'torch'] },
+  inn_cellar: { mats: { apple: 4, honeycomb: 3 }, say: 'Apples for the cider and combs for the mead: one batch each. The rest you find.' },
 };
+
+// Questlines. Each is a run of jobs from the same person, one after another (the next the day after you finish
+// the last, and the harder ones only once you have the skill). `home` says which town keeps it.
+export const CHAINS = {
+  settler: { title: 'Settling In', jobs: ['reeve'], home: 'capital', stages: ['home', 'furnish', 'business', 'trade_wares'] },
+  smith: { title: 'The Smith\'s Trade', jobs: ['smith'], home: 'capital', stages: ['apprentice', 'smith_tools', 'smith_ore', 'smith_helms', 'smith_blade', 'silverblade', 'smith_master'] },
+  guard: { title: 'Keeping the Peace', jobs: ['guard'], home: 'capital', stages: ['bandits', 'wolves', 'greyfell', 'redcap'] },
+  baker: { title: 'The Baker\'s Ovens', jobs: ['baker'], home: 'capital', stages: ['flour', 'bake_bread', 'honey', 'festival'] },
+  herbalist: { title: 'The Apothecary\'s Shelves', jobs: ['herbalist'], home: 'capital', stages: ['glowcaps', 'remedy', 'sicktea', 'herb_mend', 'abbot'] },
+  farmer: { title: 'A Good Harvest', jobs: ['farmer'], home: ['farming', 'capital'], stages: ['harvest', 'cabbages', 'grumm'] },
+  joiner: { title: 'The Joiner\'s Bench', jobs: ['carpenter'], home: ['timber', 'college', 'capital'], stages: ['timber', 'roofs', 'joinery', 'barrels'] },
+  fisher: { title: 'Nets and Tides', jobs: ['fisher', 'vendor'], home: ['port'], stages: ['fish', 'goldcarp', 'smugglers', 'drowned'] },
+  miner: { title: 'Down the Diggings', jobs: ['smith', 'labourer', 'shopkeeper'], home: ['mining'], stages: ['ore_carts', 'silverdeep', 'gems'] },
+  inn: { title: 'The Best Table in the Valley', jobs: ['innkeeper'], home: ['market', 'college', 'capital'], stages: ['ale', 'feast', 'inn_cellar'] },
+  pilgrim: { title: 'The Old Ways', jobs: ['priest', 'townsfolk', 'herbalist'], home: ['holy'], stages: ['pilgrim', 'stones', 'echoes'] },
+  garrison: { title: 'The Garrison', jobs: ['guard'], home: 'fortress', stages: ['boars', 'wolves', 'bandits'] },
+  // out on the roads
+  hunter: { title: 'The Hunter\'s Lodge', jobs: ['hunter'], wild: 2, stages: ['pelts', 'bear', 'whitewolf'] },
+  peddler: { title: 'The Peddler\'s Maps', jobs: ['peddler'], wild: 3, stages: ['treasure', 'silver'] },
+  shore: { title: 'Smoke and Salt', jobs: ['fisher'], wild: 3, stages: ['smoked', 'eels'] },
+};
+// the odd jobs a town might have besides
+const ODD_JOBS = ['firewood', 'locket', 'fish', 'timber', 'ale', 'boars', 'cabbages', 'sicktea', 'roofs', 'honey', 'wolves', 'stones'];
+// the one-off favours out on the roads, and the day they turn up
+const WILD_ODD = { mending: 4, webs: 5 };
 // what each kind of tool is when it's handed down, and what's said with it
 const HAND_ME_DOWN = {
   weapon: ['rusty_dagger', 'You\'d go at them with your bare hands? Take this old dagger. It\'s rusty, but it\'ll still find a gap.'],
@@ -189,6 +278,8 @@ const HAND_ME_DOWN = {
   fishing_rod: ['fishing_rod', 'No rod? Have my old one. Mind the line, it tangles.'],
   torch: ['torch', 'And take a torch. You\'ll want the light.'],
 };
+
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 // "3 iron bars", "8 firewood", "2 healing draughts", "a wolf pelt"
 const MASS = /(wood|flour|wheat|salt|moss|herbs|ale|mead|fish|ore|leather|honey)$/;
@@ -204,26 +295,211 @@ export class Quests {
     this.game = game;
     this.list = [];       // all quests that have been offered: offered / active / done
     this.marks = new Map();
+    this.open = {};       // town id (or 'wild') -> { day it opened, threads already started }
+    this.prog = {};       // questline id -> { chain, town, giver, stage, day, cur }
+    this.releaseT = 0;
   }
 
-  // hand out the first favours: a different set in each town
-  assign() {
-    if (this.list.length) return;
-    const g = this.game;
-    g.world.towns.forEach((t, ti) => {
+  // (older saves called this to hand everything out at once; now favours turn up a few at a time)
+  assign() { this.release(); }
+  assignWild() { this.release(); }
+
+  // ---------- what turns up, and when ----------
+  // the threads (questlines and odd jobs) a town opens, each with how many days after you first get there
+  plan(t) {
+    const g = this.game, info = g.towns.byTown.get(t.id);
+    if (!info) return [];
+    const has = (jobs) => info.people.some((n) => jobs.includes(n.job) && !n.dead);
+    const out = [];
+    if (t.idx === 0) {
+      out.push([0, 'chain:settler'], [0, 'chain:smith'], [0, 'firewood'], [1, 'chain:guard'], [2, 'chain:baker'], [2, 'locket'], [3, 'chain:herbalist'], [4, 'letter']);
+      let d = 5;
+      for (const k of Object.keys(CHAINS)) if (this.homeOf(k).includes(t) && !out.some((e) => e[1] === 'chain:' + k)) out.push([d++, 'chain:' + k]);
+      for (const k of ['pilgrim', 'stones', 'cabbages']) if (has(T[k].jobs)) out.push([d++, k]);
+      return out;
+    }
+    // elsewhere: the town's own questline straight away, an odd job, then more over the next few days
+    const mine = Object.keys(CHAINS).filter((k) => this.homeOf(k).includes(t));
+    mine.forEach((k, i) => out.push([i === 0 ? 0 : i + 1, 'chain:' + k]));
+    const odd = ODD_JOBS.filter((k) => has(T[k].jobs) && !mine.some((c) => CHAINS[c].stages.includes(k)));
+    const chosen = [];
+    for (let i = 0; i < odd.length && chosen.length < 3; i++) chosen.push(odd[(t.idx * 5 + i * 7) % odd.length]);
+    [...new Set(chosen)].forEach((k, i) => out.push([[0, 2, 4][i], k]));
+    out.push([1, 'letter']);
+    return out.sort((a, b) => a[0] - b[0]);
+  }
+
+  // which towns keep a questline
+  homeOf(k) {
+    const g = this.game, C = CHAINS[k];
+    if (!C || C.wild) return [];
+    const T0 = g.world.towns[0];
+    const who = (t) => g.towns.byTown.get(t.id)?.people.some((n) => C.jobs.includes(n.job) && !n.dead);
+    const ids = (id) => g.world.towns.filter((t) => (id === 'capital' ? t === T0 : identityOf(g, t.id)?.id === id) && who(t));
+    if (C.home === 'fortress') return ids('fortress');
+    for (const id of [].concat(C.home)) { const l = ids(id); if (l.length) return [l[0]]; }
+    return [];
+  }
+
+  // hand out whatever is due: new threads in the towns you know, the next job in each questline
+  release() {
+    const g = this.game, day = g.sky.day;
+    if (this.open === null) this.migrate();
+    let any = false;
+    // towns: the capital from the start, the rest once you've been there
+    for (const t of g.world.towns) {
+      const st = this.open[t.id] || (t.idx === 0 || g.visited?.has(t.id) ? (this.open[t.id] = { day, done: [] }) : null);
+      if (!st) continue;
       const info = g.towns.byTown.get(t.id);
-      const keys = ti === 0 ? ['firewood', 'home', 'apprentice', 'flour', 'business', 'locket', 'wolves', 'feast', 'glowcaps', 'bandits', 'letter'] : Object.keys(T).filter((k, i) => !T[k].wild && !T[k].dungeon && ((i + ti * 3) % 4 === 0 || k === 'letter'));
-      for (const k of keys) this.offer(k, info);
-    });
+      // odd jobs: no more than a few unasked at once in a town (the questlines always come through)
+      let waiting = this.list.filter((q) => q.town === t.id && q.state === 'offered' && !q.chain && !q.giver.startsWith('wild_')).length;
+      for (const [d, th] of this.plan(t)) {
+        if (st.done.includes(th) || day - st.day < d) continue;
+        if (!th.startsWith('chain:') && waiting >= 3) continue;
+        if (!th.startsWith('chain:')) waiting++;
+        st.done.push(th);
+        if (this.thread(th, info)) any = true;
+      }
+      // a letter now and then, once the last one's delivered
+      if (st.done.includes('letter') && !this.list.some((q) => q.key === 'letter' && q.town === t.id && (q.state === 'offered' || q.state === 'active' || day - (q.doneDay ?? -9) < 2))) {
+        if (this.offer('letter', info)) any = true;
+      }
+    }
+    // roadside folk: once you've found their place, and not in the first days
+    for (const n of g.places.residents) {
+      if (!g.places.state[n.place]?.seen) continue;
+      const t = g.world.towns.find((tt) => tt.id === n.town) || g.world.towns[0];
+      for (const [k, C] of Object.entries(CHAINS)) {
+        if (!C.wild || !C.jobs.includes(n.job) || day < C.wild) continue;
+        const id = `${k}@${n.id}`;
+        if (!this.prog[id]) { this.prog[id] = { chain: k, town: t.id, giver: n.id, stage: 0, day, cur: null, wild: true }; any = true; }
+      }
+      for (const [k, d] of Object.entries(WILD_ODD)) {
+        const def = T[k];
+        if (day < d || !def.jobs.includes(n.job) || this.list.some((q) => q.key === k && (q.giver === n.id || def.dungeon))) continue;
+        if (this.offer(k, { people: [n], town: t })) any = true;
+      }
+    }
+    // questlines: the next job, once its day has come and you're up to it
+    for (const P of Object.values(this.prog)) if (this.advance(P)) any = true;
+    if (any) this.refresh();
+    return any;
   }
 
-  offer(key, info) {
+  // start a thread in a town: a questline, or a one-off favour
+  thread(th, info) {
+    if (th.startsWith('chain:')) {
+      const k = th.slice(6), C = CHAINS[k], id = `${k}@${info.town.id}`;
+      if (this.prog[id]) return false;
+      const n = info.people.find((p) => C.jobs.includes(p.job) && !p.dead && !p.post && !this.busy(p)) || info.people.find((p) => C.jobs.includes(p.job) && !p.dead && !p.post);
+      if (!n) return false;
+      this.prog[id] = { chain: k, town: info.town.id, giver: n.id, stage: 0, day: this.game.sky.day, cur: null };
+      return this.advance(this.prog[id]);
+    }
+    if (T[th].dungeon && this.list.some((q) => q.key === th && q.state !== 'failed')) return false;
+    if (this.list.some((q) => q.key === th && q.town === info.town.id)) return false;
+    return !!this.offer(th, info);
+  }
+
+  // "The Smith's Trade, part 3 of 7"
+  partLabel(q) {
+    const C = q.chain && CHAINS[q.chain.split('@')[0]];
+    return C ? `${C.title}, part ${(q.stage ?? 0) + 1} of ${q.chainLen || C.stages.length}` : '';
+  }
+
+  busy(n) { return this.list.some((q) => q.giver === n.id && (q.state === 'offered' || q.state === 'active')); }
+
+  // offer the next job in a questline if it's due; skip jobs that can't be had any more (a dungeon someone else
+  // already sent you to)
+  advance(P) {
+    const g = this.game, C = CHAINS[P.chain];
+    if (P.cur) {
+      // whoever asked has died: that's the end of it
+      const q = this.list.find((x) => x.id === P.cur);
+      if (!q || q.state === 'failed') { P.ended = true; P.cur = null; }
+      return false;
+    }
+    if (!C || P.ended) return false;
+    while (P.stage < C.stages.length) {
+      const key = C.stages[P.stage], def = T[key];
+      if (def.dungeon && this.list.some((q) => q.key === key && q.state !== 'failed')) { P.stage++; continue; }
+      break;
+    }
+    if (P.stage >= C.stages.length) { P.ended = true; return false; }
+    if (g.sky.day < P.day) return false;
+    const def = T[C.stages[P.stage]];
+    if (Object.entries(def.lvl || {}).some(([k, v]) => g.skills.level(k) < v)) return false;
+    const n = g.towns.people.find((p) => p.id === P.giver) || g.places.residents.find((p) => p.id === P.giver);
+    if (!n || n.dead) { P.ended = true; return false; }
+    if (this.busy(n)) return false;
+    const t = g.world.towns.find((x) => x.id === P.town) || g.world.towns[0];
+    const info = P.wild ? { people: [n], town: t } : g.towns.byTown.get(t.id);
+    const q = this.offer(C.stages[P.stage], info, n);
+    if (!q) { P.stage++; return this.advance(P); }
+    q.chain = `${P.chain}@${P.wild ? P.giver : P.town}`; q.stage = P.stage; q.chainLen = C.stages.length;
+    P.cur = q.id;
+    return true;
+  }
+
+  // questlines waiting on you: for the journal, and for the giver to mention
+  upcoming() {
+    const g = this.game, out = [];
+    for (const [id, P] of Object.entries(this.prog)) {
+      const C = CHAINS[P.chain];
+      if (!C || P.cur || P.ended || P.stage >= C.stages.length || P.stage === 0) continue;
+      const def = T[C.stages[P.stage]];
+      const n = g.towns.people.find((p) => p.id === P.giver) || g.places.residents.find((p) => p.id === P.giver);
+      if (!n || n.dead) continue;
+      const short = Object.entries(def.lvl || {}).filter(([k, v]) => g.skills.level(k) < v);
+      const why = short.length ? `once your ${short.map(([k, v]) => `${SKILLS[k].name} reaches ${v}`).join(' and ')}` : g.sky.day < P.day ? 'tomorrow' : 'soon';
+      out.push({ id, title: C.title, stage: P.stage, of: C.stages.length, giver: n, why, next: def.title });
+    }
+    return out;
+  }
+
+  // what a questline's giver says when they've nothing for you yet
+  waitingFor(n) {
+    const u = this.upcoming().find((x) => x.giver === n);
+    return u ? `More work ${u.why}` : '';
+  }
+
+  // an older save: everything it already has stays; what's new comes in from today, and questlines pick up from
+  // the furthest job you'd already done
+  migrate() {
+    const g = this.game, day = g.sky.day;
+    // the favours an older version handed out all at once and you never took up: they come round again, in turn
+    this.list = this.list.filter((q) => q.state !== 'offered');
+    this.open = {};
+    for (const t of g.world.towns) {
+      if (t.idx !== 0 && !g.visited?.has(t.id)) continue;
+      const done = this.plan(t).map((e) => e[1]).filter((th) => !th.startsWith('chain:') && this.list.some((q) => q.key === th && q.town === t.id));
+      this.open[t.id] = { day, done };
+    }
+    this.prog = {};
+    for (const [k, C] of Object.entries(CHAINS)) {
+      const homes = C.wild ? [] : this.homeOf(k);
+      const mine = this.list.filter((q) => C.stages.includes(q.key) && q.state !== 'failed' && (C.wild ? C.jobs.includes(g.places.residents.find((p) => p.id === q.giver)?.job) : homes.some((t) => t.id === q.town)));
+      const byPlace = new Map();
+      for (const q of mine) { const key = C.wild ? q.giver : q.town; (byPlace.get(key) || byPlace.set(key, []).get(key)).push(q); }
+      for (const [where, qs] of byPlace) {
+        const top = qs.reduce((a, b) => (C.stages.indexOf(b.key) > C.stages.indexOf(a.key) ? b : a));
+        const i = C.stages.indexOf(top.key), open = top.state === 'offered' || top.state === 'active';
+        const id = `${k}@${where}`;
+        this.prog[id] = { chain: k, town: top.town, giver: top.giver, stage: open ? i : i + 1, day, cur: open ? top.id : null, wild: !!C.wild };
+        if (open) { top.chain = id; top.stage = i; top.chainLen = C.stages.length; }
+        if (!C.wild && this.open[top.town] && !this.open[top.town].done.includes('chain:' + k)) this.open[top.town].done.push('chain:' + k);
+      }
+    }
+  }
+
+  offer(key, info, who = null) {
     const def = T[key], g = this.game;
-    // townsfolk ask one favour at a time; folk out on the roads see fewer people and save up a few
-    const taken = def.wild ? new Set(this.list.filter((q) => q.state !== 'done' && q.key === key).map((q) => q.giver)) : new Set(this.list.filter((q) => q.state !== 'done').map((q) => q.giver));
-    const cands = info.people.filter((n) => def.jobs.includes(n.job) && !taken.has(n.id) && (!def.old || n.age === 'old' || true) && (!def.female || n.female));
+    // townsfolk ask one favour at a time (and questline givers have their next job saved for you)
+    const taken = new Set(this.list.filter((q) => q.state === 'offered' || q.state === 'active').map((q) => q.giver));
+    const chained = new Set(Object.values(this.prog).filter((P) => !P.ended).map((P) => P.giver));
+    const cands = who ? [who] : info.people.filter((n) => def.jobs.includes(n.job) && !taken.has(n.id) && !chained.has(n.id) && !n.post && !n.dead && (!def.female || n.female));
     if (!cands.length) return null;
-    const n = cands[(info.town.idx * 7 + key.length) % cands.length];
+    const n = cands[(info.town.idx * 7 + key.length + this.list.length * 3) % cands.length];
     const q = { id: `${key}:${n.id}:${this.list.length}`, key, title: def.title, giver: n.id, giverName: n.name, town: info.town.id, state: 'offered', steps: def.steps.map((s) => ({ ...s, have: 0 })), reward: def.reward };
     if (key === 'locket') {
       // somewhere in the nearest woods
@@ -256,7 +532,7 @@ export class Quests {
     }
     if (key === 'letter') {
       const others = g.towns.people.filter((p) => p.town !== info.town.id && p.job !== 'guard' && !p.visitor);
-      const to = others[(info.town.idx * 13 + 5) % others.length];
+      const to = others[(info.town.idx * 13 + 5 + this.list.length * 11) % others.length];
       q.to = to.id; q.toName = to.name; q.toTown = g.world.towns.find((tt) => tt.id === to.town).name;
       const d = Math.hypot(g.world.towns.find((tt) => tt.id === to.town).x - info.town.x, g.world.towns.find((tt) => tt.id === to.town).z - info.town.z);
       q.reward = { ...def.reward, gold: def.reward.gold + Math.round(d / 60) };
@@ -400,6 +676,8 @@ export class Quests {
       case 'fetch': { if (s.have) return true; const c = this.cacheChest(q); const done = !c || !Object.values(c.data?.items || {}).some((n) => n > 0); if (done) s.have = 1; return done; }
       case 'carry': return false;
       case 'home': return [...g.building.houses.values()].some((h) => h.owner === 'player') || this.builtHome();
+      case 'level': return g.skills.level(s.skill) >= s.n;
+      case 'rep': return g.law.repOf(q.town) >= s.n;
       default: return false;
     }
   }
@@ -447,7 +725,7 @@ export class Quests {
 
   progressText(q, s) {
     const g = this.game;
-    const name = (it, n) => (Array.isArray(it) ? `${n} pies` : plural(ITEMS[it].name, n));
+    const name = (it, n) => (Array.isArray(it) ? (it.every((i) => /pie$/.test(i)) ? `${n} pies` : `${n} ${it.map((i) => ITEMS[i].name.toLowerCase()).join(' or ')}`) : plural(ITEMS[it].name, n));
     switch (s.type) {
       case 'deliver': return `Bring ${name(s.item, s.n)} to ${q.giverName} (${Math.min(s.n, this.count(s.item))}/${s.n})`;
       case 'kill': return `Kill ${plural(s.kind, s.n)} (${s.have}/${s.n})`;
@@ -464,6 +742,8 @@ export class Quests {
       case 'pray': return `Pray at ${s.n} wayside shrines (${Math.min(s.n, this.countPlaces('shrine', 'prayed') - (s.start || 0))}/${s.n})`;
       case 'stones': return `Touch ${s.n} of the standing stones (${Math.min(s.n, this.countPlaces('stone', 'touched'))}/${s.n})`;
       case 'dig': return `Dig up treasure from a map (${Math.min(s.n, (g.stats.maps || 0) - (s.start || 0))}/${s.n})`;
+      case 'level': return `Reach ${SKILLS[s.skill].name} ${s.n} (now ${Math.min(s.n, g.skills.level(s.skill))})`;
+      case 'rep': { const t = g.world.towns.find((x) => x.id === q.town); return `Be well thought of in ${t?.name || 'town'} (standing ${Math.max(0, Math.min(s.n, Math.round(g.law.repOf(q.town))))}/${s.n})`; }
       default: return '';
     }
   }
@@ -493,12 +773,29 @@ export class Quests {
     g.audio.coins(); g.audio.chime();
     g.ui.toast(`Quest complete: ${q.title}. +${goldR} gold${Object.keys(r.xp || {}).length ? ', ' + Object.entries(r.xp).map(([k, v]) => `+${v} ${SKILLS[k].name}`).join(', ') : ''}`);
     g.goal('quest');
-    // somebody else in town will have something new
-    const info = g.towns.byTown.get(q.town);
-    const next = Object.keys(T).filter((k) => !T[k].wild && !this.list.some((x) => x.key === k && x.town === q.town && x.state !== 'done') && !(T[k].dungeon && this.list.some((x) => x.key === k)));
-    if (q.giver.startsWith('wild_')) this.assignWild();
-    else if (next.length) this.offer(next[(g.sky.day + this.list.length) % next.length], info);
+    q.doneDay = g.sky.day;
+    // the next job in the questline, tomorrow
+    let more = '';
+    const P = q.chain && this.prog[q.chain];
+    if (P && P.cur === q.id) {
+      P.cur = null; P.stage = (q.stage ?? 0) + 1; P.day = g.sky.day + 1;
+      const C = CHAINS[P.chain];
+      if (P.stage < C.stages.length) {
+        const def = T[C.stages[P.stage]];
+        const short = Object.entries(def.lvl || {}).filter(([k, v]) => g.skills.level(k) < v);
+        more = short.length
+          ? `I'll have more for you when you've got your ${short.map(([k, v]) => `${SKILLS[k].name.toLowerCase()} up to ${v}`).join(' and ')}. Keep at it.`
+          : pick(['Come and see me tomorrow. I\'ll have something else for you.', 'Good work. Drop by tomorrow; there\'s more where that came from.', 'You\'re getting the hang of this. Come back tomorrow and we\'ll see about the next thing.']);
+        setTimeout(() => g.ui.toast(`${C.title}: ${q.giverName.split(' ')[0]} will have more work for you ${short.length ? 'when your ' + short.map(([k, v]) => `${SKILLS[k].name} reaches ${v}`).join(' and ') : 'tomorrow'}.`), 1800);
+      } else {
+        P.ended = true;
+        more = 'That\'s everything I had to teach you. The valley\'s lucky to have you.';
+        setTimeout(() => g.ui.toast(`${C.title}: questline complete.`), 1800);
+      }
+    }
+    this.release();
     this.refresh();
+    return more;
   }
 
   // ---------- markers over heads ----------
@@ -516,6 +813,9 @@ export class Quests {
 
   update() {
     const g = this.game;
+    // new favours as the days go by (and the moment you're skilled enough for the next job in a questline)
+    this.releaseT = (this.releaseT || 0) - 1;
+    if (this.releaseT <= 0) { this.releaseT = 180; if (g.playing) this.release(); }
     // a favour for someone who has since died can't be finished
     this.deadT = (this.deadT || 0) - 1;
     if (this.deadT <= 0) {
@@ -550,6 +850,9 @@ export class Quests {
     }
   }
 
-  serialize() { return this.list; }
-  load(s) { this.list = s || []; }
+  serialize() { return { list: this.list, open: this.open, prog: this.prog }; }
+  load(s) {
+    if (Array.isArray(s) || !s) { this.list = s || []; this.open = s?.length ? null : {}; this.prog = {}; return; }
+    this.list = s.list || []; this.open = s.open || {}; this.prog = s.prog || {};
+  }
 }
