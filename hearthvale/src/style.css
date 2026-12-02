@@ -210,3 +210,12 @@ button { font: inherit; cursor: pointer; }
 .jstep.ok b { color: #8fc27a; }
 #tracker .tq { margin-bottom: 8px; }
 @media (max-width: 640px) { .journal { grid-template-columns: 1fr; } .jlist { border-right: none; max-height: 30vh; } }
+
+/* saving: a note in the corner each time, and the state of things in the pause menu */
+#savechip { position: fixed; right: 16px; bottom: 16px; z-index: 50; background: var(--panel); border: 1px solid var(--line); color: #e9dcc0; padding: 6px 12px; border-radius: 8px; font-size: 13px; opacity: 0; pointer-events: none; }
+#savechip.show { animation: savechip 3.2s forwards; }
+#savechip.bad { border-color: #c0392b; color: #ffb4a8; }
+@keyframes savechip { 0% { opacity: 0; transform: translateY(6px); } 8% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; } }
+#save-status { margin: 2px 0 8px; font-size: 13px; line-height: 1.45; opacity: 0.85; max-width: 320px; text-align: center; }
+#save-status span { display: block; }
+#save-status .warn { color: #ffb4a8; }

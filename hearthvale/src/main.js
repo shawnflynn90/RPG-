@@ -39,6 +39,7 @@ import { Ambience } from './world/Ambience.js';
 import { FX } from './world/FX.js';
 import { Crier } from './systems/Crier.js';
 import { Civic } from './systems/Civic.js';
+import { Cloud } from './core/Cloud.js';
 import { identityOf } from './build/Identity.js';
 import { Player } from './player/Player.js';
 import { Audio } from './audio/Audio.js';
@@ -212,6 +213,19 @@ class Game {
     $('#title-buttons').classList.remove('hidden');
     if (store.get(SAVE_KEY)) $('#btn-continue').classList.remove('hidden');
     if (store.get(SAVE_KEY) && SCALE !== COMPACT) $('#btn-move').classList.remove('hidden');
+    // a copy kept with your Claude account (when the game runs on claude.ai): offered if this browser has lost its
+    // own save, or the account's copy is newer
+    this.cloud = new Cloud();
+    this.cloud.ready.then(async (ok) => {
+      if (!ok || this.playing) return;
+      const m = await this.cloud.peek();
+      let localAt = 0; try { localAt = JSON.parse(store.get(SAVE_KEY) || 'null')?.at || (store.get(SAVE_KEY) ? 1 : 0); } catch { localAt = 0; }
+      if (!m || !(m.at > localAt + 5000) || this.playing) return;
+      this.cloudPick = m;
+      const b = $('#btn-continue');
+      b.innerHTML = `Continue<small style="display:block;font-size:12px;opacity:0.8">from your Claude account, saved ${esc(this.ago(m.at))}</small>`;
+      b.classList.remove('hidden');
+    });
     if (store.get('hearthvale-newgame') === '1') { store.del('hearthvale-newgame'); setTimeout(() => this.start(null), 50); }
     this.last = performance.now();
     requestAnimationFrame((t) => this.loop(t));
@@ -288,7 +302,44 @@ class Game {
 
   now() { return this.sky.day + this.sky.hour / 24; }
 
-  save() {
+  // "just now", "40 seconds ago", "3 minutes ago"
+  ago(t) {
+    const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+    if (s < 5) return 'just now';
+    if (s < 60) return `${s} seconds ago`;
+    const m = Math.round(s / 60);
+    if (m < 60) return `${m} minute${m > 1 ? 's' : ''} ago`;
+    const h = Math.round(m / 60);
+    if (h < 48) return `${h} hour${h > 1 ? 's' : ''} ago`;
+    return `${Math.round(h / 24)} days ago`;
+  }
+
+  // the little note in the corner each time the game saves, and the line in the pause menu
+  saveChip(text, bad = false) {
+    let el = document.getElementById('savechip');
+    if (!el) { el = document.createElement('div'); el.id = 'savechip'; document.body.appendChild(el); }
+    el.textContent = text;
+    el.classList.toggle('bad', bad);
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  }
+
+  saveStatus() {
+    const el = $('#save-status');
+    if (!el) return;
+    const L = this.lastSave, C = this.cloud;
+    const lines = [];
+    if (!L) lines.push('Not saved yet.');
+    else if (L.ok) lines.push(`Saved in this browser ${this.ago(L.at)}. The game also saves itself every 45 seconds and when you pause or close the page.`);
+    else lines.push('<b class="warn">This browser won\'t let the game save here</b> (private browsing, or storage blocked for embedded pages).');
+    if (C?.on) {
+      if (C.busy) lines.push('Backing up to your Claude account…');
+      else if (C.last) lines.push(`Backed up to your Claude account ${this.ago(C.last)}, so it's safe even if this browser forgets.`);
+      else if (C.error) lines.push('<b class="warn">Couldn\'t back up to your Claude account just now</b>; it will try again.');
+    }
+    el.innerHTML = lines.map((l) => `<span>${l}</span>`).join('');
+  }
+
+  save(opts = {}) {
     if (!this.playing) return;
     const p = this.player;
     const npcs = {};
@@ -304,8 +355,25 @@ class Game {
       look: this.look, bandits: this.bandits.serialize(), tracked: [...this.trackedSet],
       crime: this.crime.serialize(), explore: { dungeons: this.dungeons.serialize(), perks: this.perks, read: [...this.read], places: this.places?.serialize(), story: this.story?.serialize(), civic: this.civic?.serialize() },
     };
-    const ok = store.set(SAVE_KEY, JSON.stringify(data));
-    if (!ok) this.ui.toast('Could not save (browser storage is unavailable or full).');
+    data.at = Date.now();
+    const json = JSON.stringify(data);
+    let ok = store.set(SAVE_KEY, json);
+    // read it back: some browsers accept the write and keep nothing
+    if (ok) ok = store.get(SAVE_KEY)?.length === json.length;
+    const was = this.lastSave;
+    this.lastSave = { at: data.at, ok };
+    const C = this.cloud;
+    const toCloud = C?.on && (opts.manual || opts.cloud || !C.last || Date.now() - C.last > 150000 || !ok);
+    if (ok) this.saveChip(opts.manual ? 'Game saved ✓' : 'Autosaved ✓');
+    else if (!toCloud && (!was || was.ok || opts.manual)) this.saveChip('Couldn\'t save: this browser is blocking storage', true);
+    if (toCloud && !C.busy) {
+      C.save(json, data.at).then((up) => {
+        if (up) { if (opts.manual || !ok) this.saveChip(ok ? 'Game saved ✓ and backed up to your Claude account' : 'Saved to your Claude account ✓'); }
+        else if (!ok) this.saveChip('Couldn\'t save the game', true);
+        this.saveStatus();
+      });
+    }
+    this.saveStatus();
     return ok;
   }
 
@@ -373,12 +441,27 @@ class Game {
       store.del(SAVE_KEY); store.set('hearthvale-newgame', '1');
       location.reload();
     };
-    $('#btn-continue').onclick = () => { let s = null; try { s = JSON.parse(store.get(SAVE_KEY)); } catch { s = null; } this.start(s); };
+    $('#btn-continue').onclick = async () => {
+      if (this.cloudPick) {
+        const b = $('#btn-continue'); b.disabled = true; b.textContent = 'Fetching your save…';
+        let got = null; try { got = await this.cloud.load(); } catch { got = null; }
+        let sv = null; try { sv = got && JSON.parse(got.str); } catch { sv = null; }
+        if (!sv) { b.disabled = false; b.textContent = 'Could not fetch it. Try again'; return; }
+        // a save from a valley of another size needs the world rebuilt around it first
+        if ((sv.scale ?? 1) !== SCALE) {
+          if (store.set(SAVE_KEY, got.str)) { location.reload(); return; }
+          b.disabled = false; b.textContent = 'This browser is blocking storage; can\'t load that save here'; return;
+        }
+        store.set(SAVE_KEY, got.str);
+        this.start(sv); return;
+      }
+      let s = null; try { s = JSON.parse(store.get(SAVE_KEY)); } catch { s = null; } this.start(s);
+    };
     $('#btn-howto').onclick = () => this.howTo();
     $('#btn-howto2').onclick = () => this.howTo();
     $('#btn-resume').onclick = () => this.unpause();
     $('#btn-journal').onclick = () => { this.unpause(); this.journal.open(); };
-    $('#btn-save').onclick = () => { if (this.save()) this.ui.toast('Saved.'); };
+    $('#btn-save').onclick = () => { this.save({ manual: true }); };
     $('#btn-settings').onclick = () => this.openSettings();
     $('#btn-newgame').onclick = () => {
       if (!this.confirmReset) { this.confirmReset = true; $('#btn-newgame').textContent = 'Really? Your current life is lost'; return; }
@@ -436,7 +519,7 @@ class Game {
     addEventListener('beforeunload', (e) => { this.save(); if (this.playing) { e.preventDefault(); e.returnValue = ''; } });
     // full screen: grab the keyboard too, so browser shortcuts can't fire mid-game
     document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) navigator.keyboard?.lock?.().catch(() => {}); else navigator.keyboard?.unlock?.(); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.save(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.save({ cloud: true }); });
   }
 
   pause() {
@@ -446,7 +529,9 @@ class Game {
     this.input.exitLock();
     $('#pause').classList.remove('hidden');
     $('#lockhint').classList.add('hidden');
-    this.save();
+    this.save({ cloud: true });
+    clearInterval(this.pauseTick);
+    this.pauseTick = setInterval(() => { if (this.paused) this.saveStatus(); else clearInterval(this.pauseTick); }, 1000);
   }
 
   unpause() {

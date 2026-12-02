@@ -293,7 +293,18 @@ On a phone or tablet, drag the left side of the screen to move and the right sid
 - **The world.** A valley ringed by sea (about 5.8 km across for new games; saves from before the compact valley keep their 8 km one, and can move their character over from the title screen), with rolling meadows, forests, mountain ranges, lakes and roads
   between the towns, a day-night cycle, and synthesised ambient sound and music.
 
-The game saves automatically to your browser's local storage every 45 seconds, when you pause, and when you sleep. Whatever you're carrying stays in your arms when it saves. If one part of the game ever hits an error, it's logged and the rest keeps running.
+The game saves automatically to your browser's local storage:
+- every 45 seconds;
+- when you pause, sleep, switch tabs or close the page;
+- and whenever you press Save now in the pause menu.
+
+A note in the corner confirms each save ("Autosaved ✓", "Game saved ✓"), or says plainly if the browser is
+blocking storage. The pause menu shows when the game last saved.
+
+When you play on claude.ai, the game also keeps a gzipped backup with your Claude account. This copy is private to
+you, not even the artifact's owner can read it, and it's updated every few minutes and whenever you pause. Browsers
+often clear or block storage for pages embedded in another site; if this browser has lost its save, or the backup
+is newer, the title screen's Continue picks it up ("from your Claude account, saved 2 minutes ago"). Whatever you're carrying stays in your arms when it saves. If one part of the game ever hits an error, it's logged and the rest keeps running.
 
 ## Performance
 
@@ -307,7 +318,7 @@ hearthvale/
   index.html               HUD, panels, title and pause screens
   src/
     main.js                The game: loading, the loop, hands and tools, interaction, all panels, saving
-    core/                  Seeded noise and random numbers, low-poly modelling kit (Geo.js), input
+    core/                  Seeded noise and random numbers, low-poly modelling kit (Geo.js), input, the Claude-account save backup (Cloud.js)
     world/
       World.js             The land as a function of position: hills, mountains, sea, towns, roads
       Terrain.js           Low-poly terrain: one coarse mesh for the whole valley plus detailed chunks nearby
