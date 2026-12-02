@@ -40,6 +40,7 @@ import { FX } from './world/FX.js';
 import { Crier } from './systems/Crier.js';
 import { Civic } from './systems/Civic.js';
 import { Cloud } from './core/Cloud.js';
+import { Scenes } from './systems/Scenes.js';
 import { identityOf } from './build/Identity.js';
 import { Player } from './player/Player.js';
 import { Audio } from './audio/Audio.js';
@@ -168,6 +169,7 @@ class Game {
     this.lives = new Lives(this);
     this.voice = new Voice(this);
     this.talk = new Talk(this);
+    this.scenes = new Scenes(this);
     this.skills = new Skills(this);
     this.law = new Law(this);
     this.quests = new Quests(this);
@@ -470,6 +472,7 @@ class Game {
     this.canvas.addEventListener('click', () => { if (this.playing && !this.ui.panelOpen && !this.paused) { this.audio.start(); if (!this.input.locked) this.input.requestLock(); } });
     addEventListener('keydown', (e) => {
       if (!this.playing) return;
+      if (this.scenes?.active) { this.scenes.key(e); return; }
       if (e.code === 'Escape') {
         if (this.ui.panelOpen) { this.ui.closePanel(); return; }
         if (this.ui.mapOpen) { this.ui.closeMap(); return; }
@@ -598,6 +601,8 @@ class Game {
         <div class="row"><span class="name">Volume<small>${Math.round(s.volume * 100)}%</small></span><span class="btns"><button class="btn" data-act="vol" data-arg="-0.1">−</button><button class="btn" data-act="vol" data-arg="0.1">+</button></span></div>
         <div class="row"><span class="name">Music<small>${Math.round(s.music * 100)}%</small></span><span class="btns"><button class="btn" data-act="mus" data-arg="-0.1">−</button><button class="btn" data-act="mus" data-arg="0.1">+</button></span></div>
         <div class="row"><span class="name">Length of a day<small>${s.day} real minutes</small></span><span class="btns">${[12, 24, 48, 96].map((d) => `<button class="btn ${s.day === d ? 'primary' : ''}" data-act="day" data-arg="${d}">${d} min</button>`).join('')}</span></div>
+        <div class="row"><span class="name">Conversation scenes<small>When someone asks a favour or the story moves on, the camera cuts to them as they talk</small></span><span class="btns"><button class="btn ${s.scenes !== false ? 'primary' : ''}" data-act="scenes">${s.scenes !== false ? 'On' : 'Off'}</button></span></div>
+        <div class="row"><span class="name">Spoken dialogue<small>People in those scenes say their lines aloud (on claude.ai, where the browser allows)</small></span><span class="btns"><button class="btn ${s.voices !== false ? 'primary' : ''}" data-act="voices">${s.voices !== false ? 'On' : 'Off'}</button></span></div>
         <div class="row"><span class="name">Show ideas list</span><span class="btns"><button class="btn ${s.goals ? 'primary' : ''}" data-act="goals">${s.goals ? 'On' : 'Off'}</button></span></div>
         <div class="row"><span class="name">Tutorial tips<small>Little cards that explain things the first time they come up</small></span><span class="btns"><button class="btn ${s.tips !== false ? 'primary' : ''}" data-act="tips">${s.tips !== false ? 'On' : 'Off'}</button><button class="btn" data-act="tipsReset">Show again</button></span></div>
         <div class="row"><span class="name">Full screen<small>Also stops browser shortcuts (like Ctrl+W) closing the game</small></span><span class="btns"><button class="btn" data-act="fs">${document.fullscreenElement ? 'Exit' : 'Enter'}</button></span></div>`,
@@ -608,6 +613,8 @@ class Game {
         mus: (v) => { s.music = Math.max(0, Math.min(1, s.music + +v)); this.applySettings(); },
         day: (v) => { s.day = +v; this.applySettings(); },
         goals: () => { s.goals = !s.goals; this.applySettings(); },
+        scenes: () => { s.scenes = s.scenes === false; this.applySettings(); },
+        voices: () => { s.voices = s.voices === false; this.applySettings(); },
         tips: () => { s.tips = s.tips === false; this.applySettings(); },
         tipsReset: () => { this.hints.reset(); this.ui.toast('Tips will show again.'); },
         fs: () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); },
@@ -1941,7 +1948,8 @@ class Game {
         this.guard('combat', () => this.combat.update(dt, this.input));
         this.guard('player', () => P.update(dt, this.input));
         this.guard('interact', () => this.interact(dt));
-      } else this.guard('camera', () => P.applyCamera(0, false, dt, false));
+      } else if (this.scenes.active) this.guard('scenes', () => this.scenes.update(dt));
+      else this.guard('camera', () => P.applyCamera(0, false, dt, false));
       this.input.endFrame();
       const hour = this.sky.hour;
       this.guard('props', () => this.props.update(dt, P.pos));
@@ -2018,7 +2026,7 @@ class Game {
     if (this.playing && P.hand.visible) {
       this.renderer.autoClear = false;
       this.renderer.clearDepth();
-      this.renderer.render(P.viewScene, P.viewCam);
+      if (!this.scenes?.active) this.renderer.render(P.viewScene, P.viewCam);
     }
   }
 

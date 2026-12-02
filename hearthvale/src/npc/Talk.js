@@ -6,6 +6,7 @@ import { esc } from '../ui/UI.js';
 import { ITEMS } from '../items/Items.js';
 import { ROLES } from '../systems/Economy.js';
 import { HORSE_PRICE } from './Horses.js';
+import { beatsOf, OPENERS, THANKS, pick } from '../systems/Scenes.js';
 
 const JOB = { stablemaster: 'stablemaster who keeps the town\'s horses (sells them for 260 gold)', child: 'child', herbalist: 'herbalist who runs the apothecary', guard: 'town guard', shopkeeper: 'shopkeeper of the general store', smith: 'blacksmith', baker: 'baker', carpenter: 'carpenter', innkeeper: 'innkeeper of the tavern', server: 'server at the tavern', reeve: 'reeve (the town official who keeps the records and sells empty houses)', hermit: 'old hermit', hunter: 'hunter', peddler: 'travelling peddler', brewer: 'brewer who runs a brewery', beekeeper: 'beekeeper who keeps hives by the road and sells honey and mead', netmender: 'old woman who mends nets in a cottage by the shore', merchant: 'travelling merchant pushing a handcart of goods', pilgrim: 'pilgrim walking the wayside shrines', minstrel: 'wandering minstrel', courier: 'courier carrying letters between the towns', bathkeeper: 'keeper of the hot springs bathhouse', miller: 'miller who keeps the windmill', master: 'master at the College of the Trades', priest: 'priest who keeps the chapel', farmer: 'farmer', woodcutter: 'woodcutter', fisher: 'fisher', labourer: 'labourer', townsfolk: 'townsperson', vendor: 'market vendor', customer: 'customer' };
 const DIRS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
@@ -151,13 +152,13 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
         },
         hire: () => { g.ui.closePanel(); this.hirePanel(n); },
         fire: () => { g.business.dismiss(n); this.log.push({ me: true, text: 'I won\'t need you at the shop any more.' }, { who: n.name, text: ['Oh. Right. Well, thanks for the work.', 'Hmph. Fine. Your loss.'][Math.floor(Math.random() * 2)] }); },
-        story: (k) => { const lines = g.story.act(n, k); if (lines) this.log.push(...lines); },
+        story: (k) => { const lines = g.story.act(n, k); if (!lines) return; this.log.push(...lines); if (this.scenic()) this.storyScene(n, lines); },
         civic: (k) => { const lines = g.civic.act(n, k); if (lines) this.log.push(...lines); },
-        qhear: (id) => { const q = g.quests.list.find((x) => x.id === id); if (!q) return; this.log.push({ who: n.name, text: q.text }); this.pendingOffer = q; },
+        qhear: (id) => { const q = g.quests.list.find((x) => x.id === id); if (!q) return; this.log.push({ who: n.name, text: q.text }); if (this.scenic()) { this.offerScene(n, q); return; } this.pendingOffer = q; },
         qaccept: (id) => { const q = g.quests.list.find((x) => x.id === id); if (!q || q.state !== 'offered') { this.pendingOffer = null; return; } const kit = g.quests.accept(q) || []; this.log.push({ me: true, text: 'I\'ll do it.' }, { who: n.name, text: 'Thank you! Come back when it\'s done.' }, ...kit.map((t) => ({ who: n.name, text: t }))); n.disposition = (n.disposition || 0) + 0.5; this.pendingOffer = null; },
         qdecline: () => { this.log.push({ me: true, text: 'Sorry, not right now.' }, { who: n.name, text: 'Ah well. If you change your mind, you know where to find me.' }); this.pendingOffer = null; },
-        qturn: (id) => { const q = g.quests.list.find((x) => x.id === id); if (!q || !g.quests.ready(q)) return; this.log.push({ me: true, text: 'It\'s done.' }, { who: n.name, text: ['Wonderful! Here, take this, you\'ve earned it.', 'Bless you! As promised.', 'You\'re a marvel. Thank you!'][Math.floor(Math.random() * 3)] }); const more = g.quests.complete(q); if (more) this.log.push({ who: n.name, text: more }); },
-        qletter: () => { const q = g.quests.deliverTo(n); if (!q) return; this.log.push({ me: true, text: `A letter for you, from ${q.giverName}.` }, { who: n.name, text: 'For me? How kind of you to bring it all this way. Here, for your trouble.' }); g.quests.complete(q); },
+        qturn: (id) => { const q = g.quests.list.find((x) => x.id === id); if (!q || !g.quests.ready(q)) return; if (this.scenic()) { this.turnInScene(n, q); return; } this.log.push({ me: true, text: 'It\'s done.' }, { who: n.name, text: ['Wonderful! Here, take this, you\'ve earned it.', 'Bless you! As promised.', 'You\'re a marvel. Thank you!'][Math.floor(Math.random() * 3)] }); const more = g.quests.complete(q); if (more) this.log.push({ who: n.name, text: more }); },
+        qletter: () => { const q = g.quests.deliverTo(n); if (!q) return; if (this.scenic()) { this.letterScene(n, q); return; } this.log.push({ me: true, text: `A letter for you, from ${q.giverName}.` }, { who: n.name, text: 'For me? How kind of you to bring it all this way. Here, for your trouble.' }); g.quests.complete(q); },
       },
       onClose: () => { if (g.people.talking === n) g.people.talking = null; this.npc = null; this.draft = ''; },
     });
@@ -243,6 +244,62 @@ Reply ONLY with JSON: {"say": "your reply", "mood": "friendly"|"neutral"|"annoye
       onClose: () => { if (g.people.talking === n) g.people.talking = null; },
     });
     g.people.talking = n;
+  }
+
+  // ---------- the scenes: favours asked, handed in, and the story ----------
+  scenic() { return this.game.scenes && this.game.settings.scenes !== false; }
+
+  offerScene(n, q) {
+    const g = this.game, Q = g.quests;
+    const beats = [];
+    if ((q.stage || 0) > 0) beats.push({ text: pick(OPENERS) });
+    else beats.push({ me: true, text: pick(['You look like you could use a hand.', 'Is something the matter?', 'Can I help with anything?']) });
+    const spot = q.spot ? { x: q.spot.x, z: q.spot.z } : null;
+    for (const t of beatsOf(q.text)) beats.push({ text: t, point: spot && q.where && t.includes(q.where) ? spot : null });
+    if (spot && !beats.some((b) => b.point)) beats.push({ text: 'It\'s out that way. I\'ll mark it on your map for you.', point: spot });
+    const r = q.reward || {};
+    const items = Object.entries(r.items || {}).map(([k, v]) => `${v > 1 ? v + ' ' : 'a '}${(ITEMS[k]?.name || k).toLowerCase()}`);
+    beats.push({ text: `${q.chain ? `It's work, mind, proper work. ` : ''}There's ${r.gold || 0} gold in it for you${items.length ? `, and ${items.join(' and ')}` : ''}. What do you say?` });
+    const label = Q.partLabel(q);
+    g.scenes.play({
+      npc: n, beats, title: label,
+      choices: [
+        ['I\'ll do it.', () => {
+          const kit = Q.accept(q) || [];
+          n.disposition = (n.disposition || 0) + 0.5;
+          this.log.push({ me: true, text: 'I\'ll do it.' }, ...kit.map((t) => ({ who: n.name, text: t })));
+          const out = [{ text: pick(['Thank you! Come back when it\'s done.', 'Good. I knew I could count on you.', 'You\'re a godsend. Come and find me when it\'s done.']) }];
+          for (const t of kit) for (const part of beatsOf(t)) out.push({ text: part, gesture: /\b(take|have|here|give)\b/i.test(part) ? 'give' : null, point: q.cache && q.cache.where && part.includes(q.cache.where) ? { x: q.cache.x, z: q.cache.z } : null });
+          return out;
+        }],
+        ['Not right now.', () => { this.log.push({ me: true, text: 'Not right now.' }); return [{ text: pick(['Ah well. If you change your mind, you know where to find me.', 'No matter. The offer stands.', 'Another time, then.']) }]; }],
+      ],
+    });
+  }
+
+  turnInScene(n, q) {
+    const g = this.game;
+    const label = g.quests.partLabel(q);
+    const more = g.quests.complete(q);
+    const r = q.reward || {};
+    const beats = [{ me: true, text: pick(['It\'s done.', 'All done, just as you asked.', 'Here you are. Everything you wanted.']) }, { text: pick(THANKS), gesture: 'give', sound: 'coins' }];
+    if (r.items && Object.keys(r.items).length) beats.push({ text: `And take ${Object.entries(r.items).map(([k, v]) => `${v > 1 ? v + ' ' : 'this '}${(ITEMS[k]?.name || k).toLowerCase()}`).join(' and ')}. I want you to have it.`, gesture: 'give' });
+    if (more) beats.push(...beatsOf(more).map((t) => ({ text: t })));
+    this.log.push(...beats.map((b) => (b.me ? { me: true, text: b.text } : { who: n.name, text: b.text })));
+    g.scenes.play({ npc: n, beats, title: label });
+  }
+
+  letterScene(n, q) {
+    const g = this.game;
+    g.quests.complete(q);
+    const beats = [{ me: true, text: `A letter for you, from ${q.giverName}.`, gesture: null }, { text: 'For me? From ' + q.giverName.split(' ')[0] + '! How kind of you to bring it all this way.' }, { text: 'Here, for your trouble. And if you\'re going back that way, tell them I\'ll write soon.', gesture: 'give', sound: 'coins' }];
+    g.scenes.play({ npc: n, beats });
+  }
+
+  storyScene(n, lines) {
+    const g = this.game, beats = [];
+    for (const l of lines) for (const t of beatsOf(l.text)) beats.push({ me: !!l.me, text: t, who: !l.me && l.who && l.who !== n.name ? l.who : undefined });
+    g.scenes.play({ npc: n, beats });
   }
 
   questButtons(n) {

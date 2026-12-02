@@ -121,7 +121,17 @@ On a phone or tablet, drag the left side of the screen to move and the right sid
   saved iron bars, cheaper building pieces, better prices, extra potions, ghost-quiet sneaking, tireless sprinting, a
   faster horse, richer favours, more critical blows). Higher levels chop and mine faster, harvest and hunt more, cook
   quicker, get better prices and unlock recipes (stews at cooking 3, pies at 4, a sword at smithing 5...).
-- **Quests that unfold.** People with a "!" over their heads need a hand, but not everyone at once.
+- **Conversations as scenes.** When someone asks you a favour, the HUD steps aside, black bars close in, and the
+  camera cuts to them as they explain it in their own words, a line at a time. When they mention where to go, they
+  turn and point, and the camera looks off that way past their shoulder. At the end you answer: take it on, or not
+  now. If they're kitting you out, you see them hold it out to you. The same scenes play when you hand a job in (with
+  thanks, your reward, and what's next in the line), deliver a letter, and at every step of the story. The questline
+  and part are shown along the top.
+  - Click, Space or E moves on a line; 1 or 2 answers; Esc skips to the question.
+  - Settings, Conversation scenes, switches back to the plain side panel.
+  - On claude.ai people can also say their lines aloud, in one of four voices, where the browser allows (Settings,
+    Spoken dialogue).
+ People with a "!" over their heads need a hand, but not everyone at once.
   - **They turn up a few at a time.**
     - Your first day in Hearthvale brings the reeve's offer to help you settle, the smith's apprenticeship and an
       old neighbour's firewood.
@@ -349,6 +359,7 @@ hearthvale/
       Combat.js            Combos, power attacks, parries, dodges, staggering
       Crime.js             Unseen crimes found out, suspicion, questioning, stolen goods
       Story.js             The Cold Hearth, the main story
+      Scenes.js            Conversation scenes: camera shots, letterbox, subtitles, answers, spoken lines
       Civic.js             Fortress walls, gates and wardens; the College of the Trades; the chapel; trade yards
     npc/
       People.js            Townsfolk routines, walking routes, customers

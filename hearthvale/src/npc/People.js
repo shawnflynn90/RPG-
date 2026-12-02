@@ -266,6 +266,9 @@ export class People {
       b.arms[0].rotation.set(2.4, 0, 0.6); b.arms[1].rotation.set(2.4, 0, -0.6);
       b.hips.position.y = 0.6; b.legs[0].rotation.x = b.legs[1].rotation.x = 0.9;
     }
+    // in a conversation scene: pointing the way, or holding something out to you
+    if (n.gesture === 'point' && !n.down) { b.arms[1].rotation.set(1.45, 0, -0.1); }
+    else if (n.gesture === 'give' && !n.down) { b.arms[0].rotation.set(0.95, 0, 0.12); b.arms[1].rotation.set(0.95, 0, -0.12); }
     if (n.staggerT > 0 && !n.down) {
       // knocked off balance: rocked back, arms flung out
       b.hips.rotation.x = 0.25; b.hips.position.y = 0.82;
