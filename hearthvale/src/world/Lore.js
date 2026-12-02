@@ -110,6 +110,26 @@ export const BOOKS = {
     'Bring the coal-bearer\'s share to the Deepholt Mine by the dark of the moon. My man Gorm keeps the lower galleries. The old passage is open.',
     'Burn this. W.',
   ] },
+  tides: { title: 'The Drowned Chapel', author: 'Brother Anselm', color: [0.22, 0.35, 0.42], skill: 'speech', xp: 30, text: [
+    'Our chapel stood on the headland, where the monks rang the bell to warn the fishing boats off the rocks. Father Cuthwin rang it every night of his life, even after the bell cracked.',
+    'In the great storm the sea came over the headland and took the chapel, the bell and the father with it. They say he rang it all the way down.',
+    'When the tide is low the roof shows. Fishermen swear they hear the bell in bad weather still, out under the water, and that something walks the flooded nave with a lantern, waiting for boats that never come.',
+  ] },
+  redcap: { title: 'The Redcap Ledger', author: 'Unsigned', color: [0.55, 0.12, 0.1], skill: 'trading', xp: 25, text: [
+    'Received of the Hearthvale road, this month: eleven purses, two horses, a cartload of salt, one silver chalice (sold on). Paid to the lads their share. Paid to the Captain his.',
+    'The Captain says Redcap Hold will never be taken: one way in, through the old quarry gallery, and every lad inside knows it. He keeps the best of it in the deep store.',
+    'Note: the new lad asked who we pay for the old coin. Captain had him put out on the road with nothing. Nobody asks that.',
+  ] },
+  skylore: { title: 'Signs in the Sky', author: 'A shepherd of the high pastures', color: [0.45, 0.55, 0.7], skill: 'farming', xp: 30, text: [
+    'Mist in the morning burns off by noon. Mist that does not burn off brings rain by nightfall.',
+    'Rain is no enemy to a farmer. A wet day brings the crops on faster than any amount of hoeing; plant before the rain if you can smell it coming.',
+    'When thunder walks the hills, keep off the tops and away from lone trees. The fish bite best before a storm, and the wolves hunt worst in it.',
+  ] },
+  angler: { title: 'The Valley Angler', author: 'Wenna Reed', color: [0.3, 0.5, 0.45], skill: 'fishing', xp: 35, text: [
+    'Most of what bites is the common grey. But fish the lakes and streams by day and you will take speckled trout, sweeter than any.',
+    'Eels feed in the dark. Sit out by the water after sunset with a lantern and patience.',
+    'Pike are rare and old and cunning; a skilled hand lands more. And there is the golden carp, that my grandmother swore rises only in the rain. I have seen one. Once. I did not land it.',
+  ] },
   lostminer: { title: 'Scrawled Notes', author: 'A lost miner', color: [0.55, 0.5, 0.4], skill: 'mining', xp: 20, text: [
     'Third day. Lamp oil low. The new gallery goes down and down, dressed stone now, not ours. There is writing on the walls. Pictures of a king with a hollow crown.',
     'The singing again. Bram went toward it. I did not.',
@@ -149,6 +169,9 @@ export const DUNGEONS = [
   { id: 'echoes', kind: 'cave', name: 'Cave of Echoes', legend: 'Shout your name at the mouth and the cave says it back, a little wrong.', foes: 'spider', boss: null, size: 6 },
   { id: 'monkscrypt', kind: 'crypt', name: 'The Monks\' Undercroft', legend: 'Beneath a ruined chapel. The brothers were buried with their books.', foes: 'undead', boss: { name: 'The Abbot', job: 'wight_lord', hp: 200, dmg: 16, drops: ['book_almanac', 'amethyst'] }, size: 7 },
   { id: 'wolfcave', kind: 'cave', name: 'The White Wolf\'s Den', legend: 'High in the woods. Bones at the entrance, and big tracks.', foes: 'wolfpack', boss: { name: 'The White Wolf', job: 'white_wolf', hp: 260, dmg: 22, drops: ['white_pelt'] }, size: 5 },
+  // a later pair, placed after everything else so older valleys keep their shape
+  { id: 'drowned', kind: 'crypt', late: true, name: 'The Drowned Chapel', legend: 'A headland chapel the sea took in a great storm. Fishermen still hear its bell in bad weather.', foes: 'undead', boss: { name: 'Father Cuthwin, the Drowned', job: 'wight_lord', hp: 250, dmg: 18, drops: ['book_tides', 'cave_pearl', 'silver_amulet'] }, size: 7 },
+  { id: 'redcap', kind: 'mine', late: true, name: 'Redcap Hold', legend: 'An old quarry gallery the Red Hand made their stronghold. One way in.', foes: 'bandit', boss: { name: 'Captain Redcap', job: 'chief', hp: 280, dmg: 19, drops: ['book_redcap', 'treasure_map', 'scale_mail'] }, size: 8 },
 ];
 
 export const PLACES_LORE = {

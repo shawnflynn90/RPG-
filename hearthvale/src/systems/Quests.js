@@ -104,6 +104,31 @@ const T = {
   honey: { title: 'Honey for the Cakes', jobs: ['baker', 'innkeeper'],
     text: () => 'Festival\'s coming and there\'s no honey to be had. Wild hives grow on the old stumps at the forest edge. Bring me five honeycombs. Take a lit torch, the bees hate smoke.',
     steps: [{ type: 'deliver', item: 'honeycomb', n: 5 }], reward: { gold: 70, xp: { farming: 30, cooking: 30 }, items: { honey_cake: 3, mead: 1 }, rep: 4 } },
+  // ----- a second helping of favours
+  cabbages: { title: 'Cabbages for the Pot', jobs: ['vendor', 'farmer', 'innkeeper'],
+    text: () => 'Nobody\'s grown cabbages in this town for years and I\'ve a mind to make soup for the whole street. Grow me six good cabbages? Seeds go in tilled ground; three days, sooner if it rains.',
+    steps: [{ type: 'deliver', item: 'cabbage', n: 6 }], reward: { gold: 55, xp: { farming: 50 }, items: { cabbage_soup: 2 }, rep: 4 } },
+  roofs: { title: 'After the Storm', jobs: ['carpenter', 'reeve'],
+    text: () => 'Every storm takes a few roofs with it, and I\'ve more holes than timber. Ten planks would see the worst of them mended: saw a log at a workbench and it gives four.',
+    steps: [{ type: 'deliver', item: 'plank', n: 10 }], reward: { gold: 70, xp: { woodcutting: 40, crafting: 30 }, rep: 5 } },
+  sicktea: { title: 'Tea for a Cough', jobs: ['herbalist', 'townsfolk'], old: true,
+    text: () => 'There\'s a cough going round the old folk and they won\'t take my draughts, too bitter. Herbal tea they\'ll drink. Brew me three cups: herbs and chamomile over a fire.',
+    steps: [{ type: 'deliver', item: 'herbal_tea', n: 3 }], reward: { gold: 45, xp: { cooking: 30, alchemy: 20 }, rep: 5 } },
+  goldcarp: { title: 'The Golden Carp', jobs: ['shopkeeper', 'innkeeper', 'reeve'],
+    text: () => 'There\'s a lord in the south who\'ll pay anything for a golden carp for his pond. They say they only rise in the rain, and only for a patient hand. Land me one and I\'ll split his price with you.',
+    steps: [{ type: 'deliver', item: 'golden_carp', n: 1 }], reward: { gold: 260, xp: { fishing: 150 }, rep: 6 } },
+  drowned: { title: 'The Bell Under the Water', jobs: ['fisher', 'townsfolk', 'vendor'], dungeon: 'drowned',
+    text: (n, q) => `The bell's been ringing under the water again, ${q.where}, at the Drowned Chapel. Two boats went onto the rocks last month. Old Father Cuthwin never stopped his watch, they say. Somebody has to give him his rest.`,
+    steps: [{ type: 'boss', dungeon: 'drowned' }], reward: { gold: 190, xp: { combat: 110 }, items: { potion_heal: 2 }, rep: 7 } },
+  redcap: { title: 'Redcap Hold', jobs: ['guard', 'reeve'], dungeon: 'redcap',
+    text: (n, q) => `The Red Hand's captain runs the whole rotten business from an old quarry ${q.where}. Redcap Hold. One way in, and every one of them armed. Bring down Captain Redcap and the camps lose their head.`,
+    steps: [{ type: 'boss', dungeon: 'redcap' }], reward: { gold: 280, xp: { combat: 160, stealth: 40 }, rep: 10 } },
+  eels: { title: 'Eels by Lantern Light', jobs: ['fisher'], wild: true,
+    text: () => 'The inn on the south road wants jellied eels and I\'ve no nights left in me. Three eels: they only bite after dark. Bring a light.',
+    steps: [{ type: 'deliver', item: 'eel', n: 3 }], reward: { gold: 60, xp: { fishing: 50 }, items: { eel_stew: 1 }, rep: 3 } },
+  bear: { title: 'The Bear of the Deep Wood', jobs: ['hunter'], wild: true,
+    text: () => 'A bear\'s been at my traps and my smokehouse, a big old male. Bears are no game for a fool: keep your guard up and hit it when it rears. Kill it and its claws are yours.',
+    steps: [{ type: 'kill', kind: 'bear', n: 1 }], reward: { gold: 120, xp: { hunting: 90, combat: 90 }, items: { hunter_cloak: 1 }, rep: 4 } },
   letter: { title: 'A Letter to Deliver', jobs: ['reeve', 'townsfolk', 'shopkeeper', 'farmer'], courier: true,
     text: (n, q) => `Would you carry this letter to ${q.toName} in ${q.toTown}? It's important, and the roads are long. They'll pay you on delivery.`,
     steps: [{ type: 'carry' }], reward: { gold: 30, xp: { trading: 25 }, rep: 3 } },
@@ -145,6 +170,14 @@ const KIT = {
   silverdeep: { tools: ['weapon', 'pickaxe', 'torch'], mats: { potion_heal: 1 } },
   pilgrim: { gold: 10, say: 'Here, a few coins for the road, and for the shrine boxes.' },
   honey: { tools: ['torch'] },
+  cabbages: { tools: ['hoe'], mats: { cabbage_seeds: 3 }, say: 'Here, three packets of seed. Each one gives two heads and seed back, if you\'re lucky.' },
+  roofs: { tools: ['axe'], mats: { log: 1 }, say: 'Have a log to start you off; the rest you\'ll fell yourself.' },
+  sicktea: { mats: { herbs: 2, chamomile: 2, firewood: 1 }, say: 'Herbs and chamomile, enough for four cups, and wood for the fire. Two to a brew.' },
+  goldcarp: { tools: ['fishing_rod'], gold: 10, say: 'And a coin for bait. Wait for rain.' },
+  drowned: { tools: ['weapon', 'torch'], mats: { potion_heal: 1 }, gold: 20 },
+  redcap: { tools: ['weapon'], mats: { potion_heal: 2 }, gold: 35 },
+  eels: { tools: ['fishing_rod', 'torch'] },
+  bear: { tools: ['weapon'], mats: { potion_heal: 2 } },
 };
 // what each kind of tool is when it's handed down, and what's said with it
 const HAND_ME_DOWN = {
@@ -186,7 +219,8 @@ export class Quests {
 
   offer(key, info) {
     const def = T[key], g = this.game;
-    const taken = new Set(this.list.filter((q) => q.state !== 'done').map((q) => q.giver));
+    // townsfolk ask one favour at a time; folk out on the roads see fewer people and save up a few
+    const taken = def.wild ? new Set(this.list.filter((q) => q.state !== 'done' && q.key === key).map((q) => q.giver)) : new Set(this.list.filter((q) => q.state !== 'done').map((q) => q.giver));
     const cands = info.people.filter((n) => def.jobs.includes(n.job) && !taken.has(n.id) && (!def.old || n.age === 'old' || true) && (!def.female || n.female));
     if (!cands.length) return null;
     const n = cands[(info.town.idx * 7 + key.length) % cands.length];
@@ -398,7 +432,7 @@ export class Quests {
       }
     }
     // town favours that came with the wider world: one of each somewhere, if not already about
-    const fresh = ['silverblade', 'greyfell', 'grumm', 'smugglers', 'abbot', 'echoes', 'silverdeep', 'pilgrim', 'stones', 'honey'];
+    const fresh = ['silverblade', 'greyfell', 'grumm', 'smugglers', 'abbot', 'echoes', 'silverdeep', 'pilgrim', 'stones', 'honey', 'cabbages', 'roofs', 'sicktea', 'goldcarp', 'drowned', 'redcap'];
     g.world.towns.forEach((t, ti) => {
       const info = g.towns.byTown.get(t.id);
       for (const k of fresh) {

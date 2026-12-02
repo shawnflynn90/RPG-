@@ -306,7 +306,7 @@ export class Animals {
     const hunt = g.skills.level('hunting');
     const meat = a.def.meat + (hunt >= 3 && a.def.meat > 1 ? 1 : 0);
     for (let k = 0; k < meat; k++) g.props.pop('raw_meat', a.x, a.y + 0.6, a.z, 1.2);
-    if (a.def.hide && (a.def.hide >= 1 || hunt >= 5 || Math.random() < a.def.hide + (hunt - 1) * 0.08)) g.props.pop(a.kind === 'wolf' ? 'wolf_pelt' : 'hide', a.x, a.y + 0.6, a.z, 1.0);
+    if (a.def.hide && (a.def.hide >= 1 || hunt >= 5 || Math.random() < a.def.hide + (hunt - 1) * 0.08)) g.props.pop(a.kind === 'wolf' ? 'wolf_pelt' : a.kind === 'fox' ? 'fox_pelt' : 'hide', a.x, a.y + 0.6, a.z, 1.0);
     if (a.kind === 'bear') for (let k = 0; k < 1 + (Math.random() < 0.5 ? 1 : 0); k++) g.props.pop('bear_claw', a.x, a.y + 0.6, a.z, 1.0);
     if (a.kind === 'wolf') for (let k = 0; k < 1 + (Math.random() < 0.4 ? 1 : 0); k++) g.props.pop('wolf_fang', a.x, a.y + 0.6, a.z, 1.0);
     if (a.kind === 'chicken') for (let k = 0; k < 2; k++) g.props.pop('feather', a.x, a.y + 0.4, a.z, 0.8);

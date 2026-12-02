@@ -94,6 +94,40 @@ export class Places {
     this.game.nature.dirty = true;
   }
 
+  // bee farms: a later addition, placed after everything else so older valleys keep their shape
+  apiaries() {
+    const g = this.game, w = g.world, rng = new RNG(w.seed * 41 + 7);
+    const T = { icon: '⌂', road: true, house: 2, job: 'beekeeper', shop: 'apiary', clear: 18, title: (r, k) => ['Goldendrop Apiary', 'The Humming Hives', 'Clover Hill Bees'][k % 3] };
+    const names = ['Hattie Combe', 'Alder Skep', 'Una Wax'];
+    for (let k = 0; k < 3; k++) {
+      let spot = null;
+      for (let tries = 0; tries < 1500 && !spot; tries++) {
+        const r = w.roads[rng.int(0, w.roads.length - 1)];
+        const i = Math.floor(r.pts.length * rng.float(0.2, 0.8));
+        const p = r.pts[i], q = r.pts[Math.min(r.pts.length - 1, i + 1)];
+        const dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1, side = rng.next() < 0.5 ? 1 : -1, off = rng.float(18, 24);
+        const x = p.x - dz / l * side * off, z = p.z + dx / l * side * off;
+        const rd = w.roadInfo(x, z);
+        if (rd && rd.d < 14) continue;
+        const h = w.height(x, z);
+        if (h < 3 || w.slope(x, z) > 0.2) continue;
+        if (w.nearestTown(x, z).d < 260 * SCALE) continue;
+        if (this.list.some((pl) => Math.hypot(pl.x - x, pl.z - z) < 160 * SCALE) || g.dungeons.list.some((d) => Math.hypot(d.x - x, d.z - z) < 150) || g.bandits.camps.some((c) => Math.hypot(c.x - x, c.z - z) < 300 * SCALE)) continue;
+        spot = { x, z, h, toRoad: [p.x - x, p.z - z] };
+      }
+      if (!spot) continue;
+      const pl = { id: `apiary${k}`, type: 'apiary', k, icon: T.icon, x: spot.x, z: spot.z, y: spot.h, toRoad: spot.toRoad, resident: names[k], props: [] };
+      pl.name = T.title(pl.resident, k);
+      this.list.push(pl);
+      this.build(pl, T);
+      this.furnish(pl);
+      if (pl.npc) pl.npc.lore = 'Beekeepers say you must tell the bees everything: births, deaths, weddings. Bees that aren\'t told leave.';
+      (w.clearings = w.clearings || []).push({ x: pl.house.center.x, z: pl.house.center.z, r: T.clear });
+    }
+    this.game.nature.chunks?.clear?.();
+    this.game.nature.dirty = true;
+  }
+
   pass(list, rng, camps) {
     const g = this.game, w = g.world;
     const roads = w.roads;
@@ -205,6 +239,18 @@ export class Places {
         at('bed', W - 1.0, 4.6, toFront); at('table', 3.2, 2.6, toEnd); at('chair', 2.3, 2.6, toEnd); at('stove', 0.75, 4.9, toEnd);
         at('chest', W - 0.5, 1.2, toEnd, yF, { items: this.chestFor(pl.type, rng) });
         at('shelf', W - 0.25, 3.0, toEnd);
+      }
+      if (pl.type === 'apiary') {
+        // a row of straw skeps on stands along the side of the house, and a honey table out front
+        for (let k = 0; k < 6; k++) {
+          const p = H(W + 2.2 + (k % 3) * 1.7, 0.6 + Math.floor(k / 3) * 2.4), py = w.height(p.x, p.z);
+          geo.box(0.9, 0.5, 0.6, { x: p.x, y: py + 0.25, z: p.z, color: [0.42, 0.3, 0.18] });
+          geo.cone(0.42, 0.75, 9, { x: p.x, y: py + 0.85, z: p.z, color: [0.82, 0.7, 0.38] });
+          for (const yy of [0.62, 0.82, 1.0]) geo.cyl(0.42 - (yy - 0.5) * 0.45, 0.42 - (yy - 0.5) * 0.45, 0.04, 9, { x: p.x, y: py + yy, z: p.z, color: [0.65, 0.52, 0.28] });
+          geo.box(0.1, 0.06, 0.02, { x: p.x, y: py + 0.62, z: p.z - 0.4, color: [0.1, 0.08, 0.06] });
+        }
+        mesh();
+        const o = H(W / 2, -2.0); put('table', o.x, o.z, toEnd); put('honey_jar', o.x - 0.3, o.z, 0, w.height(o.x, o.z) + 0.78); put('honeycomb', o.x + 0.3, o.z, 0, w.height(o.x, o.z) + 0.78);
       }
       if (pl.type === 'brewery') {
         at('counter', 4.5, 1.6, toFront); at('bed', W - 0.9, 5.0, toFront);

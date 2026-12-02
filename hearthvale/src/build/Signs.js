@@ -8,7 +8,7 @@ import * as THREE from 'three';
 const EMBLEM = {
   store: 'sack', smithy: 'anvil', bakery: 'loaf', tavern: 'mug', carpenter: 'saw', hall: 'flame', apothecary: 'flask',
   stables: 'horseshoe', hermit: 'flask', hunter: 'antlers', fisher: 'fish', waystation: 'mug', farm: 'wheat',
-  brewery: 'barrel', spa: 'steam', windmill: 'wheat', lumber: 'axe', peddler: 'sack',
+  brewery: 'barrel', spa: 'steam', apiary: 'hive', windmill: 'wheat', lumber: 'axe', peddler: 'sack',
 };
 const TAVERNS = ['The Gilded Goose', 'The Plough and Star', 'The Drowned Rat', 'The Old Oak', 'The Hearthstone', 'The Merry Miller', 'The Black Ewe', 'The Lantern', 'The Salt and Barrel', 'The Three Crows', 'The Fiddler\'s Rest', 'The Copper Kettle', 'The Sleeping Fox'];
 
@@ -39,6 +39,7 @@ function draw(kind, title) {
     case 'wheat': x.lineWidth = 4; for (const o of [-16, 0, 16]) { x.beginPath(); x.moveTo(cx + o * 0.4, cy + 36); x.lineTo(cx + o, cy - 20); x.stroke(); for (let k = 0; k < 4; k++) { x.beginPath(); x.ellipse(cx + o + (k % 2 ? 5 : -5), cy - 30 + k * 10, 5, 9, k % 2 ? 0.5 : -0.5, 0, 7); x.fill(); } } break;
     case 'barrel': x.beginPath(); x.ellipse(cx, cy, 34, 40, 0, 0, 7); x.fill(); x.strokeStyle = '#5a3a22'; x.lineWidth = 5; for (const o of [-22, 0, 22]) { x.beginPath(); x.moveTo(cx - 33 + Math.abs(o) * 0.15, cy + o); x.lineTo(cx + 33 - Math.abs(o) * 0.15, cy + o); x.stroke(); } break;
     case 'steam': x.lineWidth = 6; for (const o of [-24, 0, 24]) { x.beginPath(); x.moveTo(cx + o, cy + 26); x.bezierCurveTo(cx + o - 14, cy + 8, cx + o + 14, cy - 8, cx + o, cy - 32); x.stroke(); } x.fillStyle = gold; x.fillRect(cx - 44, cy + 28, 88, 8); break;
+    case 'hive': x.beginPath(); x.ellipse(cx, cy + 6, 36, 34, 0, Math.PI, 0); x.lineTo(cx + 36, cy + 34); x.lineTo(cx - 36, cy + 34); x.closePath(); x.fill(); x.strokeStyle = '#5a3a22'; x.lineWidth = 4; for (const o of [-12, 4, 20]) { x.beginPath(); x.moveTo(cx - 34, cy + o); x.lineTo(cx + 34, cy + o); x.stroke(); } x.fillStyle = '#5a3a22'; x.fillRect(cx - 7, cy + 22, 14, 12); x.fillStyle = gold; for (const [bx, by] of [[cx + 46, cy - 30], [cx - 44, cy - 22], [cx + 30, cy - 44]]) { x.beginPath(); x.ellipse(bx, by, 6, 4, 0.4, 0, 7); x.fill(); } break;
     case 'axe': x.fillStyle = gold; x.save(); x.translate(cx, cy); x.rotate(-0.6); x.fillRect(-4, -40, 8, 80); x.restore(); x.fillStyle = ink; P([cx + 4, cy - 26, cx + 38, cy - 40, cx + 42, cy - 6, cx + 10, cy - 12]); break;
     default: x.beginPath(); x.arc(cx, cy, 30, 0, 7); x.fill();
   }

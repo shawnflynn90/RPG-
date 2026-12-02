@@ -22,6 +22,7 @@ export class Stealth {
     v *= sp > 6 ? 1.45 : sp > 2.5 ? 1.0 : sp > 0.5 ? 0.85 : 0.7;
     v *= 1 - g.sky.night * 0.5 * (1 - g.sky.inside * 0.6);
     if (g.tool === 'torch' && !g.held) v *= 1.5;
+    if (!g.underground && g.weather) v *= 1 - (1 - g.weather.hide) * (1 - g.sky.inside); // rain and mist hide you
     v *= 1 + g.gearStat('noise') - g.gearStat('stealth');
     v *= Math.max(0.4, 1 - (g.skills.level('stealth') - 1) * 0.035);
     v *= g.alchemy.stealthMult() * (1 - g.perk('stealth'));

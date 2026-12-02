@@ -166,7 +166,7 @@ export class UI {
 
   hud() {
     const g = this.game, p = g.player;
-    this.set('clock', `Day ${g.sky.day + 1} · ${g.sky.timeString()} · Lv ${g.skills.charLevel()}`);
+    this.set('clock', `Day ${g.sky.day + 1} · ${g.sky.timeString()}${g.weather && !g.underground ? ` · ${g.weather.icon} ${g.weather.word}` : ''} · Lv ${g.skills.charLevel()}`);
     // sneaking: are you hidden?
     const sn = document.getElementById('sneak');
     if (p.crouch && !p.riding) {
@@ -183,7 +183,9 @@ export class UI {
     document.getElementById('bar-stamina').style.width = `${p.stamina}%`;
     document.getElementById('bar-hunger').style.width = `${p.hunger}%`;
     const held = g.held ? `Carrying: <b>${esc(g.held.def.name)}</b>` : '';
-    const fx = g.alchemy.hud();
+    const fx = [...g.alchemy.hud()];
+    if (g.warmT > 0) fx.push(`Warm (${Math.ceil(g.warmT / 60)} min)`);
+    else if (g.weather && g.weather.rain > 0.3 && !g.underground && g.sky.inside < 0.5 && !g.gear?.head && !g.gear?.back) fx.push('Soaked: a hat or cloak would help');
     this.set('held', `${fx.length ? `<small style="color:#c9a8ff">${fx.map(esc).join('<br>')}</small><br>` : ''}${held}<br><small>Pack ${g.inv.weight().toFixed(0)}/${g.inv.capacity} kg</small>`, 'innerHTML');
     // hotbar
     const slots = g.hotbar();

@@ -302,7 +302,10 @@ export class Player {
     const gameHours = dt * 24 / (g.sky.minutesPerDay * 60);
     this.hunger = Math.max(0, this.hunger - gameHours * (100 / 22) * (sprinting ? 1.6 : 1));
     if (!sprinting) {
-      const regen = (this.hunger > 0 ? 12 : 4) * (g.alchemy.on('stamina') ? 2.5 : 1) * (1 + g.perk('stamina'));
+      // soaked through with no hat or cloak, you tire; something hot inside you and you don't
+      const W = g.weather, soaked = W && W.rain > 0.3 && !g.underground && g.sky.inside < 0.5 && !g.gear?.head && !g.gear?.back;
+      const weather = g.warmT > 0 ? 1.2 : soaked ? 0.8 : 1;
+      const regen = (this.hunger > 0 ? 12 : 4) * (g.alchemy.on('stamina') ? 2.5 : 1) * (1 + g.perk('stamina')) * weather;
       this.stamina = Math.min(100, this.stamina + dt * (this.onGround || this.sitting ? regen : regen / 2));
       if (this.stamina > 30) this.exhausted = false;
     }

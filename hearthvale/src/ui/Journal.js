@@ -9,8 +9,12 @@ import { BOOKS } from '../world/Lore.js';
 import { esc } from './UI.js';
 
 const STATION = { hand: 'by hand (Tab)', workbench: 'a workbench', anvil: 'an anvil', furnace: 'a furnace', campfire: 'a campfire', stove: 'a stove', oven: 'an oven', quern: 'a quern', tanning: 'a tanning rack', brewing: 'a brewing keg', alchemy: 'an alchemy table' };
-const SELLER = { store: 'the general store', smith: 'the smithy', baker: 'the bakery', apothecary: 'the apothecary', innkeeper: 'taverns', server: 'taverns', produce: 'market stalls', grocer: 'market stalls', fishmonger: 'the fish stall', stablemaster: 'stables', carpenter: 'the carpenter', hermit: 'Old Brannoc', hunter: 'hunters\' lodges', fisher: 'fishers\' huts', waystation: 'roadside inns', peddler: 'peddlers', farm: 'farms', brewery: 'breweries', spa: 'bathhouses', mill: 'windmills', lumber: 'lumber camps' };
+const SELLER = { store: 'the general store', smith: 'the smithy', baker: 'the bakery', apothecary: 'the apothecary', innkeeper: 'taverns', server: 'taverns', produce: 'market stalls', grocer: 'market stalls', fishmonger: 'the fish stall', stablemaster: 'stables', carpenter: 'the carpenter', hermit: 'Old Brannoc', hunter: 'hunters\' lodges', fisher: 'fishers\' huts', waystation: 'roadside inns', peddler: 'peddlers', farm: 'farms', brewery: 'breweries', apiary: 'bee farms', spa: 'bathhouses', mill: 'windmills', lumber: 'lumber camps' };
 const DROPS = {
+  trout: 'Fish lakes and streams by day', eel: 'Fish after dark: eels only bite at night', pike: 'A rare catch anywhere; the better you fish, the more you land',
+  golden_carp: 'Fish in the rain. Rare, and rarer still for an unskilled hand', raw_fish: 'Fish any lake, river or the sea with a rod',
+  cabbage: 'Grow it from cabbage seeds in tilled ground (three days; rain speeds it)', onion: 'Grow it from onion sets in tilled ground (two days)',
+  fox_pelt: 'Hunt foxes at the forest edges', plank: 'Saw a log at a workbench: four planks a log',
   raw_meat: 'Hunt deer, boars or rabbits', hide: 'Hunt deer, boars or bears', wolf_pelt: 'Wolves, in the deep woods after dark', wolf_fang: 'Wolves, in the deep woods after dark',
   bear_claw: 'Bears, deep in the forests', feather: 'Hens, in the villages and on farms', egg: 'Hens lay them about the villages and farms', raw_fish: 'Fish with a rod at any lake or the sea',
   wheat: 'Farm it (a hoe and seeds) or buy it', carrot: 'Farm it or buy it at the market', potato: 'Farm it or buy it at the market', log: 'Fell a tree with an axe', firewood: 'Split a log with an axe',
@@ -26,7 +30,7 @@ export class Journal {
 
   tabs(cur) {
     const g = this.game;
-    return [['quests', 'Quests', () => this.open('quests')], ['skills', 'Skills', () => g.openSkills()], ['character', 'Character', () => g.character.openSheet()], ['books', 'Books', () => this.open('books')]].map(([id, label, fn]) => ({ id, label, fn, on: id === cur }));
+    return [['quests', 'Quests', () => this.open('quests')], ['skills', 'Skills', () => g.openSkills()], ['character', 'Character', () => g.character.openSheet()], ['books', 'Books', () => this.open('books')], ['stats', 'Stats', () => this.stats()]].map(([id, label, fn]) => ({ id, label, fn, on: id === cur }));
   }
 
   // ---------- how to get something ----------
@@ -134,6 +138,29 @@ export class Journal {
         track: (id) => { this.toggleTrack(id); },
         map: () => { g.ui.closePanel(); g.ui.openMap(); },
       },
+    });
+  }
+
+  // a life in numbers
+  stats() {
+    const g = this.game, S = g.stats || {};
+    const n = (k) => S[k] || 0;
+    const cleared = Object.values(g.dungeons.state || {}).filter((s) => s.cleared !== undefined).length;
+    const found = Object.values(g.places.state || {}).filter((s) => s.seen).length;
+    const camps = Object.values(g.bandits.state || {}).filter((s) => s.cleared !== undefined).length;
+    const catches = S.catches || {};
+    const fishLine = Object.entries(catches).map(([k, v]) => `${v} ${ITEMS[k]?.name.toLowerCase() || k}`).join(', ');
+    const rows = [
+      ['Life', [['Days in the valley', g.sky.day + 1], ['Distance walked', `${(n('dist') / 1000).toFixed(1)} km`], ['Character level', g.skills.charLevel()], ['Gold in your purse', g.gold], ['Houses owned', [...g.building.houses.values()].filter((h) => h.owner === 'player').length]]],
+      ['Deeds', [['Quests completed', n('quests')], ['Odd jobs from the boards', n('jobs')], ['Towns visited', `${g.visited.size} of ${g.world.towns.length}`], ['Roadside places found', found], ['Shrines prayed at', n('prayers')], ['Treasure maps dug up', n('maps')], ['Books read', `${g.read.size} of ${Object.keys(BOOKS).length}`]]],
+      ['Fighting', [['Bandits defeated', n('bandits')], ['Camps cleared', camps], ['Things slain underground', n('foes')], ['Dungeons cleared', `${cleared} of ${g.dungeons.list.length}`], ['Critical blows', n('crits')], ['Beasts hunted', n('hunted')]]],
+      ['Work', [['Trees felled', n('trees')], ['Crops harvested', n('harvested')], ['Fish caught', n('fish') + (fishLine ? ` (${fishLine})` : '')], ['Dishes cooked', n('cooked')], ['Things crafted', n('crafted')], ['Potions brewed', n('brewed')], ['Sales in your shops', n('sales')]]],
+    ];
+    if (n('murders')) rows[2][1].push(['Murders', n('murders')]);
+    g.ui.open({
+      id: 'stats', title: 'Journal', sub: 'Your life in the valley, so far.',
+      tabs: this.tabs('stats'),
+      body: () => `<div class="jstats">${rows.map(([h, list]) => `<h3>${h}</h3>${list.map(([k, v]) => `<div class="row"><span class="name">${esc(k)}</span><span class="have">${esc(String(v))}</span></div>`).join('')}`).join('')}</div>`,
     });
   }
 

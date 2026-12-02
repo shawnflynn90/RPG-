@@ -48,6 +48,11 @@ export class Audio {
     this.waterFilter = ctx.createBiquadFilter(); this.waterFilter.type = 'lowpass'; this.waterFilter.frequency.value = 900;
     this.waterGain = ctx.createGain(); this.waterGain.gain.value = 0;
     this.waterSrc.connect(this.waterFilter); this.waterFilter.connect(this.waterGain); this.waterGain.connect(this.sfx);
+    // rain bed: a hiss with a patter in it
+    this.rainSrc = this.loopNoise(this.whiteBuf);
+    this.rainFilter = ctx.createBiquadFilter(); this.rainFilter.type = 'bandpass'; this.rainFilter.frequency.value = 2600; this.rainFilter.Q.value = 0.4;
+    this.rainGain = ctx.createGain(); this.rainGain.gain.value = 0;
+    this.rainSrc.connect(this.rainFilter); this.rainFilter.connect(this.rainGain); this.rainGain.connect(this.sfx);
     // cave drone
     this.drone = ctx.createOscillator(); this.drone.type = 'sine'; this.drone.frequency.value = 55;
     this.droneGain = ctx.createGain(); this.droneGain.gain.value = 0;
@@ -160,6 +165,16 @@ export class Audio {
   eat() { for (let i = 0; i < 3; i++) setTimeout(() => this.noiseHit(1500, 0.06, 0.15, 'bandpass', 2), i * 120); }
   plop() { this.noiseHit(800, 0.25, 0.25, 'lowpass', 1); }
 
+  // thunder: a crack close by, a long rumble far off
+  thunder(near = 0.5) {
+    if (!this.ctx) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const s = ctx.createBufferSource(); s.buffer = this.noiseBuf;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(400 + near * 1600, t); f.frequency.exponentialRampToValueAtTime(90, t + 3);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5 * near + 0.15, t + 0.05 + (1 - near) * 0.4); g.gain.exponentialRampToValueAtTime(0.0005, t + 3.5 + (1 - near) * 2);
+    s.connect(f); f.connect(g); g.connect(this.sfx); g.connect(this.verb); s.start(t, Math.random() * 1.5); s.stop(t + 6);
+  }
+
   chime() { [0, 4, 7, 12].forEach((s, i) => setTimeout(() => this.pluck(62 + s, 0.25, true), i * 110)); }
 
   bird() {
@@ -268,9 +283,10 @@ export class Audio {
     this.windFilter.frequency.setTargetAtTime(Math.max(120, 420 + 180 * Math.sin(now * 0.13) + 120 * Math.sin(now * 0.37) + e.altitude * 400), now, 0.5);
     this.waterGain.gain.setTargetAtTime(e.water * 0.11 * outside, now, 0.5);
     this.droneGain.gain.setTargetAtTime(e.cave * 0.035, now, 1.0);
+    this.rainGain.gain.setTargetAtTime((e.rain || 0) * 0.16 * outside, now, 0.6);
     this.time = (this.time || 0) + dt;
     if (outside > 0.5) {
-      if (e.day > 0.5 && this.time > this.nextBird) {
+      if (e.day > 0.5 && (e.rain || 0) < 0.3 && this.time > this.nextBird) {
         if (Math.random() < 0.3 + e.forest * 0.7) this.bird();
         this.nextBird = this.time + 1.2 + Math.random() * (5 - e.forest * 3);
       }

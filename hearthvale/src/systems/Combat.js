@@ -38,7 +38,11 @@ export class Combat {
       const a = Math.atan2(target.x - g.player.pos.x, target.z - g.player.pos.z);
       g.collision.shove(target, Math.sin(a) * s.knock * 0.6, Math.cos(a) * s.knock * 0.6, target.P?.r ? target.P.r * 0.6 : 0.35);
     }
-    if (s.label) { g.ui.xpPop(s.label); g.player.kick = 0.06; }
+    // now and then a blow lands just right
+    const crit = Math.random() < 0.07 + (s.power ? 0.13 : 0) + (s.stagger ? 0.05 : 0) + (target.staggerT > 0 ? 0.05 : 0);
+    if (crit) { d *= 1.5; g.ui.xpPop('Critical!'); g.player.kick = 0.07; g.hints?.show('crit'); g.stats.crits = (g.stats.crits || 0) + 1; }
+    else if (s.label) { g.ui.xpPop(s.label); g.player.kick = 0.06; }
+    g.fx?.hit(target, d, crit);
     return d;
   }
 

@@ -34,6 +34,10 @@ import { Talk } from './npc/Talk.js';
 import { Lives } from './npc/Lives.js';
 import { Voice } from './npc/Voice.js';
 import { Signs } from './build/Signs.js';
+import { Weather } from './world/Weather.js';
+import { Ambience } from './world/Ambience.js';
+import { FX } from './world/FX.js';
+import { Crier } from './systems/Crier.js';
 import { Player } from './player/Player.js';
 import { Audio } from './audio/Audio.js';
 import { UI, esc } from './ui/UI.js';
@@ -57,6 +61,8 @@ const TOOLS = ['axe', 'pickaxe', 'hammer', 'hoe', 'fishing_rod', 'sword', 'silve
 // how hard each tool hits a person or an animal
 // how much you can carry: logs are 12 kg apiece, so enough for a proper load of timber
 const BASE_CARRY = 120, PACK_CARRY = 200;
+// hot things to eat and drink
+const WARM = new Set(['herbal_tea', 'mulled_wine', 'spiced_cider', 'stew', 'cabbage_soup', 'onion_soup', 'eel_stew', 'mushroom_soup', 'fish_chowder', 'hunters_stew', 'porridge']);
 const DAMAGE = { sword: 18, silver_sword: 20, mace: 17, emberblade: 27, axe: 12, pickaxe: 11, knife: 10, rusty_dagger: 7, old_axe: 9, old_pickaxe: 8, hammer: 8, hoe: 7, fishing_rod: 3, torch: 6 };
 // some blades bite the restless dead
 const VS_UNDEAD = { silver_sword: 2, emberblade: 1.8, mace: 1.3, torch: 1.5 };
@@ -178,9 +184,16 @@ class Game {
     this.places = new Places(this);
     this.bandits.placeExtra(12);
     this.places.shore();
+    this.dungeons.placeLate();
+    this.places.apiaries();
     // painted trade signs by every shop door
     this.signs = new Signs(this);
     this.signs.build();
+    this.weather = new Weather(this);
+    this.sky.weather = this.weather;
+    this.ambience = new Ambience(this);
+    this.fx = new FX(this);
+    this.crier = new Crier(this);
     this.story = new Story(this);
     this.chatter = new Chatter(this);
     this.travellers = new Travellers(this);
@@ -797,6 +810,8 @@ class Game {
   eatEffects(d) {
     if (REAGENTS[d.id]) { const t = this.alchemy.taste(d.id); if (t) setTimeout(() => this.ui.toast(t), 400); }
     this.player.eat(d.food);
+    // hot food and drink warm you through: the rain doesn't wear you down, and you get your breath back faster
+    if (WARM.has(id)) { this.warmT = 300; this.ui.toast('Warm to your toes.'); }
     if (d.heal) this.player.health = Math.min(this.player.maxHealth, this.player.health + d.heal);
     if (d.drink) { this.player.stamina = 100; this.audio.splash(); } else this.audio.eat();
     this.ui.toast(d.drink ? `You drink the ${d.name.toLowerCase()}. Refreshing!` : `You eat the ${d.name.toLowerCase()}.${d.heal ? ' You feel better.' : ''}`);
@@ -1333,10 +1348,20 @@ class Game {
       this.scene.remove(f.bob); this.scene.remove(f.line);
       this.fishing = null;
       if (f.bite > 0) {
-        const two = this.skills.level('fishing') >= 5 && Math.random() < 0.25;
-        this.give('raw_fish', two ? 2 : 1); this.audio.splash(); this.stats.fish = (this.stats.fish || 0) + 1;
-        this.skills.add('fishing', 12);
-        this.ui.toast(two ? 'Two fish on one line!' : 'You caught a fish!');
+        // what bites depends on the hour, the weather, the water and your skill
+        const L = this.skills.level('fishing'), r = Math.random(), night = this.sky.night > 0.5, wet = this.weather?.raining;
+        const sea = this.world.height(f.pt.x + 30, f.pt.z) < -3 && this.world.height(f.pt.x - 30, f.pt.z) < -3;
+        let kind = 'raw_fish';
+        if (wet && r < 0.012 + L * 0.003) kind = 'golden_carp';
+        else if (r < 0.05 + L * 0.006) kind = 'pike';
+        else if (night && r < 0.35) kind = 'eel';
+        else if (!night && !sea && r < 0.3) kind = 'trout';
+        const two = kind === 'raw_fish' && L >= 5 && Math.random() < 0.25;
+        this.give(kind, two ? 2 : 1); this.audio.splash(); this.stats.fish = (this.stats.fish || 0) + 1;
+        this.stats.catches = this.stats.catches || {};
+        this.stats.catches[kind] = (this.stats.catches[kind] || 0) + 1;
+        this.skills.add('fishing', kind === 'golden_carp' ? 80 : kind === 'pike' ? 30 : 12);
+        this.ui.toast(kind === 'golden_carp' ? 'A golden carp! It shines like a coin in the rain. Folk will pay a fortune for this.' : kind === 'pike' ? 'A pike! A long green brute, and it fought all the way.' : kind === 'eel' ? 'An eel, wriggling in the dark.' : kind === 'trout' ? 'A speckled trout!' : two ? 'Two fish on one line!' : 'You caught a fish!');
       }
       else this.ui.toast(f.state === 'wait' ? 'Too soon. Wait for a bite.' : 'It got away.');
       return;
@@ -1355,7 +1380,7 @@ class Game {
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([cam.position, pt]), new THREE.LineBasicMaterial({ color: 0xdddddd }));
     this.scene.add(bob); this.scene.add(line);
     const fl = this.skills.level('fishing');
-    this.fishing = { bob, line, pt, state: 'wait', t: (3 + Math.random() * 7) * Math.max(0.4, 1 - (fl - 1) * 0.05), bite: 0 };
+    this.fishing = { bob, line, pt, state: 'wait', t: (3 + Math.random() * 7) * Math.max(0.4, 1 - (fl - 1) * 0.05) * (this.weather?.raining ? 0.65 : 1), bite: 0 };
     this.audio.plop();
     this.player.startSwing(); this.player.hitDone = true;
   }
@@ -1647,6 +1672,8 @@ class Game {
   }
 
   newDay() {
+    const rained = this.weather?.newDay() || 0;
+    if (rained > 0.3 && this.farming.rainBonus(rained) && this.playing) this.ui.toast('Yesterday\'s rain has done the crops good.');
     this.business.payday();
     this.nature.newDay(this.sky.day);
     this.farming.newDay(this.now());
@@ -1837,6 +1864,13 @@ class Game {
       this.guard('dungeons', () => this.dungeons.update(dt));
       this.guard('places', () => this.places.update(dt));
       this.guard('signs', () => this.signs.update(dt));
+      this.guard('weather', () => this.weather.update(dt));
+      this.guard('ambience', () => this.ambience.update(dt));
+      this.guard('fx', () => this.fx.update(dt));
+      this.guard('crier', () => this.crier.update(dt));
+      if (this.warmT > 0) this.warmT -= dt;
+      // how far you've walked
+      if (!P.riding && !this.underground) { const sp = Math.hypot(P.vel.x, P.vel.z); if (sp > 0.5 && sp < 30) this.stats.dist = (this.stats.dist || 0) + sp * dt; }
       this.storyT = (this.storyT || 0) - dt;
       if (this.storyT <= 0) { this.storyT = 1; this.guard('story', () => this.story.update()); }
       this.guard('foes', () => this.foes.update(dt));

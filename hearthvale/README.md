@@ -55,6 +55,21 @@ On a phone or tablet, drag the left side of the screen to move and the right sid
   how you got there. Smoke rises over rooftops inland. On the way up, Old Maud in the cottage by the water will call
   you over, ask who you are, and send you on with her late husband's clothes, boots, a little food and a few coins.
   Nobody in the valley knows your face: expect "You're not from around here, are you?" until they get to know you.
+- **Weather.** Clear days, cloud, morning mists, showers and thunderstorms, changing through the day: grey skies,
+  rain, fog closing in, lightning and thunder, the hiss of rain. Rain waters every crop overnight, fish bite faster in
+  it, rain and mist hide you from watchful eyes, townsfolk hurry along the streets to get out of it, and out in it
+  without a hat or cloak you tire faster (something hot to eat or drink warms you through). Shown by the clock.
+- **Life in the air.** Birds wheel over the valley by day, butterflies over sunny meadows, fireflies at dusk by the
+  woods and water; chimneys smoke at mealtimes and on cold wet days; and of an evening there's a tune from the tavern.
+- **Town criers and markets.** Each town has its shortage and its glut every day (dear and cheap goods, with prices to
+  match), and a crier rings the bell in the square mid-morning and after noon with the weather, the market, trouble on
+  the roads and the town's gossip.
+- **Fishing.** Grey fish most days, but speckled trout in lakes and streams by day, eels after dark, a rare pike for a
+  skilled hand, and the golden carp that only rises in the rain.
+- **Bee farms.** Beekeepers along the roads sell honey, honeycomb and mead from beside their straw skeps.
+- **Fights you feel.** Sparks and blood where a blow lands, the damage floating up off the target, and now and then a
+  critical blow for half again (more often with a power attack or against a foe off balance).
+- **Stats.** The journal keeps a record of your life: days, distance walked, deeds, fights, and every fish by kind.
 - **Shop signs.** Every shop hangs a painted sign on an iron bracket by its door, readable from down the street: the
   trade's emblem (a mug, an anvil, a loaf, a flask, a sack, a saw, the Hearth's flame on the town hall) over its name,
   each town's tavern with a name of its own. The inns, breweries, farms, spas, hunters' lodges and fishing huts out on
@@ -86,7 +101,7 @@ On a phone or tablet, drag the left side of the screen to move and the right sid
 - **Building.** With a hammer, place foundations (they level uneven ground), walls, window walls, doors that swing,
   floors for upper storeys, stairs, roof slopes, gables, stone walls and fences, snapping to a 3 m grid. Doors on high
   foundations get steps automatically. Build anywhere. Everything you build is yours to remodel.
-- **Farming.** Till ground with a hoe, plant wheat, carrots or potatoes, and harvest in two or three days. Plant
+- **Farming.** Till ground with a hoe, plant wheat, carrots, potatoes, cabbages or onions, and harvest in two or three days (sooner after rain). Plant
   saplings and pine cones to grow new trees.
 - **Food.** Pick berries, apples and mushrooms, fish with a rod, hunt deer and rabbits, collect eggs from village hens.
   Cook on a campfire, stove or oven fuelled with firewood: grilled fish, roast meat, stews, soups, bread and pies. Grind

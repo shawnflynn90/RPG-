@@ -773,7 +773,7 @@ export class People {
     if (n.path.length) {
       const tg = n.path[0];
       const dx = tg.x - n.x, dz = tg.z - n.z, d = Math.hypot(dx, dz);
-      n.run = !!n.plan?.run;
+      n.run = !!n.plan?.run || (!n.inside && (this.game.weather?.rain || 0) > 0.45 && n.age !== 'old'); // hurrying out of the rain
       if (tg.door && d < 2.2) this.openDoor(tg.door, n);
       if (d < 0.25) {
         if (tg.y !== undefined) n.y = tg.y;

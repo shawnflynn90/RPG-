@@ -33,6 +33,10 @@ const TOPICS = [
   { k: 'children', re: /\b(children|kids?|babies|baby|little ones)\b/, fact: 'Plenty of little ones about the streets, getting under everyone\'s feet.', love: 'They keep a town young.', hate: 'Noisy little beggars.' },
   { k: 'night', re: /\b(night|dark|darkness|stars?|moon)\b/, fact: 'Nights are darker since the Hearth went out, or so folk say.', love: 'I like a clear night full of stars.', hate: 'Nothing good walks about after dark.' },
   { k: 'dreams', re: /\b(dreams?|dreamt|dreamed|nightmares?|sleep|sleeping)\b/, fact: 'My grandmother said dreams were the dead talking.', love: 'I dream of the sea, mostly.', hate: 'I don\'t sleep well these days.' },
+  { k: 'fishing', re: /\b(fishing|fish|trout|eels?|pike|carp|golden carp|angling|nets?)\b/, fact: 'Grey fish most days. Trout in the lakes by day, eels after dark, and a pike if you\'re lucky. They say the golden carp only rises in the rain.', love: 'Nothing like a quiet hour with a rod.', hate: 'Sitting for hours to catch nothing? Not for me.', jobs: { fisher: 2 } },
+  { k: 'bees', re: /\b(bees?|honey|hives?|beekeepers?|wax|mead)\b/, fact: 'There are bee farms along the roads now. The beekeepers say you have to tell the bees all your news, or they leave.', love: 'Honey on bread. What more do you want?', hate: 'Got stung on the eyelid once. Never again.' },
+  { k: 'farming', re: /\b(farming|farm|crops?|harvest|plough|plow|fields?|cabbages?|onions?|planting)\b/, fact: 'Wheat and carrots take two days, potatoes and cabbages three, onions two. Rain brings them on faster.', love: 'There\'s honest work in a field.', hate: 'Bent double in the mud all day? I\'ll leave it to the farmers.', jobs: { farmer: 2 } },
+  { k: 'crier', re: /\b(crier|town crier|announcements?|bell in the square)\b/, fact: 'The crier rings his bell in the square mid-morning and again after noon. Prices, weather, who\'s been up to what.', love: 'Best way to hear the news, the crier.', hate: 'Shouting at decent folk at that hour.' },
   { k: 'weather', re: /\b(weather|rain|raining|snow|snowing|storm|storms|sun|sunny|wind|cold|hot|warm|winter|summer|spring|autumn|seasons?)\b/, fact: 'The winters have been creeping in earlier.', love: 'I like a crisp morning, frost on the grass.', hate: 'Rain, rain, and more rain.' },
   { k: 'animals', re: /\b(dogs?|cats?|horses?|sheep|cows?|pigs?|chickens?|hens?|goats?|birds?|pets?|animals?|deer|rabbits?|boars?)\b/, fact: 'Every house has its hens, and most a dog.', love: 'I\'ve always had a soft spot for animals.', hate: 'Animals are for working or eating, not cooing over.' },
   { k: 'food', re: /\b(food|eat|eating|bread|cheese|meat|stew|pie|cook|cooking|dinner|supper|breakfast|lunch|apples?|soup|fish)\b/, fact: 'The tavern does a fair stew, and the baker\'s bread is the best in the valley.', love: 'I do love my food.', hate: 'I eat to live, not the other way round.' },
@@ -53,6 +57,30 @@ const TOPICS = [
 ];
 // skills a trade gives you, for "can you..." questions
 const CAN = { smith: /forge|smith|hammer|metal|iron|fix|mend/, farmer: /farm|plough|plow|plant|grow|milk|harvest|cook/, townsfolk: /cook|sew|spin|mend|knit/, fisher: /fish|swim|sail|row|knot/, woodcutter: /chop|cut|climb|carve/, baker: /bake|cook|knead/, innkeeper: /cook|brew|pour|sing/, herbalist: /heal|brew|cure|read/, guard: /fight|sword|run|wrestle/, carpenter: /build|carve|make|fix/, reeve: /read|write|count|sum/, hunter: /hunt|track|shoot|skin/, vendor: /sell|haggle|count/ };
+
+const JOKES = [
+  'Why did the farmer win a prize? He was outstanding in his field. ...My father\'s joke. Not mine.',
+  'What do you call a sheep with no legs? A cloud. ...I\'ll stop.',
+  'The reeve asked the miller why he worked so slow. "Because the mill grinds slow, and I\'m loyal to the mill." He was sacked by noon.',
+  'How many guards does it take to light a lantern? Three: one to hold it, two to blame the newcomer.',
+  'A skeleton walks into the tavern. Orders an ale, and a mop.',
+  'Why don\'t bandits ever play dice with the smith? He always forges the result.',
+  'My wife says I\'ve two faults: I don\'t listen, and something else. I forget what.',
+  'What\'s a troll\'s favourite meal? Whatever was walking past.',
+];
+const TALES = [
+  'There was a girl in Thornbury who fished up a golden carp in the rain and let it go. Next morning there was a gold coin on her doorstep for every scale. Or so her grandson tells it.',
+  'Old Grumm the troll once carried off a whole cart, horse and all, and left the driver sitting in the road holding the reins. He went home and never drove again.',
+  'They say the bell of the Drowned Chapel rings before every wreck. My uncle heard it the night his boat went down. He swam home. The boat didn\'t.',
+  'When the Hearth was first lit, Aldra\'s dog lay down in front of it and wouldn\'t move for a week. Every tavern dog since sleeps by the fire, and that\'s why.',
+  'A Red Hand captain once stole the reeve\'s chain of office. Wore it to the fair. Nobody dared say a word until his own mother did.',
+];
+const SONGS = [
+  '♪ Oh the Hearth burned bright in the hall of old, and the Ember kept away the cold... ♪ That\'s all I remember.',
+  '♪ The miller\'s daughter\'s gone to town, with flour on her nose and her hair all down... ♪ There\'s more, but it gets rude.',
+  '♪ Row, row, the tide is low, the bell is under the water... ♪ The fishermen sing that one. Gives me the shivers.',
+  '♪ Tell the bees, tell the bees, tell them all your news... ♪ My gran sang that to the hives every morning.',
+];
 
 export class Voice {
   constructor(game) { this.game = game; }
@@ -205,7 +233,8 @@ If you've talked before, pick up naturally from it (use their name if you know i
     const content = words.filter((w) => !STOP.has(w) && w.length > 2);
     const subj = (low.match(/\b(?:like|about|think of|seen|know|of|believe in|afraid of|scared of|been to)\s+(?:the |a |an |any |your )?([a-z' ]{2,30})$/)?.[1] || content.slice(-2).join(' ') || 'that').trim();
     const stanceLine = (st) => st > 0 ? pickH(['I do, as it happens.', 'Very much.', 'More than I should, probably.', 'Aye, I\'m fond of it.'], key) : st < 0 ? pickH(['Not much, no.', 'Can\'t abide it.', 'No. Don\'t ask me why.', 'Not one bit.'], key) : pickH(['Never given it much thought.', 'It\'s alright, I suppose.', 'Some days.', 'Neither here nor there to me.'], key);
-    const topicTake = () => T ? `${T.fact} ${this.stance(n, T.k) > 0 ? T.love : this.stance(n, T.k) < 0 ? T.hate : ''}`.trim() : null;
+    const now = T?.k === 'weather' && g.weather ? `${{ clear: 'Not a cloud today.', fair: 'Fair enough today.', overcast: 'Grey, but dry so far.', mist: 'This mist! Can\'t see the end of the street.', rain: 'Raining, as you see.', storm: 'Listen to that thunder!' }[g.weather.kind]} ` : '';
+    const topicTake = () => T ? `${now}${T.fact} ${this.stance(n, T.k) > 0 ? T.love : this.stance(n, T.k) < 0 ? T.hate : ''}`.trim() : null;
     const job = n.job;
     // where to get something, how to make it
     if (item && /\b(where|how|get|find|buy|make|craft)\b/.test(low)) {
@@ -248,8 +277,9 @@ If you've talked before, pick up naturally from it (use their name if you know i
     if (first === 'what' || first === 'which') return topicTake() || `${cap(subj)}? ${pickH(['Hard to say.', `That's a question for the reeve, not a ${job === 'townsfolk' ? 'plain body' : job} like me.`, 'I\'ve wondered that myself.'], key)}`;
     // asking for something: "tell me a story", "sing a song"
     if (/^(tell me|sing|dance|show me|teach me)\b/.test(low)) {
-      if (/story|tale|joke/.test(low)) return /joke/.test(low) ? pickH(['Why did the farmer win a prize? He was outstanding in his field. ...My father\'s joke. Not mine.', 'What do you call a sheep with no legs? A cloud. ...I\'ll stop.'], key) : `Here's one: ${L.event[0].toUpperCase() + L.event.slice(1)}. ${pickH(['True as I stand here.', 'Ask anyone old enough.'], key)}`;
-      if (/sing|song/.test(low)) return this.stance(n, 'music') > 0 ? '♪ Oh the Hearth burned bright in the hall of old, and the Ember kept away the cold... ♪ That\'s all I remember.' : 'Sing? Not without three ales in me.';
+      if (/joke/.test(low)) return pickH(JOKES, key + (n.talk?.convos || 0));
+      if (/story|tale/.test(low)) return pickH([`Here's one: ${L.event[0].toUpperCase() + L.event.slice(1)}. ${pickH(['True as I stand here.', 'Ask anyone old enough.'], key)}`, ...TALES], key + (n.talk?.convos || 0));
+      if (/sing|song/.test(low)) return this.stance(n, 'music') > 0 ? pickH(SONGS, key) : 'Sing? Not without three ales in me.';
       if (/dance/.test(low)) return 'Here? In the street? You\'re mad. ...Maybe at the fair.';
       return topicTake() || pickH(['Teach you? I\'d need a year and you\'d need patience.', 'Some other time.'], key);
     }

@@ -10,25 +10,26 @@ export const ROLES = {
 };
 
 export const SHOP_STOCK = {
-  store: ['leather_cap', 'leather_boots', 'fur_cloak', 'clay_jar', 'candle', 'mug', 'book', 'plate', 'bowl', 'bucket', 'bread', 'apple', 'potato', 'carrot', 'wheat_seeds', 'carrot_seeds', 'firewood', 'plank', 'stick', 'stone', 'rope', 'torch', 'lantern', 'fishing_rod', 'hoe', 'chest', 'barrel', 'crate', 'chair', 'table', 'bed', 'rug', 'flowers', 'counter', 'sign'],
-  smith: ['iron_ingot', 'iron_ore', 'axe', 'pickaxe', 'hammer', 'hoe', 'knife', 'sword', 'iron_helm', 'chainmail', 'wooden_shield', 'iron_shield', 'lantern', 'anvil', 'stove', 'furnace'],
-  baker: ['bread', 'berry_pie', 'apple_pie', 'flour', 'wheat', 'wheat_seeds', 'oven', 'quern'],
+  store: ['leather_cap', 'leather_boots', 'fur_cloak', 'clay_jar', 'candle', 'mug', 'book', 'plate', 'bowl', 'bucket', 'bread', 'apple', 'potato', 'carrot', 'wheat_seeds', 'carrot_seeds', 'firewood', 'plank', 'stick', 'stone', 'rope', 'torch', 'lantern', 'fishing_rod', 'hoe', 'chest', 'barrel', 'crate', 'chair', 'table', 'bed', 'rug', 'flowers', 'counter', 'sign', 'wicker_basket', 'carved_figure', 'honey_jar', 'cabbage_seeds', 'onion_sets'],
+  smith: ['iron_ingot', 'iron_ore', 'axe', 'pickaxe', 'hammer', 'hoe', 'knife', 'sword', 'iron_helm', 'chainmail', 'wooden_shield', 'iron_shield', 'lantern', 'anvil', 'stove', 'furnace', 'iron_boots', 'scale_mail', 'padded_jerkin'],
+  baker: ['bread', 'berry_pie', 'apple_pie', 'flour', 'wheat', 'wheat_seeds', 'oven', 'quern', 'herb_bread', 'porridge'],
   carpenter: ['plank', 'log', 'stick', 'rope', 'workbench', 'tanning_rack', 'keg', 'chair', 'stool', 'table', 'bench', 'bed', 'chest', 'barrel', 'crate', 'shelf', 'counter', 'sign'],
-  innkeeper: ['stew', 'roast_meat', 'cooked_fish', 'bread', 'mushroom_soup', 'fish_chowder', 'apple_pie', 'ale', 'cider'],
+  innkeeper: ['stew', 'roast_meat', 'cooked_fish', 'bread', 'mushroom_soup', 'fish_chowder', 'apple_pie', 'ale', 'cider', 'onion_soup', 'cabbage_soup', 'shepherds_pie', 'spiced_cider', 'mulled_wine', 'herbal_tea'],
   server: ['stew', 'roast_meat', 'bread', 'ale'],
   reeve: [],
   stablemaster: ['carrot', 'apple', 'haybale', 'rope'],
   apothecary: ['potion_heal', 'potion_stamina', 'potion_swift', 'potion_nightsight', 'chamomile', 'moss', 'river_mint', 'mountain_sage', 'glowcap', 'snowbell', 'bloodroot', 'quartz', 'alchemy_table', 'clay_jar', 'candle'],
-  produce: ['apple', 'carrot', 'potato', 'berries', 'herbs', 'wheat_seeds', 'carrot_seeds', 'sapling', 'pine_cone'],
+  produce: ['apple', 'carrot', 'potato', 'berries', 'herbs', 'wheat_seeds', 'carrot_seeds', 'cabbage_seeds', 'onion_sets', 'cabbage', 'onion', 'sapling', 'pine_cone'],
   grocer: ['bread', 'egg', 'flour', 'potato', 'wheat', 'mushroom'],
   fishmonger: ['raw_fish', 'cooked_fish', 'fishing_rod', 'raw_meat', 'hide', 'leather'],
   // out on the roads
   hermit: ['potion_heal', 'potion_regen', 'potion_calm', 'potion_nightsight', 'lavender', 'sunpetal', 'nightshade', 'frost_lichen', 'honeycomb', 'herbal_tea', 'book_almanac', 'book_kindling', 'book_stones', 'candle'],
-  hunter: ['hide', 'leather', 'wolf_pelt', 'raw_meat', 'roast_meat', 'knife', 'fur_cloak', 'leather_boots', 'leather_cap', 'bear_claw', 'wolf_fang', 'book_tracks', 'potion_stamina', 'torch'],
-  fisher: ['raw_fish', 'cooked_fish', 'smoked_fish', 'salt', 'fishing_rod', 'river_mint', 'book_fishing', 'rope'],
+  hunter: ['hide', 'leather', 'wolf_pelt', 'raw_meat', 'roast_meat', 'knife', 'fur_cloak', 'leather_boots', 'leather_cap', 'bear_claw', 'wolf_fang', 'book_tracks', 'potion_stamina', 'torch', 'fox_pelt', 'fur_hat', 'hunter_cloak'],
+  fisher: ['raw_fish', 'cooked_fish', 'smoked_fish', 'salt', 'fishing_rod', 'river_mint', 'book_fishing', 'rope', 'trout', 'eel', 'grilled_trout', 'fish_skewer'],
   waystation: ['hunters_stew', 'stew', 'bread', 'honey_cake', 'ale', 'mead', 'cider', 'roast_meat', 'smoked_fish', 'torch', 'potion_heal'],
-  farm: ['wheat', 'carrot', 'potato', 'egg', 'cheese', 'raw_meat', 'wheat_seeds', 'carrot_seeds', 'hide', 'haybale', 'apple', 'feather'],
-  brewery: ['ale', 'cider', 'mead', 'wine', 'keg', 'barrel', 'mug', 'bread'],
+  farm: ['wheat', 'carrot', 'potato', 'cabbage', 'onion', 'egg', 'cheese', 'raw_meat', 'wheat_seeds', 'carrot_seeds', 'cabbage_seeds', 'onion_sets', 'hide', 'haybale', 'apple', 'feather', 'honey_jar'],
+  brewery: ['ale', 'cider', 'mead', 'wine', 'keg', 'barrel', 'mug', 'bread', 'spiced_cider'],
+  apiary: ['honeycomb', 'honey_jar', 'mead', 'candle', 'honey_cake', 'porridge', 'potion_regen'],
   spa: ['herbal_tea', 'potion_regen', 'potion_stamina', 'lavender', 'honey_cake', 'salt', 'candle'],
   mill: ['flour', 'wheat', 'wheat_seeds', 'bread', 'quern'],
   lumber: ['log', 'plank', 'firewood', 'stick', 'axe', 'rope', 'workbench'],
@@ -42,6 +43,20 @@ SHOP_STOCK.innkeeper.push('mead', 'honey_cake', 'hunters_stew', 'book_longwinter
 SHOP_STOCK.stablemaster.push('book_horses');
 SHOP_STOCK.fishmonger.push('salt', 'smoked_fish');
 // what each kind of trader will buy from you
+// goods whose price swings with the day's market
+const MARKET = [
+  { name: 'fish', items: ['raw_fish', 'trout', 'eel', 'pike', 'cooked_fish', 'smoked_fish', 'grilled_trout'] },
+  { name: 'timber', items: ['log', 'plank', 'firewood', 'stick'] },
+  { name: 'grain and bread', pl: true, items: ['wheat', 'flour', 'bread', 'herb_bread'] },
+  { name: 'iron', items: ['iron_ore', 'iron_ingot'] },
+  { name: 'meat', items: ['raw_meat', 'roast_meat', 'sausage'] },
+  { name: 'vegetables', pl: true, items: ['carrot', 'potato', 'cabbage', 'onion'] },
+  { name: 'ale and cider', pl: true, items: ['ale', 'cider', 'mead', 'spiced_cider'] },
+  { name: 'herbs', pl: true, items: ['herbs', 'chamomile', 'moss', 'lavender', 'glowcap'] },
+  { name: 'hides and leather', pl: true, items: ['hide', 'leather', 'wolf_pelt', 'fox_pelt'] },
+  { name: 'stone', items: ['stone'] },
+];
+
 const BUYS = {
   store: (d) => d.cat !== 'quest',
   smith: (d) => ['iron_ore', 'iron_ingot', 'stone'].includes(d.id) || d.cat === 'tool' || d.cat === 'gear',
@@ -62,6 +77,7 @@ const BUYS = {
   peddler: (d) => d.cat !== 'quest' && d.cat !== 'scenery',
   farm: (d) => ['wheat_seeds', 'carrot_seeds', 'potato', 'haybale', 'bucket', 'hoe'].includes(d.id),
   brewery: (d) => ['wheat', 'apple', 'honeycomb', 'berries', 'mug'].includes(d.id),
+  apiary: (d) => ['honeycomb', 'flowers', 'berries', 'lavender', 'clay_jar', 'candle'].includes(d.id),
   spa: (d) => ['lavender', 'herbs', 'chamomile', 'salt', 'honeycomb'].includes(d.id),
   mill: (d) => ['wheat'].includes(d.id),
   lumber: (d) => d.cat === 'dish' || d.cat === 'food',
@@ -118,8 +134,31 @@ export class Economy {
   }
 
   // ---------- trading with a merchant ----------
-  priceBuy(n, id) { const g = this.game; return Math.max(1, Math.ceil(ITEMS[id].value * 1.3 * g.skills.buyMult() * g.law.priceMult(n.town) * g.alchemy.priceBuy())); }
-  priceSell(n, id) { const g = this.game; return Math.max(1, Math.floor(ITEMS[id].value * 0.55 * g.skills.sellMult() / g.law.priceMult(n.town) * g.alchemy.priceSell())); }
+  priceBuy(n, id) { const g = this.game; return Math.max(1, Math.ceil(ITEMS[id].value * 1.3 * g.skills.buyMult() * g.law.priceMult(n.town) * g.alchemy.priceBuy() * this.marketMult(n.town, id, true))); }
+  priceSell(n, id) { const g = this.game; return Math.max(1, Math.floor(ITEMS[id].value * 0.55 * g.skills.sellMult() / g.law.priceMult(n.town) * g.alchemy.priceSell() * this.marketMult(n.town, id, false))); }
+
+  // ---------- the day's market: one thing short in each town (dear), one thing plentiful (cheap) ----------
+  market(townId) {
+    const t = this.game.world.towns.find((x) => x.id === townId);
+    if (!t) return null;
+    const day = this.day ?? this.game.sky.day;
+    const key = `${townId}:${day}`;
+    if (this.marketCache?.key === key) return this.marketCache.m;
+    const h = (k) => { let v = (day * 2654435761 + t.idx * 40503 + k * 97) >>> 0; v ^= v >>> 13; v = Math.imul(v, 1274126177) >>> 0; return (v >>> 0) / 4294967296; };
+    const i = Math.floor(h(1) * MARKET.length);
+    let j = Math.floor(h(2) * MARKET.length); if (j === i) j = (j + 1) % MARKET.length;
+    const m = { short: MARKET[i], glut: MARKET[j], town: t };
+    this.marketCache = { key, m };
+    return m;
+  }
+
+  marketMult(townId, id, buying) {
+    const m = townId && this.market(townId);
+    if (!m) return 1;
+    if (m.short.items.includes(id)) return buying ? 1.3 : 1.5;
+    if (m.glut.items.includes(id)) return buying ? 0.75 : 0.65;
+    return 1;
+  }
 
   buy(n, id) {
     const g = this.game, s = this.stockFor(n), price = this.priceBuy(n, id);

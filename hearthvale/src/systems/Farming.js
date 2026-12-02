@@ -8,8 +8,10 @@ export const CROPS = {
   wheat: { name: 'Wheat', days: 2, yields: [['wheat', 2], ['wheat_seeds', 1]], bonus: 'wheat_seeds' },
   carrot: { name: 'Carrots', days: 2, yields: [['carrot', 2], ['carrot_seeds', 1]], bonus: 'carrot' },
   potato: { name: 'Potatoes', days: 3, yields: [['potato', 3]], bonus: 'potato' },
+  cabbage: { name: 'Cabbages', days: 3, yields: [['cabbage', 2], ['cabbage_seeds', 1]], bonus: 'cabbage' },
+  onion: { name: 'Onions', days: 2, yields: [['onion', 3], ['onion_sets', 1]], bonus: 'onion' },
 };
-export const SEED_TO_CROP = { wheat_seeds: 'wheat', carrot_seeds: 'carrot', potato: 'potato' };
+export const SEED_TO_CROP = { wheat_seeds: 'wheat', carrot_seeds: 'carrot', potato: 'potato', cabbage_seeds: 'cabbage', onion_sets: 'onion' };
 
 function cropModels() {
   const M = {};
@@ -22,6 +24,10 @@ function cropModels() {
   M.carrot_ripe = mk(6, (g) => { for (let k = 0; k < 6; k++) { const x = -0.45 + (k % 3) * 0.45, z = k < 3 ? -0.3 : 0.3; g.ico(0.17, { x, y: 0.25, z, sy: 1.5, color: [0.26, 0.58, 0.2] }); g.cyl(0.05, 0.04, 0.06, 6, { x, y: 0.09, z, color: C.carrot }); } });
   M.potato_mid = mk(7, (g) => { for (let k = 0; k < 4; k++) g.ico(0.2, { x: k % 2 ? 0.3 : -0.3, y: 0.2, z: k < 2 ? -0.3 : 0.3, color: [0.3, 0.52, 0.2] }); });
   M.potato_ripe = mk(8, (g) => { for (let k = 0; k < 4; k++) { const x = k % 2 ? 0.3 : -0.3, z = k < 2 ? -0.3 : 0.3; g.ico(0.3, { x, y: 0.3, z, color: [0.32, 0.55, 0.22] }); for (let f = 0; f < 3; f++) g.ico(0.04, { x: x + Math.cos(f * 2) * 0.2, y: 0.5, z: z + Math.sin(f * 2) * 0.2, color: C.white }); } });
+  M.cabbage_mid = mk(9, (g) => { for (let k = 0; k < 6; k++) g.ico(0.14, { x: -0.45 + (k % 3) * 0.45, y: 0.1, z: k < 3 ? -0.3 : 0.3, sy: 0.6, color: [0.42, 0.65, 0.3] }); });
+  M.cabbage_ripe = mk(10, (g) => { for (let k = 0; k < 6; k++) { const x = -0.45 + (k % 3) * 0.45, z = k < 3 ? -0.3 : 0.3; g.ico(0.2, { x, y: 0.16, z, sy: 0.8, color: [0.36, 0.58, 0.26] }); g.ico(0.13, { x, y: 0.2, z, color: [0.62, 0.8, 0.45] }); } });
+  M.onion_mid = mk(11, (g) => { for (let k = 0; k < 9; k++) g.cone(0.025, 0.3, 4, { x: -0.45 + (k % 3) * 0.45, y: 0.18, z: -0.45 + Math.floor(k / 3) * 0.45, color: [0.42, 0.62, 0.26] }); });
+  M.onion_ripe = mk(12, (g) => { for (let k = 0; k < 9; k++) { const x = -0.45 + (k % 3) * 0.45, z = -0.45 + Math.floor(k / 3) * 0.45; g.sphere(0.07, { x, y: 0.06, z, color: [0.78, 0.55, 0.35] }); for (const r of [-0.3, 0.3]) g.cone(0.018, 0.32, 4, { x, y: 0.26, z, rz: r, color: [0.5, 0.6, 0.26] }); } });
   return M;
 }
 
@@ -87,6 +93,14 @@ export class Farming {
       const p = this.till(x, z, 'town');
       this.plant(p, crop, now - CROPS[crop].days * ((a + b) % 3 === 0 ? 0.5 : 1.1));
     }
+  }
+
+  // a day's rain: everything growing gets a drink and comes on a little faster
+  rainBonus(r) {
+    let n = 0;
+    for (const p of this.plots.values()) if (p.crop && p.planted !== undefined) { p.planted -= 0.35 * Math.min(1, r); n++; }
+    if (n) this.dirty = true;
+    return n;
   }
 
   newDay(now) {

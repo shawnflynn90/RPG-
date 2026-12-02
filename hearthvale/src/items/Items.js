@@ -180,6 +180,40 @@ export const ITEMS = {
     g.box(0.015, 0.02, 0.06, { x: -0.005, y: 0.016, color: BRASS });
     g.cyl(0.016, 0.014, 0.11, 7, { x: -0.07, y: 0.016, rz: H, color: [0.42, 0.28, 0.16] });
   }, view: { ry: 0.9 } },
+  // ----- fish of the valley (most bites are plain fish; these turn up by place, hour and weather)
+  trout: { name: 'Trout', w: 0.7, value: 12, cat: 'food', food: 4, desc: 'Speckled and quick. Lakes and streams, by day.', model: (g) => fishBody(g, [0.52, 0.55, 0.42], [0.62, 0.38, 0.3]) },
+  eel: { name: 'Eel', w: 0.8, value: 14, cat: 'food', food: 4, desc: 'They bite after dark.', model: (g) => { for (let k = 0; k < 5; k++) g.sphere(0.06, { x: -0.2 + k * 0.1, y: 0.04, z: Math.sin(k * 1.2) * 0.05, sx: 1.3, sy: 0.6, color: [0.25, 0.27, 0.2] }); g.sphere(0.01, { x: 0.22, y: 0.06, z: 0.02, color: C.black }); } },
+  pike: { name: 'Pike', w: 1.4, value: 26, cat: 'food', food: 6, desc: 'A long green killer. Rare, and a fight to land.', model: (g) => { fishBody(g, [0.36, 0.45, 0.3], [0.5, 0.45, 0.25]); g.box(0.12, 0.03, 0.05, { x: 0.27, y: 0.05, color: [0.36, 0.45, 0.3] }); } },
+  golden_carp: { name: 'Golden carp', w: 1, value: 120, cat: 'goods', desc: 'They say it only rises in the rain. The gentry pay a fortune for one.', model: (g) => fishBody(g, [0.95, 0.68, 0.18], [1.0, 0.8, 0.3]) },
+  // ----- more from the fields
+  cabbage: { name: 'Cabbage', w: 0.6, value: 4, cat: 'food', food: 5, model: (g) => { g.ico(0.1, { y: 0.09, color: [0.55, 0.75, 0.4] }); for (let k = 0; k < 5; k++) g.ico(0.07, { x: Math.cos(k * 1.26) * 0.06, y: 0.07, z: Math.sin(k * 1.26) * 0.06, sy: 0.6, color: [0.4, 0.62, 0.3] }); } },
+  onion: { name: 'Onion', w: 0.2, value: 3, cat: 'food', food: 2, model: (g) => { g.sphere(0.05, { y: 0.045, sy: 0.9, color: [0.78, 0.55, 0.35] }); g.cone(0.015, 0.06, 5, { y: 0.11, color: [0.55, 0.65, 0.3] }); } },
+  cabbage_seeds: { name: 'Cabbage seeds', w: 0.1, value: 3, cat: 'seed', grows: 'cabbage', model: (g) => pouch(g, [0.4, 0.62, 0.3]) },
+  onion_sets: { name: 'Onion sets', w: 0.1, value: 3, cat: 'seed', grows: 'onion', model: (g) => pouch(g, [0.78, 0.55, 0.35]) },
+  // ----- more from the kitchen
+  grilled_trout: { name: 'Grilled trout', w: 0.7, value: 26, cat: 'dish', food: 32, model: (g) => { plate(g, 0, 0, 0.22); fishBody(g, [0.7, 0.5, 0.3], [0.55, 0.35, 0.2], 0.025); } },
+  eel_stew: { name: 'Eel stew', w: 1, value: 34, cat: 'dish', food: 55, model: (g) => bowl(g, [0.42, 0.36, 0.22], [[0.3, 0.3, 0.22], C.potato, [0.85, 0.7, 0.45]]) },
+  baked_pike: { name: 'Baked pike with herbs', w: 1.3, value: 60, cat: 'dish', food: 70, model: (g) => { plate(g, 0, 0, 0.24); fishBody(g, [0.62, 0.5, 0.3], [0.5, 0.4, 0.2], 0.025); for (let k = 0; k < 4; k++) g.box(0.03, 0.01, 0.03, { x: -0.1 + k * 0.07, y: 0.13, color: [0.3, 0.55, 0.2] }); } },
+  cabbage_soup: { name: 'Cabbage soup', w: 1, value: 18, cat: 'dish', food: 38, model: (g) => bowl(g, [0.6, 0.62, 0.38], [[0.5, 0.7, 0.35], C.potato]) },
+  onion_soup: { name: 'Onion soup', w: 1, value: 20, cat: 'dish', food: 40, model: (g) => { bowl(g, [0.55, 0.36, 0.18], []); g.cyl(0.08, 0.08, 0.02, 10, { y: 0.095, color: [0.85, 0.7, 0.4] }); } },
+  herb_bread: { name: 'Herb bread', w: 0.5, value: 20, cat: 'dish', food: 34, model: (g) => { g.sphere(0.16, { y: 0.07, sx: 1.5, sy: 0.55, color: [0.74, 0.5, 0.25] }); for (let k = 0; k < 5; k++) g.box(0.02, 0.01, 0.02, { x: -0.12 + k * 0.06, y: 0.15, color: [0.3, 0.5, 0.2] }); } },
+  fish_skewer: { name: 'Fish skewer', w: 0.4, value: 9, cat: 'dish', food: 16, model: (g) => { g.cyl(0.006, 0.006, 0.5, 4, { y: 0.02, rz: H, color: C.wood }); for (let k = 0; k < 3; k++) g.box(0.07, 0.05, 0.05, { x: -0.1 + k * 0.1, y: 0.02, color: [0.75, 0.52, 0.28] }); } },
+  porridge: { name: 'Honey porridge', w: 0.8, value: 14, cat: 'dish', food: 34, model: (g) => { bowl(g, [0.9, 0.85, 0.7], []); g.cyl(0.03, 0.03, 0.01, 8, { y: 0.095, color: [0.95, 0.72, 0.25] }); } },
+  roast_vegetables: { name: 'Roast vegetables', w: 1, value: 22, cat: 'dish', food: 42, model: (g) => { plate(g, 0, 0, 0.2); for (let k = 0; k < 7; k++) g.ico(0.035, { x: Math.cos(k * 0.9) * 0.08, y: 0.05, z: Math.sin(k * 0.9) * 0.08, color: [C.carrot, C.potato, [0.78, 0.55, 0.35]][k % 3] }); } },
+  shepherds_pie: { name: 'Shepherd\'s pie', w: 1.4, value: 48, cat: 'dish', food: 75, model: (g) => { g.box(0.3, 0.07, 0.22, { y: 0.035, color: [0.55, 0.35, 0.2] }); g.box(0.28, 0.03, 0.2, { y: 0.08, color: [0.92, 0.82, 0.55] }); } },
+  herbal_tea: { name: 'Herbal tea', w: 0.4, value: 8, cat: 'dish', food: 4, drink: true, desc: 'Soothing. Folk swear by it for a cough.', model: (g) => { g.cyl(0.045, 0.04, 0.08, 10, { y: 0.04, color: [0.92, 0.9, 0.85] }); g.cyl(0.04, 0.04, 0.004, 10, { y: 0.075, color: [0.7, 0.62, 0.3] }); } },
+  spiced_cider: { name: 'Spiced cider', w: 0.9, value: 16, cat: 'dish', food: 10, drink: true, model: (g) => { g.cyl(0.06, 0.065, 0.16, 10, { y: 0.08, color: [0.62, 0.4, 0.22] }); g.cyl(0.055, 0.055, 0.004, 10, { y: 0.16, color: [0.8, 0.5, 0.2] }); } },
+  mulled_wine: { name: 'Mulled wine', w: 1, value: 26, cat: 'dish', food: 8, drink: true, desc: 'Warms you to your boots on a wet night.', model: (g) => { g.cyl(0.06, 0.065, 0.16, 10, { y: 0.08, color: [0.4, 0.25, 0.2] }); g.cyl(0.055, 0.055, 0.004, 10, { y: 0.16, color: [0.45, 0.08, 0.14] }); } },
+  // ----- from the wild, and the workbench
+  fox_pelt: { name: 'Fox pelt', w: 1, value: 22, cat: 'material', model: (g) => { g.block(0.55, 0.03, 0.28, { y: 0.015, color: [0.78, 0.4, 0.15], vary: 0.1 }); g.block(0.25, 0.031, 0.08, { x: 0.32, y: 0.016, color: [0.92, 0.9, 0.85] }); } },
+  fur_hat: { name: 'Fox-fur hat', w: 0.6, value: 40, cat: 'gear', gear: { slot: 'head', armor: 3, stealth: 0.04 }, desc: 'Warm, and it doesn\'t clank.', model: (g) => { g.cyl(0.14, 0.14, 0.14, 10, { y: 0.07, color: [0.78, 0.42, 0.18] }); g.cyl(0.15, 0.15, 0.04, 10, { y: 0.02, color: [0.92, 0.88, 0.8] }); } },
+  padded_jerkin: { name: 'Padded jerkin', w: 4, value: 55, cat: 'gear', gear: { slot: 'body', armor: 7, tint: [0.5, 0.42, 0.3] }, model: (g) => { g.block(0.5, 0.66, 0.08, { color: [0.5, 0.42, 0.3], vary: 0.08 }); for (let k = 0; k < 5; k++) g.block(0.5, 0.015, 0.09, { y: -0.28 + k * 0.14, color: [0.4, 0.33, 0.22] }); } },
+  scale_mail: { name: 'Scale mail', w: 12, value: 190, cat: 'gear', gear: { slot: 'body', armor: 24, noise: 0.18, tint: [0.5, 0.48, 0.42] }, model: (g) => { g.block(0.52, 0.7, 0.08, { color: [0.5, 0.48, 0.42], vary: 0.14 }); for (let k = 0; k < 8; k++) g.block(0.5, 0.03, 0.09, { y: -0.3 + k * 0.08, color: [0.6, 0.58, 0.5] }); } },
+  iron_boots: { name: 'Iron-shod boots', w: 3, value: 55, cat: 'gear', gear: { slot: 'feet', armor: 5, noise: 0.05 }, model: (g) => { for (const s of [-1, 1]) { g.box(0.1, 0.16, 0.2, { x: s * 0.08, y: 0.08, color: [0.32, 0.22, 0.14] }); g.box(0.11, 0.05, 0.21, { x: s * 0.08, y: 0.02, color: [0.55, 0.56, 0.6] }); } } },
+  hunter_cloak: { name: 'Hunter\'s cloak', w: 2.5, value: 70, cat: 'gear', gear: { slot: 'back', armor: 2, stealth: 0.15 }, desc: 'Fox fur over green wool. The woods don\'t see you coming.', model: (g) => { g.block(0.7, 0.05, 0.9, { color: [0.3, 0.38, 0.22], vary: 0.12 }); g.block(0.72, 0.08, 0.15, { z: -0.4, y: 0.02, color: [0.78, 0.42, 0.18] }); } },
+  carved_figure: { name: 'Carved figure', w: 0.4, value: 16, cat: 'goods', desc: 'A little wooden hare. Children love them.', model: (g) => { g.ico(0.05, { y: 0.05, sx: 1.4, color: C.plank }); g.ico(0.03, { x: 0.06, y: 0.09, color: C.plank }); g.box(0.012, 0.05, 0.01, { x: 0.06, y: 0.13, color: C.plank }); } },
+  wicker_basket: { name: 'Wicker basket', w: 0.6, value: 12, cat: 'goods', model: (g) => { g.cyl(0.14, 0.11, 0.14, 10, { y: 0.07, color: [0.7, 0.55, 0.32], vary: 0.1 }); g.torus(0.1, 0.012, { y: 0.2, rx: H, color: [0.6, 0.45, 0.25] }, 10); } },
+  honey_jar: { name: 'Jar of honey', w: 0.5, value: 15, cat: 'food', food: 12, model: (g) => { g.cyl(0.055, 0.06, 0.12, 10, { y: 0.06, color: [0.92, 0.65, 0.18] }); g.cyl(0.06, 0.06, 0.02, 10, { y: 0.13, color: [0.85, 0.8, 0.7] }); } },
   // hand-me-downs: what folk give a newcomer who turns up with nothing. They work like the real thing, only worse.
   rusty_dagger: { name: 'Rusty dagger', w: 0.4, value: 6, cat: 'tool', tool: 'knife', desc: 'Pitted with rust, but it still has a point.', model: (g) => {
     flat(g, [0.0, -0.018, 0.22, -0.01, 0.27, 0.0, 0.22, 0.01, 0.0, 0.018], 0.008, 0.012, RUST, 0.02);
@@ -540,6 +574,27 @@ export const RECIPES = [
   { out: 'honey_cake', n: 2, at: 'oven', in: { flour: 1, egg: 1, honeycomb: 1 }, time: 10, skill: 'cooking', lvl: 3 },
   { out: 'hunters_stew', n: 1, at: 'stove', in: { raw_meat: 1, mushroom: 1, potato: 1 }, time: 10, skill: 'cooking', lvl: 3 },
   { out: 'smoked_fish', n: 2, at: 'campfire', in: { raw_fish: 2, salt: 1 }, time: 10, skill: 'cooking', lvl: 2 },
+  // ----- more kitchen, more workbench
+  { out: 'grilled_trout', n: 1, at: ['campfire', 'stove'], in: { trout: 1 }, time: 7, skill: 'cooking' },
+  { out: 'fish_skewer', n: 2, at: 'campfire', in: { raw_fish: 1, stick: 1 }, time: 5, skill: 'cooking' },
+  { out: 'eel_stew', n: 1, at: 'stove', in: { eel: 1, potato: 1, onion: 1 }, time: 12, skill: 'cooking', lvl: 3 },
+  { out: 'baked_pike', n: 1, at: 'oven', in: { pike: 1, herbs: 1, onion: 1 }, time: 16, skill: 'cooking', lvl: 5 },
+  { out: 'cabbage_soup', n: 1, at: 'stove', in: { cabbage: 1, potato: 1 }, time: 10, skill: 'cooking', lvl: 2 },
+  { out: 'onion_soup', n: 1, at: 'stove', in: { onion: 2, bread: 1 }, time: 10, skill: 'cooking', lvl: 2 },
+  { out: 'herb_bread', n: 1, at: 'oven', in: { flour: 1, herbs: 2 }, time: 12, skill: 'cooking', lvl: 2 },
+  { out: 'porridge', n: 1, at: 'stove', in: { wheat: 2, honeycomb: 1 }, time: 8, skill: 'cooking' },
+  { out: 'roast_vegetables', n: 1, at: 'oven', in: { carrot: 1, potato: 1, onion: 1 }, time: 12, skill: 'cooking', lvl: 2 },
+  { out: 'shepherds_pie', n: 1, at: 'oven', in: { raw_meat: 1, potato: 2, onion: 1, flour: 1 }, time: 18, skill: 'cooking', lvl: 5 },
+  { out: 'herbal_tea', n: 2, at: ['campfire', 'stove'], in: { herbs: 1, chamomile: 1 }, time: 5, skill: 'cooking' },
+  { out: 'spiced_cider', n: 1, at: 'stove', in: { cider: 1, honeycomb: 1 }, time: 6, skill: 'cooking', lvl: 2 },
+  { out: 'mulled_wine', n: 1, at: 'stove', in: { wine: 1, honeycomb: 1, herbs: 1 }, time: 6, skill: 'cooking', lvl: 3 },
+  { out: 'fur_hat', n: 1, at: 'workbench', in: { fox_pelt: 1, leather: 1 }, skill: 'crafting', lvl: 2 },
+  { out: 'hunter_cloak', n: 1, at: 'workbench', in: { fox_pelt: 2, leather: 1 }, skill: 'crafting', lvl: 4 },
+  { out: 'padded_jerkin', n: 1, at: 'workbench', in: { leather: 2, rope: 1 }, skill: 'crafting', lvl: 3 },
+  { out: 'scale_mail', n: 1, at: 'anvil', in: { iron_ingot: 4, leather: 2 }, skill: 'smithing', lvl: 6 },
+  { out: 'iron_boots', n: 1, at: 'anvil', in: { iron_ingot: 2, leather: 1 }, skill: 'smithing', lvl: 3 },
+  { out: 'carved_figure', n: 2, at: 'workbench', in: { plank: 1 }, skill: 'crafting', lvl: 2 },
+  { out: 'wicker_basket', n: 1, at: 'hand', in: { stick: 4 }, skill: 'crafting' },
   { out: 'mead', n: 3, at: 'brewing', in: { honeycomb: 3 }, time: 60, skill: 'cooking', lvl: 4 },
 ];
 

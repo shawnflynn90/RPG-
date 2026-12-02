@@ -125,6 +125,14 @@ export class Minds {
     parts.push(line);
     // context, at most one or two extra remarks
     const extras = [];
+    // the weather is always worth a word
+    const W = g.weather;
+    if (W && !g.underground && Math.random() < 0.45) {
+      if (W.kind === 'storm') extras.push(pick(['Some storm, eh? Best get indoors.', 'Hear that thunder? My dog\'s under the bed.', 'Wild night coming. Keep off the hills.']));
+      else if (W.kind === 'rain') extras.push(pick(['Wet enough for you?', 'Good for the crops, this rain, if not for my boots.', 'Rain again. My roof\'s not going to like it.']));
+      else if (W.kind === 'mist') extras.push(pick(['Can\'t see your hand in front of you this morning.', 'Thick mist. Mind you don\'t walk into the well.']));
+      else if (W.kind === 'clear' && g.sky.night < 0.3) extras.push(pick(['Lovely day for it.', 'Sun\'s out. Makes a change.', 'Fine weather. Shame to be working.']));
+    }
     const q = g.quests.forNpc(n);
     if (q.some((x) => g.quests.ready(x))) extras.push('Is that our business finished?');
     else if (q.some((x) => x.state === 'offered') && (m === 'neutral' || m === 'warm' || m === 'friend')) extras.push('Actually, I could use a hand with something, if you\'ve a moment.');

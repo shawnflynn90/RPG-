@@ -20,7 +20,7 @@ const STYLE = {
 // where each place's mouth can be
 const WHERE = {
   deepholt: 'mountain', barrow: 'peak', webs: 'hills', greyfell: 'hills', smugglers: 'shore', trollden: 'hills',
-  silverdeep: 'mountain', echoes: 'hills', monkscrypt: 'plain', wolfcave: 'forest',
+  silverdeep: 'mountain', echoes: 'hills', monkscrypt: 'plain', wolfcave: 'forest', drowned: 'shore', redcap: 'hills',
 };
 const BOOKS_IN = {
   deepholt: ['lostminer', 'wailing'], barrow: ['longwinter', 'barrowfolk'], monkscrypt: ['kindling', 'almanac'], greyfell: ['barrowfolk'],
@@ -40,10 +40,19 @@ export class Dungeons {
 
   // ---------- the mouths, out in the world ----------
   place() {
+    DUNGEONS.forEach((def, idx) => { if (!def.late) this.placeOne(def, idx); });
+  }
+
+  // the later dungeons, once everything else in the valley has its place
+  placeLate() {
+    DUNGEONS.forEach((def, idx) => { if (def.late) this.placeOne(def, idx, true); });
+  }
+
+  placeOne(def, idx, late) {
     const g = this.game, w = g.world;
     const cap = w.towns[0];
     const camps = g.bandits?.camps || [];
-    DUNGEONS.forEach((def, idx) => {
+    {
       const rng = new RNG(hash(def.id) + w.seed * 7);
       const kind = WHERE[def.id] || 'hills';
       let best = null;
@@ -67,6 +76,7 @@ export class Dungeons {
         if (rd && rd.d < 60) continue;
         if (camps.some((c) => Math.hypot(c.x - x, c.z - z) < 300 * SCALE)) continue;
         if (this.list.some((d) => Math.hypot(d.x - x, d.z - z) < 520 * SCALE)) continue;
+        if (late && (g.places?.list || []).some((p) => Math.hypot(p.x - x, p.z - z) < 140 * SCALE)) continue;
         best = { x, z, h };
       }
       if (!best) { // nowhere perfect: anywhere open will do
@@ -85,7 +95,7 @@ export class Dungeons {
       (w.clearings = w.clearings || []).push({ x: d.x + fx * 2, z: d.z + fz * 2, r: 9 });
       this.list.push(d);
       this.buildMouth(d);
-    });
+    }
   }
 
   buildMouth(d) {
